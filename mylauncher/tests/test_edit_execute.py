@@ -446,14 +446,72 @@ class Favorites(EditExecuteCase):
         for entry in self.LIST[2:]:
             self.assertIn(entry["command"].split()[-1], names)  # daily-gospel-post / daily-gospel-facebook exist (underscores would not)
 
-    def test_the_shipped_list_has_the_four_favorites(self):
+    SHIPPED = ["shutdown", "content_creation", "prayer_website", "prayer_facebook", "todo obsidian", "daily obsidian", "maintain_mac", "gemini",
+               "google flow", "webserver", "arch_maintain", "keepassxc"]
+
+    def test_the_shipped_list(self):
         from myexecute import load_execute
         root = Path(__file__).resolve().parent.parent
         for where in ("conf", "defaults"):
-            entries = load_execute(root / where / "favorites.json")
-            self.assertEqual([e.name for e in entries], ["shutdown", "content_creation", "prayer_website", "prayer_facebook"], where)
-            self.assertEqual([e.confirm for e in entries], [True, False, True, False], where)
-            self.assertTrue(all(e.terminal for e in entries), where)
+            entries = {e.name: e for e in load_execute(root / where / "favorites.json")}
+            self.assertEqual(list(entries), self.SHIPPED, where)
+            # the dangerous or irreversible ones ask first; the harmless "open this page" ones do not
+            self.assertEqual({n for n, e in entries.items() if e.confirm}, {"shutdown", "prayer_website", "maintain_mac", "arch_maintain"}, where)
+            # Obsidian lives in AeroSpace workspace O, Zen in Z
+            self.assertEqual({n: e.workspace for n, e in entries.items() if e.workspace},
+                             {"todo obsidian": "O", "daily obsidian": "O", "gemini": "Z", "google flow": "Z"}, where)
+            self.assertIn("maintain-mac.sh --run --yes", entries["maintain_mac"].command)
+            kp = entries["keepassxc"].command
+            self.assertIn("ml secret keypasswd |", kp)  # the password travels in a pipe, never on a command line
+            self.assertIn("keepassxc --pw-stdin /Users/nmaximo7/macOS/KeePassXC/Documents/Passwords/passwords.kdbx", kp)
+            self.assertNotIn("--keyfile", kp)
+            self.assertTrue(kp.endswith(">/dev/null 2>&1 &"))  # the launcher does not wait until you quit KeePassXC
+            self.assertEqual(entries["webserver"].command, "start_remote_webserver")
+            self.assertIn("weekly-tasks.py", entries["arch_maintain"].command)
+            self.assertIn("/mnt/data/justtothepoint/mypython", entries["arch_maintain"].command)
+            self.assertIn("vault=docs&file=assets%2FDaily%20Tasks%2C%20Basic%20recipes", entries["daily obsidian"].command)
+            self.assertIn("path=%2FUsers%2Fnmaximo7%2FmacOS%2Fdocs%2Fassets%2FTodo.md", entries["todo obsidian"].command)
+
+    def test_every_shipped_command_is_valid_shell_once_wrapped(self):
+        """`sh -n` only READS the script (no command runs): it catches a missing quote or brace in any favorite, with and without the workspace switch."""
+        import subprocess
+        from myexecute import background_script, load_execute, terminal_script
+        root = Path(__file__).resolve().parent.parent
+        self.configure(aerospace={"enabled": True, "command": "/bin/sh"})
+        for item in self.search("favorites")["results"]:
+            for script in (background_script(item["title"], item["target"], ("~/.zsh_functions",)), terminal_script(item["target"], ("~/.zsh_functions",))):
+                done = subprocess.run(["sh", "-n"], input=script, capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, f"{item['title']}: {done.stderr}")
+
+    def test_a_workspace_is_switched_to_only_after_the_command_worked(self):
+        self.put("favorites.json", [{"description": "gemini, in Zen", "command": "open -a Zen https://gemini.google.com", "workspace": "Z"}])
+        self.configure(aerospace={"enabled": True, "command": "/bin/sh"})
+        (row,) = self.search("favorites")["results"]
+        self.assertTrue(row["target"].startswith("{ open -a Zen https://gemini.google.com\n} && /bin/sh workspace Z"), row["target"])
+        self.assertEqual(row["subtitle"], "in Zen  ·  open -a Zen https://gemini.google.com")  # the row still shows the plain command
+        code, out, _ = self.call("run", "favorites", "gemini", "--dry-run")
+        self.assertIn("workspace Z", out)
+
+    def test_no_switch_when_aerospace_is_off_or_missing(self):
+        self.put("favorites.json", [{"description": "gemini, in Zen", "command": "open -a Zen https://gemini.google.com", "workspace": "Z"}])
+        self.configure()  # aerospace off by default
+        (row,) = self.search("favorites")["results"]
+        self.assertEqual(row["target"], "open -a Zen https://gemini.google.com")
+        self.configure(aerospace={"enabled": True, "command": "/nonexistent/aerospace"})
+        from unittest import mock
+        import myaerospace
+        # find_command also tries the usual Homebrew places, which DO exist on your Mac: say "not found" explicitly, so the test means the same everywhere
+        with mock.patch.object(myaerospace, "find_command", return_value=""):
+            (row,) = self.search("favorites")["results"]
+        self.assertNotIn("workspace", row["target"])  # not found anywhere: the page still opens, we just do not switch
+
+    def test_a_bad_workspace_is_reported(self):
+        for bad in (3, "two words", " O"):
+            with self.subTest(bad=bad):
+                self.put("favorites.json", [{"description": "x, y", "command": "true", "workspace": bad}])
+                code, out, err = self.call("search", "x")
+                self.assertEqual(code, 2)
+                self.assertIn("favorites.json[0].workspace", err + out)
 
     def test_the_word_cannot_clash_with_another(self):
         self.configure(favorites={"word": "execute"})

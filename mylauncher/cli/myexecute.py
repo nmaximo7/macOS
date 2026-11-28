@@ -51,6 +51,7 @@ from pathlib import Path
 
 from dataclasses import dataclass
 
+import myaerospace
 from mytypes import ConfigError, Item
 from myedit import parse_text_field
 from mynotify import script_line
@@ -72,6 +73,8 @@ class ExecEntry:
     # `bool | None` = three states: True, False, or None ("not said: use the global setting"). Three states cannot be a plain bool.
     terminal: bool | None = None  # None = use the default of the configuration
     confirm: bool = False
+    # Step 20.18: an AeroSpace workspace to go to once the command has worked ("O" for Obsidian, "Z" for Zen). "" = stay where you are.
+    workspace: str = ""
 
 
 def parse_execute(data, where: str = "execute.json") -> tuple:
@@ -92,7 +95,10 @@ def parse_execute(data, where: str = "execute.json") -> tuple:
         confirm = entry.get("confirm", False)
         if not isinstance(confirm, bool):
             raise ConfigError(f"{here}.confirm must be true or false")
-        entries.append(ExecEntry(name, description, emoji, command.strip(), terminal, confirm))
+        workspace = entry.get("workspace", "")
+        if not isinstance(workspace, str) or (workspace != workspace.strip()) or (workspace and len(workspace.split()) != 1):
+            raise ConfigError(f'{here}.workspace must be ONE word, the name of an AeroSpace workspace, for example "O"')
+        entries.append(ExecEntry(name, description, emoji, command.strip(), terminal, confirm, workspace))
     return tuple(entries)
 
 
@@ -162,8 +168,16 @@ def build_execute_items(config, entries=None, word=None, id_prefix: str = "execu
     rows (terminal or background, confirm), so favorites needed NO new action."""
     entries = config.execute_entries if entries is None else entries
     word = config.execute_word if word is None else word
+    program = ""  # the aerospace program, looked for once, and only if some entry asks for a workspace
     items = []
     for entry in entries:
+        target = entry.command
+        if entry.workspace and config.aerospace_enabled:
+            program = program or myaerospace.find_command(config.aerospace_command)
+            if program:
+                # `{ COMMAND <newline> } && aerospace workspace O` : the braces group the command (even one that ends with `&` or a # comment), and
+                # `&&` means "only if it worked". The program is the full path found here, because a program started at login has a short PATH.
+                target = f"{{ {entry.command}\n}} && {shlex.join(myaerospace.switch_command(program, entry.workspace))}"
         terminal = config.execute_terminal if entry.terminal is None else entry.terminal
         subtitle = f"{entry.description}  ·  {entry.command}" if entry.description else entry.command
         items.append(
@@ -172,7 +186,7 @@ def build_execute_items(config, entries=None, word=None, id_prefix: str = "execu
                 title=entry.name,
                 kind="execute",
                 action="execute_terminal" if terminal else "execute_background",
-                target=entry.command,
+                target=target,
                 complete=f"{word} {entry.name}",  # what Tab writes
                 confirm=entry.confirm,
                 keywords=tuple(k for k in (entry.description, entry.command) if k),
