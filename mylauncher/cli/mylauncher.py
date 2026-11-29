@@ -81,7 +81,9 @@ from myconfig import Config, ConfigError, find_config_path, load_config
 import myespanso
 from myexpander import describe_groups, group_of, load_snippets, preview
 from myedit import build_edit_items
-from myexecute import build_execute_items, build_favorites_items
+from myexecute import build_docker_items, build_search_searx_item, build_execute_items, build_favorites_items
+import myunlock
+import mysearxsearch
 from mysecret import add_name, scrub_names, keychain_get, set_notes, build_secret_items, edit_item, file_problems, read_secrets, table as secret_table
 from mynotify import resolve as resolve_notifier, send as send_notification
 import myversion
@@ -221,6 +223,18 @@ def build_items(config: Config) -> list:
             complete=f"{config.favorites_word} ",
             subtitle="Your short list (conf/favorites.json): shut down the three computers, content creation, the prayer posts",
             icon="⭐",
+        )
+    )
+    items.append(
+        Item(
+            id=f"prefix:{config.docker_word}",
+            title=f"Docker ({config.docker_word})",
+            kind="prefix",
+            action="prefix_hint",
+            keywords=(config.docker_word, "container", "containers", "searxng"),
+            complete=f"{config.docker_word} ",
+            subtitle="Docker and SearXNG (conf/docker.json): docker searx start, docker searx stop (also quits Docker Desktop)",
+            icon="🐳",
         )
     )
     # the fixed tool words, written as a table: (word, title, subtitle, icon). One loop builds six items.
@@ -501,7 +515,7 @@ def detect_mode(config: Config, query: str) -> tuple:
     """(mode, n): what the launcher understood and how many characters at the start of the query
     make up the recognised command (the window paints them in colour).
 
-    mode is one of: "normal", "run", "kill", "help", "edit", "execute", "favorites", "secret", "keep_secret", "quicklink", "snippets",
+    mode is one of: "normal", "run", "kill", "help", "edit", "execute", "favorites", "docker", "secret", "keep_secret", "quicklink", "snippets",
     "tool", "emoji", "emoji_add", "emoji_remove", "secret_set".
 
     Examples (default settings):
@@ -537,6 +551,8 @@ def detect_mode(config: Config, query: str) -> tuple:
         return "execute", lead + len(word)
     if word == config.favorites_word:
         return "favorites", lead + len(word)
+    if word == config.docker_word:
+        return "docker", lead + len(word)
     if parts:
         for link in config.quicklinks:
             if word == link.keyword:
@@ -635,8 +651,11 @@ def _search(config: Config, query: str, limit: int | None = None, runner=default
         found = rank([i for i in items if i.kind == "secret" or i.id.startswith("secret-problem:")], rest, config.max_browse_results, **{**options, "fuzzy": False})
         return found  # nothing found: an empty list (a value is never searched)
 
-    if mode in ("edit", "execute", "favorites"):  # the lists of edit.json / execute.json / favorites.json, filtered by what follows the word
-        items = {"edit": build_edit_items, "execute": build_execute_items, "favorites": build_favorites_items}[mode](config)
+    if mode in ("edit", "execute", "favorites", "docker"):  # the lists of edit.json / execute.json / favorites.json, filtered by what follows the word
+        typed_rest = rest.split(maxsplit=1)
+        if mode == "docker" and len(typed_rest) == 2 and typed_rest[0].lower() == "search_searx":
+            return [Match(build_search_searx_item(typed_rest[1]), 100)]  # docker search_searx QUESTION: one row that runs the search
+        items = {"edit": build_edit_items, "execute": build_execute_items, "favorites": build_favorites_items, "docker": build_docker_items}[mode](config)
         if not rest.strip():  # nothing typed yet: the order of the file
             return [Match(i, 100) for i in items[: config.max_browse_results]]
         return rank(items, rest, config.max_browse_results, **{**options, "fuzzy": False})
@@ -798,7 +817,9 @@ def cmd_run(args, config: Config, runner=default_runner, ask=input, sleep=time.s
         # Step 20.17 SAFETY: a list word alone ("favorites", "execute") shows a LIST in the window; as `ml run` it would run the FIRST entry of the list
         # (for favorites: the shutdown!). So we refuse and say how to choose.
         mode, _n = detect_mode(config, typed)
-        if mode in ("favorites", "execute") and not typed.strip().split(maxsplit=1)[1:]:
+        if mode == "docker" and typed.strip().lower().split()[1:2] == ["search_searx"] and not typed.strip().split(maxsplit=2)[2:]:
+            return _fail(args, "say what to search for, for example:  run 'docker search_searx properties of groups'", code=2)
+        if mode in ("favorites", "execute", "docker") and not typed.strip().split(maxsplit=1)[1:]:
             return _fail(args, f"say which one, for example:  run '{typed.strip()} <name>'   (the list: ml search -- {typed.strip()})", code=2)
         matches = _search(config, typed, limit=1, runner=runner)
         if not matches:
@@ -1072,6 +1093,46 @@ def cmd_secret(args, config: Config, runner=default_runner, **_) -> int:
         return 0
     print(f"error: no secret called {name!r}. Names: {', '.join(s.name for s in secrets) or '(none)'}. Add it:  ml secret-set {name} VALUE", file=sys.stderr)
     return 1
+
+
+def cmd_unlock(args, config: Config, runner=default_runner, **_) -> int:
+    """ml unlock APP: open the app and unlock it with the Keychain secret that conf/myconfiguration.json -> unlock.apps names (Step 20.20).
+
+    Without APP it lists the apps (names only, never a value) and exits with 2: it never opens "the first one" by itself."""
+    name = (args.app or "").strip()
+    if not name:
+        print("say which one, for example:  ml unlock keepassxc\nConfigured (unlock.apps): " + myunlock.names(config.unlock_apps), file=sys.stderr)
+        return 2
+    entry = myunlock.find_app(config.unlock_apps, name)
+    if entry is None:
+        return _fail(args, f"{name!r} is not in unlock.apps of conf/myconfiguration.json. Configured: {myunlock.names(config.unlock_apps)}", code=2)
+    password, problem = keychain_get(runner, config.secret_service, entry.key)
+    if not password:
+        return _fail(args, f"{entry.app}: the secret {entry.key!r} cannot be read ({problem}). Save it with:  ml secret-set {entry.key}", code=1)
+    ok, message = myunlock.unlock(entry, password, config.unlock_keepassxc_program)
+    if getattr(args, "json", False):
+        print(json.dumps({"app": entry.app, "ok": ok, "message": message}))
+    else:
+        print(("✔ " if ok else "error: ") + message, file=sys.stdout if ok else sys.stderr)
+    return 0 if ok else 1
+
+
+def cmd_searx(args, config: Config, ask=input, **_) -> int:
+    """ml searx QUESTION: one polite search in your own SearXNG (Step 20.21, see mysearxsearch.py). Exit 0 found, 1 nothing/stopped, 2 usage."""
+    query = " ".join(args.query or []).strip()
+    if not query:
+        print("say what to search for, for example:  ml searx properties of groups\n(or in the launcher:  docker search_searx properties of groups)", file=sys.stderr)
+        return 2
+    interactive = sys.stdin.isatty()
+    try:
+        answer = mysearxsearch.search(query, config.searx, ask=ask if interactive else None)
+    except mysearxsearch.SearxProblem as exc:
+        return _fail(args, str(exc), code=1)
+    if getattr(args, "json", False):
+        print(json.dumps({"query": query, "results": [{"title": t, "url": u, "snippet": s} for t, u, s in answer.results], "notes": answer.notes}, ensure_ascii=False))
+    else:
+        print(mysearxsearch.format_answer(answer, query))
+    return 0 if answer.results else 1
 
 
 def cmd_secret_set(args, config: Config, ask=input, **_) -> int:
@@ -1778,7 +1839,7 @@ def cmd_doctor(args, config: Config | None = None, config_error: str = "", **_) 
             ("✔" if exists else "!", f"quicklinks: {len(config.quicklinks)} in {config.quicklinks_path}" + ("" if exists else " (file not found: no quicklinks)"))
         )
         for label, path_, entries in (("edit", config.edit_path, config.edit_entries), ("execute", config.execute_path, config.execute_entries),
-                                      ("favorites", config.favorites_path, config.favorites_entries)):
+                                      ("favorites", config.favorites_path, config.favorites_entries), ("docker", config.docker_path, config.docker_entries)):
             there = path_.is_file()
             results.append(("✔" if there else "!", f"{label}: {len(entries)} entr{'y' if len(entries) == 1 else 'ies'} in {path_}" + ("" if there else " (file not found)")))
         editor = config.edit_editor
@@ -1922,6 +1983,12 @@ def make_parser() -> argparse.ArgumentParser:
     secret_get = sub.add_parser("secret", parents=[common], help="print a secret (its value, as it is) from the Keychain")
     secret_get.add_argument("name", nargs="?", default=None, help="e.g. google; without it, every name = value")
     secret_get.set_defaults(func=cmd_secret)
+    searx_p = sub.add_parser("searx", parents=[common], help="one polite search in your own SearXNG (Docker): ml searx properties of groups")
+    searx_p.add_argument("query", nargs="*", help="what to search for")
+    searx_p.set_defaults(func=cmd_searx)
+    unlock_p = sub.add_parser("unlock", parents=[common], help="open a password app (keepassxc, Passwords...) with the secret kept in the Keychain")
+    unlock_p.add_argument("app", nargs="?", default=None, help="a name from conf/myconfiguration.json -> unlock.apps, e.g. keepassxc")
+    unlock_p.set_defaults(func=cmd_unlock)
     secret_set = sub.add_parser("secret-set", parents=[common], help="save a secret in the macOS Keychain and list it in the secret file")
     secret_set.add_argument("name", help="e.g. google")
     secret_set.add_argument("value", nargs="*", default=None, help="the value (optional, may be several words: without it you are asked; with it, it stays in your shell history)")

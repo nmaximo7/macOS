@@ -53,6 +53,8 @@ from myedit import load_edit
 from myexecute import DEFAULT_SHELL, DEFAULT_SOURCE, DEFAULT_TERMINAL_COMMAND, load_execute
 from mynotify import METHODS as NOTIFY_METHODS
 from myquicklinks import load_quicklinks
+from myunlock import UnlockApp
+from mysearxsearch import EXCLUDE_DEFAULT, SearxSettings
 from mytypes import ConfigError  # defined in mytypes.py; imported here so "from myconfig import ConfigError" keeps working
 
 # ---------------------------------------------------------------------------
@@ -201,6 +203,12 @@ class Config:
     favorites_word: str = "favorites"  # Step 20.17: your short list of commands, same format and same behaviour as `execute`
     favorites_path: Path = Path("favorites.json")
     favorites_entries: tuple = ()  # tuple of ExecEntry (parse_execute: the same checks as execute.json)
+    docker_word: str = "docker"  # Step 20.20: Docker commands (docker searx start / stop...), same format and behaviour as `execute`
+    docker_path: Path = Path("docker.json")
+    docker_entries: tuple = ()  # tuple of ExecEntry
+    searx: SearxSettings = SearxSettings()  # Step 20.21: `ml searx QUESTION` / `docker search_searx QUESTION`
+    unlock_apps: tuple = ()  # Step 20.20: tuple of myunlock.UnlockApp (app + the Keychain secret that opens it)
+    unlock_keepassxc_program: str = "/Applications/KeePassXC.app/Contents/MacOS/keepassxc"
     secret_word: str = "secret"  # lists the secrets (values hidden)
     secret_edit_word: str = "keep_secret"  # opens the secret file in the editor
     secret_file: Path = Path("~/.config/mylauncher/secrets.env").expanduser()  # outside the repository!
@@ -335,12 +343,12 @@ def load_config(path: Path) -> Config:
         raise ConfigError(f"{path} is not valid JSON (line {exc.lineno}, column {exc.colno}): {exc.msg}") from None
     config = parse_config(data, path)  # PART 4: all the checking happens in here
     # The quicklinks live in their own file (conf/quicklinks.json); the keyword of the "kill" mode is reserved.
-    reserved = (config.kill_word, config.run_word, config.help_word, config.edit_word, config.execute_word, config.favorites_word, config.secret_word, config.secret_edit_word, "emoji")
+    reserved = (config.kill_word, config.run_word, config.help_word, config.edit_word, config.execute_word, config.favorites_word, config.docker_word, config.secret_word, config.secret_edit_word, "emoji")
     links = load_quicklinks(config.quicklinks_path, reserved=reserved)
     # `replace` builds a COPY of the frozen Config with some fields changed (we cannot assign to it).
     return replace(
         config, quicklinks=links, edit_entries=load_edit(config.edit_path), execute_entries=load_execute(config.execute_path),
-        favorites_entries=load_execute(config.favorites_path),
+        favorites_entries=load_execute(config.favorites_path), docker_entries=load_execute(config.docker_path),
     )
 
 
@@ -384,6 +392,59 @@ def _text_list(value, where: str) -> tuple:
     for number, entry in enumerate(items):
         _check(entry, str, f"{where}[{number}]")
     return tuple(items)
+
+
+def parse_unlock_apps(items) -> tuple:
+    """unlock.apps: a list of {"app", "key", "database"?, "wait"?, "mode"?, "clear_after"?} -> a tuple of UnlockApp (Step 20.20). A function of its own so that its
+    variables (app, key...) cannot collide with the ones of parse_config, which is long."""
+    found = []
+    for number, raw in enumerate(_check(items, list, "unlock.apps")):
+        where = f"unlock.apps[{number}]"
+        _check(raw, dict, where)
+        app = _check(raw.get("app", ""), str, f"{where}.app").strip()
+        key = _check(raw.get("key", ""), str, f"{where}.key").strip()
+        if not app:
+            raise ConfigError(f'setting "{where}.app" must be the name of the app, for example "keepassxc" or "Passwords"')
+        if not key:
+            raise ConfigError(f'setting "{where}.key" must be the NAME of a secret in the Keychain, for example "keypasswd" (see: ml secret)')
+        database = _check(raw.get("database", ""), str, f"{where}.database").strip()
+        if app.lower() == "keepassxc" and not database:
+            raise ConfigError(f'setting "{where}.database" is needed for keepassxc: the path of your .kdbx file')
+        wait = raw.get("wait", 2.0)
+        if isinstance(wait, bool) or not isinstance(wait, (int, float)) or not 0 <= wait <= 60:
+            raise ConfigError(f'setting "{where}.wait" must be a number of seconds between 0 and 60')
+        mode = _check(raw.get("mode", "clipboard"), str, f"{where}.mode").strip().lower()
+        if mode not in ("clipboard", "type"):
+            raise ConfigError(f'setting "{where}.mode" must be "clipboard" (copy the password, you paste it) or "type" (AppleScript types it)')
+        clear_after = raw.get("clear_after", 30)
+        if isinstance(clear_after, bool) or not isinstance(clear_after, int) or not 0 <= clear_after <= 600:
+            raise ConfigError(f'setting "{where}.clear_after" must be a whole number of seconds between 0 and 600 (0 = never empty the clipboard)')
+        if any(other.app.lower() == app.lower() for other in found):
+            raise ConfigError(f'setting "{where}.app": {app!r} is listed twice')
+        found.append(UnlockApp(app=app, key=key, database=database, wait=float(wait), mode=mode, clear_after=clear_after))
+    return tuple(found)
+
+
+def parse_searx(section) -> SearxSettings:
+    """The "searx" section (Step 20.21) -> SearxSettings. A function of its own, like parse_unlock_apps."""
+    _check(section, dict, "searx")
+    url = _check(section.get("url", "http://localhost:8080"), str, "searx.url").strip().rstrip("/")
+    if not url.startswith(("http://", "https://")):
+        raise ConfigError('setting "searx.url" must start with http:// or https://, for example "http://localhost:8080"')
+
+    def number(name, default, low, high, whole=False):
+        value = section.get(name, default)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high or (whole and int(value) != value):
+            raise ConfigError(f'setting "searx.{name}" must be {"a whole number" if whole else "a number"} between {low} and {high}')
+        return int(value) if whole else float(value)
+
+    exclude = _check(section.get("exclude", list(EXCLUDE_DEFAULT)), list, "searx.exclude")
+    if not all(isinstance(d, str) and d.strip() for d in exclude):
+        raise ConfigError('setting "searx.exclude" must be a list of site names, for example ["youtube.com", "facebook.com"]')
+    return SearxSettings(
+        url=url, results=number("results", 8, 1, 50, True), timeout=number("timeout", 30, 1, 300),
+        exclude=tuple(d.strip().lower().lstrip(".") for d in exclude), wait_seconds=number("wait_seconds", 30, 1, 3600),
+        max_denials=number("max_denials", 4, 1, 10, True), browser=_check(section.get("browser", "Zen"), str, "searx.browser").strip())
 
 
 def parse_config(data, path: Path) -> Config:
@@ -742,6 +803,19 @@ def parse_config(data, path: Path) -> Config:
     if not fav_file.is_absolute():
         fav_file = Path(path).parent / fav_file
 
+    docker_section = data.get("docker", {})
+    _check(docker_section, dict, "docker")
+    docker_word = _check(docker_section.get("word", "docker"), str, "docker.word").lower()
+    docker_file = Path(_check(docker_section.get("file", "docker.json"), str, "docker.file")).expanduser()
+    if not docker_file.is_absolute():
+        docker_file = Path(path).parent / docker_file
+
+    searx_settings = parse_searx(data.get("searx", {}))
+    unlock_section = data.get("unlock", {})
+    _check(unlock_section, dict, "unlock")
+    unlock_keepassxc_program = _check(unlock_section.get("keepassxc_program", "/Applications/KeePassXC.app/Contents/MacOS/keepassxc"), str, "unlock.keepassxc_program")
+    unlock_apps = parse_unlock_apps(unlock_section.get("apps", []))
+
     emoji_section = data.get("emoji", {})
     _check(emoji_section, dict, "emoji")
     emoji_favorites = Path(_check(emoji_section.get("favorites_file", "~/.config/mylauncher/emoji-favorites.json"), str, "emoji.favorites_file")).expanduser()
@@ -775,12 +849,12 @@ def parse_config(data, path: Path) -> Config:
     # The "magic words" of the launcher window (run, kill, help, edit, execute, secret, ...) must all
     # differ, otherwise typing one of them would be ambiguous. `set(words)` drops duplicates, so if
     # it is shorter than the list, two words were equal.
-    words = [run_word, kill_word, help_word, edit_word, execute_word, favorites_word, secret_word, secret_edit_word]
-    for word_name, word in (("edit.word", edit_word), ("execute.word", execute_word), ("favorites.word", favorites_word), ("secret.word", secret_word), ("secret.edit_word", secret_edit_word)):
+    words = [run_word, kill_word, help_word, edit_word, execute_word, favorites_word, docker_word, secret_word, secret_edit_word]
+    for word_name, word in (("edit.word", edit_word), ("execute.word", execute_word), ("favorites.word", favorites_word), ("docker.word", docker_word), ("secret.word", secret_word), ("secret.edit_word", secret_edit_word)):
         if not word or len(word.split()) != 1:
             raise ConfigError(f"{word_name} must be ONE word")
     if len(set(words)) != len(words):
-        raise ConfigError("apps.word, kill.word, help.word, edit.word, execute.word, favorites.word, secret.word and secret.edit_word must all be different words")
+        raise ConfigError("apps.word, kill.word, help.word, edit.word, execute.word, favorites.word, docker.word, secret.word and secret.edit_word must all be different words")
     defaults = Config.__dataclass_fields__
     help_paths = {}
     for setting, field_name in (("aliases_file", "help_aliases_file"), ("functions_file", "help_functions_file"),
@@ -947,6 +1021,11 @@ def parse_config(data, path: Path) -> Config:
         execute_notify=exec_notify,
         favorites_word=favorites_word,
         favorites_path=fav_file,
+        docker_word=docker_word,
+        docker_path=docker_file,
+        searx=searx_settings,
+        unlock_apps=tuple(unlock_apps),
+        unlock_keepassxc_program=unlock_keepassxc_program,
         help_cache_seconds=cache_seconds,
         **help_paths,
     )

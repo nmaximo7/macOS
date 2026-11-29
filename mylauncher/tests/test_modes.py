@@ -195,7 +195,7 @@ class MostUsedFirst(CliCase):
         self.usage = usage
 
     def titles(self, *words):
-        _, out, _ = self.call("search", *words, "--json")
+        _, out, _ = self.call("search", *words, "--json", "--limit", "50")  # (20.20: a longer list of words, so the default cap could hide Spotify)
         return [r["title"] for r in json.loads(out)["results"]]
 
     def test_without_history_it_is_alphabetical(self):

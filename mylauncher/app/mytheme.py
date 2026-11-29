@@ -33,6 +33,7 @@ MODE_LABELS = {
     "secret_set": "🔐 Save a secret in the Keychain",
     "execute": "▶️ Execute",
     "favorites": "⭐ Favorites",
+    "docker": "🐳 Docker",
 }
 
 

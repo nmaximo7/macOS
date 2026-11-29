@@ -447,7 +447,7 @@ class Favorites(EditExecuteCase):
             self.assertIn(entry["command"].split()[-1], names)  # daily-gospel-post / daily-gospel-facebook exist (underscores would not)
 
     SHIPPED = ["shutdown", "content_creation", "prayer_website", "prayer_facebook", "todo obsidian", "daily obsidian", "maintain_mac", "gemini",
-               "google flow", "webserver", "arch_maintain", "keepassxc"]
+               "google flow", "webserver", "arch_maintain", "keepassxc", "passwords"]
 
     def test_the_shipped_list(self):
         from myexecute import load_execute
@@ -462,10 +462,10 @@ class Favorites(EditExecuteCase):
                              {"todo obsidian": "O", "daily obsidian": "O", "gemini": "Z", "google flow": "Z"}, where)
             self.assertIn("maintain-mac.sh --run --yes", entries["maintain_mac"].command)
             kp = entries["keepassxc"].command
-            self.assertIn("ml secret keypasswd |", kp)  # the password travels in a pipe, never on a command line
-            self.assertIn("keepassxc --pw-stdin /Users/nmaximo7/macOS/KeePassXC/Documents/Passwords/passwords.kdbx", kp)
-            self.assertNotIn("--keyfile", kp)
-            self.assertTrue(kp.endswith(">/dev/null 2>&1 &"))  # the launcher does not wait until you quit KeePassXC
+            # Step 20.20: the password and the database path are NOT in the command any more: `ml unlock` reads them (Keychain + unlock.apps)
+            self.assertEqual(kp, "bash ~/macOS/mylauncher/cli/ml unlock keepassxc")
+            self.assertEqual(entries["passwords"].command, "bash ~/macOS/mylauncher/cli/ml unlock Passwords")
+            self.assertFalse(entries["keepassxc"].terminal or entries["passwords"].terminal)
             self.assertEqual(entries["webserver"].command, "start_remote_webserver")
             self.assertIn("weekly-tasks.py", entries["arch_maintain"].command)
             self.assertIn("/mnt/data/justtothepoint/mypython", entries["arch_maintain"].command)

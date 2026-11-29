@@ -422,5 +422,43 @@
   "favorites": {
     "word": "favorites",
     "file": "favorites.json"
+  },
+  "docker": {
+    "word": "docker",
+    "file": "docker.json"
+  },
+  "unlock": {
+    "keepassxc_program": "/Applications/KeePassXC.app/Contents/MacOS/keepassxc",
+    "apps": [
+      {
+        "app": "keepassxc",
+        "key": "keypasswd",
+        "database": "/Users/nmaximo7/macOS/KeePassXC/Documents/Passwords/passwords.kdbx"
+      },
+      {
+        "app": "Passwords",
+        "key": "basic",
+        "wait": 2
+      }
+    ]
+  },
+  "searx": {
+    "url": "http://localhost:8080",
+    "results": 8,
+    "timeout": 30,
+    "exclude": [
+      "youtube.com",
+      "youtu.be",
+      "facebook.com",
+      "instagram.com",
+      "tiktok.com",
+      "twitter.com",
+      "x.com",
+      "pinterest.com",
+      "udemy.com"
+    ],
+    "wait_seconds": 30,
+    "max_denials": 4,
+    "browser": "Zen"
   }
 }

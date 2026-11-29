@@ -198,6 +198,20 @@ def build_execute_items(config, entries=None, word=None, id_prefix: str = "execu
     return items
 
 
+def build_docker_items(config) -> list:
+    """The rows of `docker` (conf/docker.json): docker searx start, docker searx stop... (Step 20.20, same builder again)."""
+    return build_execute_items(config, entries=config.docker_entries, word=config.docker_word, id_prefix="docker")
+
+
+def build_search_searx_item(question: str) -> Item:
+    """The one row of `docker search_searx QUESTION` (Step 20.21): it runs  ml searx -- QUESTION  in a terminal window, so you SEE the waiting and
+    the CAPTCHA question. `shlex.quote` makes any text (quotes, $, ;) one harmless word for the shell."""
+    question = " ".join(question.split())
+    return Item(id="docker:search_searx", title=f"Search SearXNG: {question}", kind="execute", action="execute_terminal",
+                target=f"bash ~/macOS/mylauncher/cli/ml searx -- {shlex.quote(question)}", complete=f"docker search_searx {question}",
+                subtitle="Needs  docker searx start  first. One polite search; waits and stops if the engines deny it.", icon="🔎", badge="Terminal")
+
+
 def build_favorites_items(config) -> list:
     """The rows of `favorites`: your short list (conf/favorites.json: shutdown of the three computers, content_creation, the prayer posts...)."""
     return build_execute_items(config, entries=config.favorites_entries, word=config.favorites_word, id_prefix="favorites")

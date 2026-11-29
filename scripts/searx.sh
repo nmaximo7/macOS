@@ -15,6 +15,12 @@
 #   searx.sh stop --keep-docker     stop SearXNG, leave Docker Desktop running
 #   searx.sh stop --quit-docker     stop SearXNG and always quit Docker Desktop (unless other
 #                                   containers are running)
+#   searx.sh stop --all             stop SearXNG, STOP EVERY OTHER CONTAINER and ALWAYS quit Docker
+#                                   Desktop (for a Mac with few resources; `docker searx stop` uses it)
+#   searx.sh quit                   stop every container and quit Docker Desktop (no SearXNG needed)
+#   searx.sh reconfigure            rewrite settings.yml with the Step 20.21 settings (blocked engines come back
+#                                   after 15 min-1 h instead of 1-24 h), keeping your secret_key; the old file is
+#                                   saved as settings.yml.bak-DATE. Then:  searx.sh restart
 #   searx.sh restart        stop + start
 #   searx.sh reset          NO MATTER WHAT: stop the container, FORCE-QUIT Docker Desktop (even if it hangs),
 #                           launch it again and start SearXNG. For when `start` does not work.
@@ -24,6 +30,13 @@
 #   searx.sh logs           follow the container log (Ctrl-C to leave)
 #   searx.sh paths          where everything lives
 #   searx.sh help
+#
+# WHY QUITTING DOCKER DESKTOP IS GENTLE (Step 20.20)
+#   Docker Desktop runs a virtual machine. Killing it while the VM is alive (kill -9, Force Quit) can
+#   make the NEXT launch show "Docker Desktop encountered an unexpected error ... the virtualization
+#   process exited without being asked to". So quitting now goes in this order, giving each step time:
+#   `docker desktop stop` (Docker's own command, if your version has it) -> the normal "Quit" ->
+#   wait for every Docker process to be gone -> SIGTERM -> only as the very last resort SIGKILL.
 #
 # DIFFERENCES FROM THE SIMPLE SCRIPT YOU SKETCHED (and why)
 #   * settings.yml enables the JSON format. SearXNG answers HTTP 403 to ?format=json unless
@@ -45,6 +58,7 @@
 #   SEARX_PORT=8080            SEARX_HOME=~/.local/share/searxng
 #   SEARX_IMAGE=searxng/searxng:latest      SEARX_MEMORY=1g      SEARX_CPUS=2
 #   DOCKER_WAIT=240            seconds to wait for Docker to start
+#   DOCKER_QUIT_WAIT=90        seconds to wait for Docker Desktop to quit by itself
 #   SEARX_WAIT=120             seconds to wait for SearXNG to answer
 #
 # Works with the bash 3.2 that macOS ships. Run it as `bash searx.sh ...` or `./searx.sh ...`
@@ -85,6 +99,7 @@ CONF_FILE="${SEARX_CONF:-$SCRIPT_DIR/searx.conf}"
 : "${SEARX_MEMORY:=1g}"
 : "${SEARX_CPUS:=2}"
 : "${DOCKER_WAIT:=240}"
+: "${DOCKER_QUIT_WAIT:=90}"
 : "${SEARX_WAIT:=120}"
 : "${SEARX_TEST_QUERY:=free software}"
 
@@ -196,7 +211,7 @@ new_secret() {
   else LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c 64; fi
 }
 
-write_settings() {
+write_settings() {   # $1 (optional) = the secret_key to keep
   mkdir -p "$CONFIG_DIR"
   cat > "$SETTINGS_FILE" <<EOF
 # Written by searx.sh. Everything not listed here keeps SearXNG's defaults.
@@ -207,12 +222,18 @@ general:
 
 search:
   safe_search: 0
+  ban_time_on_fail: 10            # seconds an engine rests after an error (SearXNG default 5)
+  max_ban_time_on_fail: 300       # ... growing up to this (default 120)
+  suspended_times:                # how long an engine stays OUT after it answered with ... (seconds)
+    SearxEngineAccessDenied: 3600       # default 86400 (a day)
+    SearxEngineCaptcha: 3600            # default 86400
+    SearxEngineTooManyRequests: 900     # default 3600: "Suspended: too many requests" lasted an hour
   formats:        # JSON must be listed, or  ?format=json  answers HTTP 403
     - html
     - json
 
 server:
-  secret_key: "$(new_secret)"
+  secret_key: "${1:-$(new_secret)}"
   limiter: false        # bot protection for PUBLIC servers; it would also block your scripts
   image_proxy: false
 EOF
@@ -367,35 +388,55 @@ maybe_quit_docker() {
     warn "other containers are still running: Docker Desktop stays open"
     return 0
   fi
-  if pgrep -f "Docker.app/Contents" >/dev/null 2>&1; then
-    info "Quitting Docker Desktop..."
-    osascript -e 'quit app "Docker"' >/dev/null 2>&1 || warn "could not ask Docker Desktop to quit"
-    local waited=0
-    while docker info >/dev/null 2>&1 && [ "$waited" -lt 60 ]; do sleep 2; waited=$((waited + 2)); done
-    good "Docker Desktop quit"
-  fi
+  hard_quit_docker
+  good "Docker Desktop quit"
   rm -f "$MARKER"
 }
 
-# Force-quit Docker Desktop, whatever state it is in: polite quit, then SIGTERM, then SIGKILL.
-hard_quit_docker() {
-  pgrep -f "Docker.app/Contents" >/dev/null 2>&1 || pgrep -f "com.docker" >/dev/null 2>&1 || return 0
-  info "Quitting Docker Desktop (forced if needed)..."
-  osascript -e 'quit app "Docker"' >/dev/null 2>&1
-  local i=0
-  while [ "$i" -lt 10 ]; do
-    pgrep -f "Docker.app/Contents" >/dev/null 2>&1 || break
-    sleep 2; i=$((i + 1))
+docker_processes() { pgrep -f "Docker.app/Contents" >/dev/null 2>&1 || pgrep -f "com.docker" >/dev/null 2>&1; }
+
+# Wait until no Docker process is left (not only until `docker info` stops answering: the VM
+# needs a few seconds more). $1 = seconds. Returns 0 when everything is gone.
+wait_docker_gone() {
+  local limit="$1" waited=0
+  while docker_processes; do
+    [ "$waited" -ge "$limit" ] && return 1
+    sleep 2; waited=$((waited + 2))
   done
-  if pgrep -f "Docker.app/Contents" >/dev/null 2>&1 || pgrep -f "com.docker" >/dev/null 2>&1; then
-    warn "Docker Desktop did not quit: terminating its processes"
-    pkill -f "Docker.app/Contents" >/dev/null 2>&1
-    pkill -f "com.docker" >/dev/null 2>&1
-    sleep 4
-    pkill -9 -f "Docker.app/Contents" >/dev/null 2>&1
-    pkill -9 -f "com.docker" >/dev/null 2>&1
-    sleep 2
+  return 0
+}
+
+# Quit Docker Desktop, whatever state it is in, as gently as possible (see the header):
+# docker desktop stop -> normal Quit -> wait -> SIGTERM -> wait -> SIGKILL (last resort).
+hard_quit_docker() {
+  docker_processes || return 0
+  info "Quitting Docker Desktop (gently first, forced only if it does not answer)..."
+  if have docker && docker desktop --help >/dev/null 2>&1; then
+    docker desktop stop >/dev/null 2>&1   # Docker's own command (Docker Desktop 4.37 and newer)
   fi
+  osascript -e 'quit app "Docker"' >/dev/null 2>&1
+  if wait_docker_gone "$DOCKER_QUIT_WAIT"; then sleep 3; return 0; fi
+  warn "Docker Desktop did not quit by itself within ${DOCKER_QUIT_WAIT}s: asking its processes to end (SIGTERM)"
+  pkill -f "Docker.app/Contents" >/dev/null 2>&1
+  pkill -f "com.docker" >/dev/null 2>&1
+  if wait_docker_gone 30; then sleep 3; return 0; fi
+  warn "still running: forcing it (SIGKILL). If Docker then complains about the virtual machine, open it once and press 'Restart'."
+  pkill -9 -f "Docker.app/Contents" >/dev/null 2>&1
+  pkill -9 -f "com.docker" >/dev/null 2>&1
+  wait_docker_gone 20
+  sleep 2
+  return 0
+}
+
+# Stop EVERY running container (politely: docker stop waits 10 s before it kills one).
+stop_all_containers() {
+  docker_ready || return 0
+  local ids
+  ids="$(docker ps -q 2>/dev/null)"
+  [ -z "$ids" ] && return 0
+  info "Stopping every running container..."
+  # shellcheck disable=SC2086
+  docker stop $ids >/dev/null 2>&1 || warn "some containers did not stop (Docker Desktop is quitted anyway)"
 }
 
 # reset: the "turn it off and on again" command. Personal computer, so it does not ask.
@@ -418,11 +459,41 @@ cmd_stop() {
   case "${1:-}" in
     --keep-docker) mode="keep" ;;
     --quit-docker) mode="quit" ;;
+    --all)         mode="all" ;;
     "") ;;
     *) die "unknown option for stop: $1" ;;
   esac
   stop_container
-  maybe_quit_docker "$mode"
+  if [ "$mode" = "all" ]; then   # the Mac has few resources: nothing may keep Docker Desktop open
+    stop_all_containers
+    hard_quit_docker
+    rm -f "$MARKER"
+    good "Docker Desktop quit"
+  else
+    maybe_quit_docker "$mode"
+  fi
+}
+
+# reconfigure: new settings.yml (backup + the same secret_key). The container reads it at its next start.
+cmd_reconfigure() {
+  mkdir -p "$SEARX_HOME" "$CONFIG_DIR"
+  local key=""
+  if [ -f "$SETTINGS_FILE" ]; then
+    key="$(sed -n 's/^[[:space:]]*secret_key:[[:space:]]*"\(.*\)".*/\1/p' "$SETTINGS_FILE" | head -1)"
+    cp "$SETTINGS_FILE" "$SETTINGS_FILE.bak-$(date +%Y%m%d-%H%M%S)" || die "could not save the old settings.yml"
+  fi
+  write_settings "$key"
+  chmod 644 "$SETTINGS_FILE" 2>/dev/null
+  good "wrote $SETTINGS_FILE (the old one is next to it as settings.yml.bak-...)"
+  info "Now:  searx.sh restart     (if SearXNG does not start, put the .bak file back)"
+}
+
+# quit: no SearXNG involved, just free the Mac: every container is stopped, Docker Desktop quits.
+cmd_quit() {
+  stop_all_containers
+  hard_quit_docker
+  rm -f "$MARKER"
+  good "Docker Desktop is not running"
 }
 
 cmd_update() {
@@ -473,6 +544,8 @@ case "${1:-help}" in
   stop)           shift; cmd_stop "${1:-}" ;;
   restart)        stop_container; cmd_start ;;
   reset)          cmd_reset ;;
+  quit)           cmd_quit ;;
+  reconfigure)    cmd_reconfigure ;;
   update)         shift; cmd_update "${1:-}" ;;
   status)         cmd_status ;;
   test)           cmd_test ;;
