@@ -67,6 +67,58 @@ class InventoryIsReadOnly(unittest.TestCase):
             self.assertIn("(not a folder in", text)
             self.assertIn("end of report", text)
 
+    def run_inventory(self, home, **extra):
+        env = {**os.environ, "HOME": str(home), **extra}
+        out = Path(home) / "report.txt"
+        r = subprocess.run(["bash", str(INVENTORY), "--out", str(out)], capture_output=True, text=True, env=env, timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        return out.read_text(encoding="utf-8")
+
+    def test_files_in_stow_local_ignore_are_not_reported_missing(self):
+        # Found on the real report of 2026-11-30: code/vs-code-extensions.txt is MEANT not to be linked.
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            pkg = home / "macOS" / "code"
+            (pkg / "Library").mkdir(parents=True)
+            (pkg / "vs-code-extensions.txt").write_text("x")
+            (pkg / "notes.txt").write_text("x")
+            (pkg / ".stow-local-ignore").write_text("^/vs-code-extensions\\.txt$\n# a comment\n\nnotes\\.txt\n")
+            text = self.run_inventory(home, STOW_PACKAGES="code")
+            self.assertIn("[code] linked=0 missing=0 conflict=0 ignored=2", text)
+            self.assertNotIn("MISSING: vs-code-extensions.txt", text)
+
+    @unittest.skipUnless(HAVE_GIT, "git needed")
+    def test_deny_by_default_is_judged_by_a_file_inside_an_allowed_folder(self):
+        # Found on the real report: a new TOP-LEVEL name is ignored on purpose, that is not a problem.
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            repo = home / "macOS"
+            (repo / "scripts").mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            shutil.copy(TEMPLATE, repo / ".gitignore")
+            text = self.run_inventory(home)
+            self.assertIn("good: a new file inside scripts/ would NOT be ignored", text)
+            self.assertNotIn("PROBLEM", text)
+            self.assertIn("info: a new TOP-LEVEL name is ignored", text)
+            shutil.copy(ROOT / "tests" / "test_migration.py", repo / ".gitignore")  # a .gitignore that is not valid rules...
+            (repo / ".gitignore").write_text("*\n")  # ...the old pytest one: ignores everything
+            text = self.run_inventory(home)
+            self.assertIn("PROBLEM: a new file inside scripts/ would be IGNORED", text)
+
+    def test_syncthing_default_folder_is_skipped_and_git_credentials_never_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            cfg = home / "Library" / "Application Support" / "Syncthing"
+            cfg.mkdir(parents=True)
+            (cfg / "config.xml").write_text('<configuration><folder id="abc" label="L" path="~/x" type="sendreceive"></folder>'
+                                            '<defaults><folder id="" label="" path="" type="sendreceive"></folder></defaults></configuration>')
+            (home / ".git-credentials").write_text("https://user:ghp_SECRETTOKENVALUE@github.com\n")
+            text = self.run_inventory(home)
+            self.assertIn('<folder id="abc"', text)
+            self.assertNotIn('<folder id=""', text)
+            self.assertIn("~/.git-credentials EXISTS", text)
+            self.assertNotIn("SECRETTOKENVALUE", text)
+
     def test_the_secret_scan_warns(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
@@ -134,6 +186,19 @@ class GuideStaysTrue(unittest.TestCase):
             title = block.splitlines()[0]
             if "**Do" in block:
                 self.assertIn("**Check", block, "step without a Check: " + title)
+
+    def test_part_b6_steps_have_a_check_and_the_brew_7_fix_is_documented(self):
+        steps = re.findall(r"^### (B6\.\d+)\.", self.doc, flags=re.M)
+        self.assertEqual(steps, [f"B6.{i}" for i in range(1, 8)])
+        b6 = self.doc.split("## Part B6")[1].split("## Part C to O")[0]
+        for block in re.split(r"^### ", b6, flags=re.M)[1:]:
+            self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+        self.assertNotIn("dump --describe --file", self.doc.replace("Older guides write `dump --describe`", ""))
+        self.assertIn("Homebrew 7", self.doc)
+
+    def test_the_brewfile_lines_of_b6_2_cover_what_mylauncher_needs(self):
+        for needed in ('brew "python@3.13"', 'brew "python-tk@3.13"', 'brew "terminal-notifier"', 'brew "hugo"'):
+            self.assertIn(needed, self.doc)
 
     def test_the_files_the_guide_names_exist(self):
         self.assertTrue(INVENTORY.is_file() and TEMPLATE.is_file())

@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.27 (Step 20.24). **Status: Parts 0, 1, A and B are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
+Version of this text: mylauncher 0.19.28 (Step 20.25). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
@@ -57,6 +57,8 @@ This is the most important table of the guide. A migration is "just" moving each
 | The SSH key | `~/.ssh/id_ed25519` | this Mac only | **a new key** is made on the new Mac and added to GitHub (Part K) |
 | App logins and settings | Zen/Firefox account, Raycast, Tailscale, Obsidian | inside each app | log in again / the app's own export (Part L) |
 | macOS settings | Dock, keyboard, trackpad | macOS | by hand with a checklist (Part M); the inventory records the main values |
+| Other Syncthing folders | `justtothepoint`, `myNewPython`, `nixosDotfiles`, `myArchDotfiles`, `Redemption Church` (all on `/Volumes/MacDatosMaster/`) | the external drive `MacDatosMaster` | plug the drive into the new Mac and share the folders again (Part L) |
+| Things Brewfile cannot hold | `mflux` (a `uv` tool), OpenClaw.app, App Store apps (GarageBand, iMovie, Keynote/Numbers/Pages) | this Mac | a short "after brew" list (Part G) |
 | Your documents and data | `/Volumes/MacDatosMaster`, Documents, Photos | external drives, iCloud, Time Machine | **not part of this guide**: Time Machine / Migration Assistant / the drives |
 | The AI models | Ollama models (GBs) | `~/.ollama` | downloaded again (the inventory lists them) |
 
@@ -83,7 +85,7 @@ I tested the new rules on a copy of your repository (a clone of GitHub) with fak
 **Do:**
 ```
 cd ~/macOS
-unzip -o ~/Downloads/mylauncher-step20-24.zip -x 'mylauncher/conf/*'
+unzip -o ~/Downloads/mylauncher-step20-25.zip -x 'mylauncher/conf/*'
 ```
 (The first time, macOS may ask whether Ghostty can access Downloads: allow it. `-x 'mylauncher/conf/*'` keeps your own configuration untouched.)
 **Check:** `ls ~/macOS/mylauncher/migration` shows `gitignore.template` and `inventory.sh`, and `ls ~/macOS/mylauncher/docs/migration.md` exists.
@@ -281,10 +283,10 @@ brew bundle cleanup --file=~/macOS/Brewfile
 **This only LISTS** ("Would uninstall ..."); it removes something only if you add `--force`, and **you must never add `--force` here**. Review the list: for each program you want on the new Mac, add its line as above; ignore the rest.
 **Do not run** `brew bundle dump --force`: it overwrites your Brewfile, with all its comments, with whatever is installed today. To *compare* without risk:
 ```
-brew bundle dump --describe --file=/tmp/Brewfile.now
+brew bundle dump --file=/tmp/Brewfile.now
 diff ~/macOS/Brewfile /tmp/Brewfile.now
 ```
-Lines marked `>` exist only on this Mac.
+Lines marked `>` exist only on this Mac. (Older guides write `dump --describe`. **Homebrew 7, the version you have, removed that switch**: it answers `Error: Calling the --describe switch is disabled!` and descriptions are now the default behaviour. Found when you ran it on 2026-11-30.)
 **What the Brewfile can never contain** (so it does not make you think "this is everything"): Oh My Zsh (installed by its own installer, Part J), Mac App Store apps (a Brewfile can list them with `mas "Name", id: 123` if you install `mas`; the inventory lists yours), and the logins/settings of the apps.
 
 ### A10. Final check, commit and push
@@ -370,22 +372,198 @@ Attach the file to the chat (or paste the sections you are comfortable with). I 
 
 ---
 
+## Part B5 — What your report says (analysis of the inventory of 2026-11-30 12:54)
+
+First, the good news: **Part A worked.** The last commit is `a0e2871` on `main`, the repo is clean, "tracked but ignored" is empty, and every stow package is linked (ssh, zsh, git, ghostty, aerospace, Espanso, code, continue, launchagents, KeePassXC). Brewfile check: *dependencies satisfied*.
+
+Two lines of the report were **false alarms caused by my script**, both now fixed in this version (the tests have a case for each):
+
+| Line | What it really meant | Fix |
+|---|---|---|
+| `PROBLEM: a new file would be IGNORED ... .gitignore:18:/* zz-inventory-test-file` | I tested a new file at the **top level** of `~/macOS`. With *deny by default* that is ignored **on purpose**. What matters is a new file *inside an allowed folder* (`scripts/`, `zsh/`...), which is taken | the script now tests `scripts/zz-...` (must be taken) and prints the top-level result only as `info` |
+| `[code] ... MISSING: vs-code-extensions.txt` | that file is listed in `code/.stow-local-ignore` so stow **deliberately** does not link it | the script now reads `.stow-local-ignore` and reports `ignored=1` |
+| a last Syncthing line with `id=""` | Syncthing's *default template* for new folders, not a folder | skipped |
+
+Now the **real findings**. Each one has an action; the steps are in B6.
+
+| # | Finding | Why it matters | Action |
+|---|---|---|---|
+| 1 | `~/macOS/macOS-test` (178 MB) | the test clone of step A11 landed **inside** `~/macOS` (my commands said `/tmp`; if you were already in `~/macOS` a relative path would do that). Git ignores it, but **Syncthing syncs it** to your other devices | B6.1: delete it |
+| 2 | `brew bundle cleanup` lists: `transmission`, `cowsay`, `hugo`, `terminal-notifier`, `python@3.13`, `python-tk@3.13`, `python-tk@3.15`, `tcl-tk`, `libtommath`, 2 VS Code extensions | a new Mac built from the Brewfile would **miss them**. Some are essential: `hugo` (your website), `python@3.13` + `python-tk@3.13` (mylauncher's `setup.sh` requires exactly Python 3.13 with tkinter), `terminal-notifier` (mylauncher's notifications). `tcl-tk` and `libtommath` are *dependencies*: they come by themselves | B6.2: add the lines |
+| 3 | "I do not want Espanso / Raycast" | neither app is installed now (good), but their traces remain: the Espanso **launch agent** is still registered (status `-9` = it crashes at every login because the app is gone), the Espanso stow package, three `*_raycast.sh` scripts, `~/.config/raycast`. **Careful:** mylauncher's *snippets* read the Espanso `.yml` files as a **data source** (`paths.espanso`, `myespanso.py`), so the **folder** `~/macOS/Espanso` must stay even without the app | B6.3, B6.4 |
+| 4 | `~/.git-credentials` exists | the file is created when git's `credential.helper` is `store`: it holds a GitHub token **in plain text**. Your `.gitconfig` says `osxkeychain`, so it may be an old leftover. It is **not** in your repo and it must **not** travel | B6.5: look at it (masked) and delete it |
+| 5 | **FileVault is Off** | the disk of the Mac is not encrypted: anyone with the Mac can read it | on the NEW Mac turn it on during setup (Part D); for this one, optional (System Settings > Privacy & Security > FileVault) |
+| 6 | Time Machine goes to `MacDatosMaster` | that is the **same drive that holds your data** ("Master"), so one failing drive loses both the data and its backup. `DatosSlave` (rsync) covers the data but not the system | not a migration step; decide later whether Time Machine should go to `DatosSlave` or a third disk |
+| 7 | `~/macOS` has `tools` 3 GB, `myPython` 1.9 GB, `mylauncher` 224 MB, `claude` 282 MB, `docs` 110 MB, `KeePassXC` 4 MB and **no `.stignore`** | Syncthing is copying **everything**, including `.venv` folders (GBs that are only valid for one machine) and caches | Part L: I will give you a `.stignore` (`.venv`, `__pycache__`, `node_modules`, `.DS_Store`) and you decide about `tools` |
+| 8 | `uv tool: mflux` (52 commands), `OpenClaw.app`, `ChatGPT.app`, GarageBand, iMovie, "Keynote/Numbers/Pages Creator Studio" | not in the Brewfile, and a Brewfile cannot hold most of them | Part G: an "after brew" list (`uv tool install mflux`, OpenClaw's own installer, App Store apps by hand; `ChatGPT` has a cask: `cask "chatgpt"`) |
+| 9 | Ollama models: `x/z-image-turbo` 12 GB, `qwen3.6:27b` 18 GB, `qwen3.8:27b` 18 GB, `qwen2.5-coder:1.5b`, `nomic-embed-text` (about **50 GB**) | on the new Mac they are downloaded again (hours), or copied from `~/.ollama/models` on a drive | decide in Part C. Note: your Continue config uses `qwen3.6:27b`, `qwen2.5-coder:1.5b` and `nomic-embed-text`; **`qwen3.8:27b` is used by nothing I can see** (18 GB you may not need) |
+| 10 | Launch agents: `ai.openclaw.gateway` (OpenClaw's own), `com.google.GoogleUpdater.wake` (Chrome's), `com.mylauncher.app` (made by `mlauto install`), `com.ollama.host` (stowed), `com.federicoterzi.espanso` (unwanted) | each has its own origin | the stowed one travels with stow, mylauncher's by `setup.sh`, OpenClaw's and Chrome's by their own installers |
+| 11 | Configs in `~` that are in no repo: `.config/btop`, `.config/filezilla`, `.config/qmd`, `.config/cagent`, `.claude`, `.agents`, `.copilot`, `.squirrel`, `.bun`, `.docker` | they would be lost | you decide per item in Part C; the natural candidate is **btop** (a new stow package `btop`). Leftovers: `.z` and `.z.lock` (the old `z`, replaced by `zoxide`), five `.zcompdump-*` files (zsh's cache, regenerated) |
+| 12 | `GPG`: not used. `cron`: empty. No `~/.zshrc.local` | nothing to migrate | none |
+| 13 | `ComputerName` is `macOS` while the hostname is `Maximos-Mac-Studio` | cosmetic: a computer named "macOS" is confusing on the network and in Syncthing | choose the new Mac's name in Part D |
+| 14 | `defaults`: Dock `autohide=1`, `show-recents=0`; Finder shows hidden files and path bar, list view; Dark mode; screenshots in `~/Pictures/Screenshots` | these are your *settings*; they travel only if we write them down | they go in the Part M checklist |
+
+---
+
+## Part B6 — Steps after the inventory
+
+Same rules as Part A: one step at a time, do the **Check**, stop if it does not match.
+
+### B6.1. Delete the leftover test clone
+**Why:** finding 1.
+**Do:**
+```
+ls -A ~/macOS/macOS-test | head
+git -C ~/macOS/macOS-test remote -v
+```
+**Check:** you see `.git`, `Brewfile`... and the remote `https://github.com/nmaximo7/macOS.git`. It is only a clone of the public repo, so deleting it loses nothing. Then:
+```
+rm -rf ~/macOS/macOS-test
+ls ~/macOS | grep -c macOS-test
+```
+(`rm -rf` deletes without asking: type the path exactly. A mistake here is the reason for the two commands before.)
+**Check:** the last command prints `0`.
+**Undo:** `git clone https://github.com/nmaximo7/macOS.git` anywhere.
+
+### B6.2. Complete the Brewfile (finding 2)
+**What / Why:** add what is installed on this Mac and missing from the Brewfile, so a new Mac gets it.
+**Do — first check that Espanso and Raycast are really out of the Brewfile:**
+```
+grep -n -i "espanso\|raycast" ~/macOS/Brewfile
+```
+**Check:** it prints nothing. If it prints lines (`cask "espanso"`, `cask "raycast"` and their `#` comment line above), open the file (`nvim ~/macOS/Brewfile`), delete those lines and save. (Your `brew bundle check` already said *satisfied* while neither app is installed, so they should be gone.)
+**Do — then add the missing programs.** The order of lines does not matter to brew (only the `tap` lines must come first, and they do), so we simply append:
+```
+cat >> ~/macOS/Brewfile <<'EOF'
+# Python 3.13 and its tkinter: the mylauncher window needs exactly these (setup.sh)
+brew "python@3.13"
+brew "python-tk@3.13"
+# tkinter for Python 3.15
+brew "python-tk@3.15"
+# Desktop notifications from the terminal (mylauncher)
+brew "terminal-notifier"
+# Static website generator (the Hugo site)
+brew "hugo"
+# A cow that says things
+brew "cowsay"
+# BitTorrent client
+cask "transmission"
+# VS Code: Docker and remote containers
+vscode "ms-azuretools.vscode-containers"
+vscode "ms-vscode-remote.remote-containers"
+EOF
+```
+(The `<<'EOF' ... EOF` is a *here-document*: everything up to the line `EOF` is added at the end of the file. **If you do not want `cowsay`, `transmission` or the two VS Code extensions, delete those lines from the command before pressing Enter.**)
+**Check:**
+```
+tail -22 ~/macOS/Brewfile
+brew bundle check --file=~/macOS/Brewfile
+brew bundle cleanup --file=~/macOS/Brewfile
+```
+`check` says *satisfied*; `cleanup` now lists **nothing** (or only things you choose to leave out). `tcl-tk` and `libtommath` disappear from the list by themselves because they are dependencies of `python-tk`.
+**If it goes wrong:** `cd ~/macOS && git diff Brewfile` shows exactly what you changed; `git checkout Brewfile` throws the change away.
+
+### B6.3. Espanso: remove the app's traces, KEEP your snippet files
+**What:** stop the launch agent of the Espanso app (it is not installed), stop linking its folder into `~/Library`, keep the `.yml` files where mylauncher reads them.
+**Why keep the folder:** `mylauncher`'s snippet search reads `~/macOS/Espanso/Library/Application Support/espanso/match/*.yml` directly (setting `paths.espanso`). The `.yml` files are your snippet database; the Espanso *program* is no longer needed to use them.
+**Do (one command at a time, read each answer):**
+```
+launchctl list | grep espanso
+launchctl bootout gui/$(id -u)/com.federicoterzi.espanso
+launchctl list | grep espanso
+```
+**Check:** the first prints `-  -9  com.federicoterzi.espanso`; the last prints **nothing**. (`launchctl bootout` unloads a job; `gui/$(id -u)` means "in my own login session". If it answers `Boot-out failed: 3: No such process` the job was already unloaded: fine.)
+```
+cd ~/macOS
+git rm launchagents/Library/LaunchAgents/com.federicoterzi.espanso.plist
+ls -l ~/Library/LaunchAgents/com.federicoterzi.espanso.plist
+```
+**Check:** `ls -l` shows a link `-> ../../macOS/launchagents/...` that now points to nothing. Remove the dead link (this deletes only the link, never a file of the repo):
+```
+rm ~/Library/LaunchAgents/com.federicoterzi.espanso.plist
+```
+Now stop linking the Espanso folder into `~/Library` (dry run first):
+```
+stow -nv -D --no-folding Espanso
+```
+**Check:** it prints lines `UNLINK: ...` for your files and no `ERROR`. Then:
+```
+stow -v -D --no-folding Espanso
+ls ~/macOS/Espanso/Library/Application\ Support/espanso/match
+```
+**Check:** the second command still lists `base.yml`, `emojis.yml`, `hugo.yml`... (`stow -D` removes the *links*, never the files they point to). In the launcher type `;` (the snippet list): your snippets still show. `ml doctor` may print a `!` about Espanso ("it will EXPAND triggers..."): it is the check for a program you no longer use; ignore it.
+**Undo:** `cd ~/macOS && stow -v --no-folding Espanso` links the folder again.
+
+### B6.4. Raycast: what is left (optional, your decision)
+Raycast is not installed. What remains:
+* `scripts/help_raycast.sh`, `weather_raycast.sh`, `mystart_raycast.sh`, `ask_duck_ai.sh`: **Raycast "script commands"** (they have `@raycast.` headers). Without Raycast they do nothing. Their jobs are covered by mylauncher (`help`, `weather`, favorites `gemini`...).
+* `~/.config/raycast`: Raycast's own data. Not in any repo, not migrated.
+* `scripts/help.sh` section 4 (a cheat sheet of Raycast keys): harmless; edit when you wish.
+**Do (only if you want them gone):** first check that nothing else uses them:
+```
+cd ~/macOS
+grep -rIln "_raycast.sh\|ask_duck_ai" . --exclude-dir=.git --exclude-dir=.venv --exclude-dir=claude --exclude-dir=tools --exclude-dir=docs
+```
+**Check:** it prints nothing (or only the files themselves). Then:
+```
+git rm scripts/help_raycast.sh scripts/weather_raycast.sh scripts/mystart_raycast.sh scripts/ask_duck_ai.sh
+```
+**Undo:** `git restore --staged --worktree scripts/NAME`. Leaving them is also fine; they cost nothing.
+
+### B6.5. `~/.git-credentials` (finding 4)
+**What it is:** a plain text file where git stores `https://USER:TOKEN@github.com` when it was told `credential.helper store`. Anyone who reads the file can use the token.
+**Do — look at it WITHOUT showing the token:**
+```
+sed -E 's#(://[^:/]+:)[^@]+@#\1********@#' ~/.git-credentials
+git config --global credential.helper
+```
+**Check:** the first prints lines like `https://nmaximo7:********@github.com` (the token is hidden); the second prints `osxkeychain`.
+**Then:** if the lines show a token, **revoke it** in GitHub (Settings > Developer settings > Personal access tokens), then delete the file:
+```
+rm ~/.git-credentials
+```
+and check that git still works: `git -C ~/macOS fetch` (no error). If git asks for a password, that was the only login that worked: create a new token or switch the remote to SSH (Part K does it).
+**Why this is safe to do before the migration:** the file is not in the repo and is **never** copied to the new Mac.
+
+### B6.6. Commit and push (the Brewfile, Espanso, scripts)
+```
+cd ~/macOS
+git status --short
+git ls-files -ci --exclude-standard
+```
+**Check:** `status` lists only what you changed in B6.2 to B6.4 (`M Brewfile`, `D launchagents/.../com.federicoterzi.espanso.plist`, and the Raycast scripts if you removed them, plus the new files of this zip under `mylauncher/`); the second command prints nothing. Then:
+```
+git add -A
+git commit -m "Brewfile: add Python 3.13, hugo, terminal-notifier...; drop Espanso agent and Raycast scripts"
+git push
+```
+**Check:** `git status` says clean and up to date.
+
+### B6.7. Run the inventory again
+```
+bash ~/macOS/mylauncher/migration/inventory.sh
+```
+(You must first unzip the new zip: `cd ~/macOS && unzip -o ~/Downloads/mylauncher-step20-25.zip -x 'mylauncher/conf/*'`.)
+**Check:** in section 4 you read `good: a new file inside scripts/ would NOT be ignored`; in section 5 `[code] ... ignored=1` and no `MISSING`; section 2's "Installed on this Mac but NOT in the Brewfile" is empty. Send it to me again if anything differs.
+
+---
+
 ## Part C to O — The outline (DRAFT, in the order that is fixed)
 
 The order cannot change, each step needs the previous one: **Xcode Command Line Tools → Homebrew → Brewfile → repository → stow → Oh My Zsh → checks**, with the SSH key, Syncthing, the secrets and the permissions fitted where they have to go. Items marked ★ are things you may forget; I add them so you do not have to remember.
 
 | Part | Title | What it will contain |
 |---|---|---|
-| **C** | The old Mac, last day | final Time Machine backup; `maintain-mac.sh --run`; push the repo; run `ml export`; ★ write down the Keychain secret names; ★ make sure the Google Authenticator accounts (Bankinter!) are on your phone, not only on the Mac; ★ copy the KeePassXC database *and* its key file to the external drive; ★ export Raycast settings; ★ note the Syncthing device list; ★ `ollama list` (the models are re-downloaded, GBs) |
-| **D** | The new Mac, first boot | language and region, Apple ID, ★ FileVault *on*, ★ software update, computer name; you sign in to GitHub in the browser |
+| **C** | The old Mac, last day | final Time Machine backup; `maintain-mac.sh --run`; push the repo; run `ml export`; ★ write down the Keychain secret names; ★ make sure the Google Authenticator accounts (Bankinter!) are on your phone, not only on the Mac; ★ copy the KeePassXC database *and* its key file to the external drive; ★ export Raycast settings; ★ note the Syncthing device list; ★ decide about the Ollama models (about 50 GB: download again or copy `~/.ollama/models`; `qwen3.8:27b` looks unused); ★ decide about `.config/btop`, `.claude`... (finding 11); ★ Time Machine target (finding 6) |
+| **D** | The new Mac, first boot | language and region, Apple ID, ★ FileVault *on* (it is OFF today), ★ software update, ★ a clear computer name (today it is `macOS`), you sign in to GitHub in the browser |
 | **E** | Xcode Command Line Tools | `xcode-select --install` (gives `git`); Check: `git --version` |
 | **F** | Homebrew | the official installer (needs your password and the network); the two lines that put brew in your PATH; Check: `brew doctor` |
-| **G** | The Brewfile | `brew bundle --file=Brewfile`; ★ the Docker Desktop/Ghostty first-run dialogs; Check: `brew bundle check` |
+| **G** | The Brewfile and what it cannot hold | `brew bundle --file=Brewfile`; then an "after brew" list: `uv tool install mflux`, OpenClaw's own installer, `ChatGPT` (cask), App Store apps (GarageBand, iMovie, Keynote/Numbers/Pages) by hand; ★ the Docker Desktop/Ghostty first-run dialogs; Check: `brew bundle check` |
 | **H** | The repository | `git clone` over HTTPS **first** (no key exists yet), into `~/macOS`; later the remote is switched to SSH |
 | **I** | Stow, safely | `stow --no-folding` (only files are linked, never whole folders, so an app that writes into `~/.config` never writes into your public repo); **conflicts**: a script moves the Mac's default files (`~/.zshrc`, `~/.gitconfig`...) to a dated backup folder **instead of deleting them**, then dry run (`stow -n`), then the real run. Never `stow --adopt` (it overwrites your repo with the new Mac's files) |
 | **J** | Oh My Zsh | installed with `RUNZSH=no KEEP_ZSHRC=yes` so its installer does **not** overwrite the `.zshrc` you just linked |
 | **K** | The new SSH key | `ssh-keygen -t ed25519`, `ssh-add --apple-use-keychain`, add the public key to GitHub, `ssh -T git@github.com`, switch the repo remote to SSH, then delete the old key in GitHub |
-| **L** | Syncthing and the app logins | the new Mac is a *new device*: accept it on the old Mac; share `macOS`; log in to Zen, Raycast, Tailscale, KeePassXC (open the database), Obsidian; the ★ privacy permissions (Accessibility, Input Monitoring, Screen Recording, Automation) for Ghostty, Raycast, AeroSpace, Espanso, mylauncher; ★ Login Items |
+| **L** | Syncthing and the app logins | the new Mac is a *new device*: accept it on the old Mac; share `macOS` **with a `.stignore`** (`.venv`, caches) and the folders of `MacDatosMaster`; log in to Zen, Raycast, Tailscale, KeePassXC (open the database), Obsidian; the ★ privacy permissions (Accessibility, Input Monitoring, Screen Recording, Automation) for Ghostty, Raycast, AeroSpace, Espanso, mylauncher; ★ Login Items |
 | **M** | Secrets and mylauncher | `ml import`/`setup.sh`; `ml secret-set` for each name; `ml doctor` |
 | **N** | The rehearsal | the whole thing first in a free macOS virtual machine (Tart) or a fresh Mac user, to find mistakes before the real day |
 | **O** | Verification and the two weeks | compare inventories (old/new), a checklist of "does it work" (hotkey, Espanso, AeroSpace, docker searx, bankinter, youtube...), what to do before you wipe the old Mac |

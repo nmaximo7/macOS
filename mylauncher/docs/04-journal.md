@@ -421,3 +421,10 @@ Also: `docs/01-installation.md` got a troubleshooting bullet. The old test that 
 - Decisions recorded: stow with `--no-folding`; conflicts are MOVED to a dated backup, never deleted; never `stow --adopt`; Oh My Zsh with `KEEP_ZSHRC=yes`.
 - Correction of my own advice: with a dotfiles repo do NOT run `ml adopt-scripts` (duplicate); `portability.md` says so.
 **Not tested on a real Mac:** everything (brew, mas, defaults, launchctl, Syncthing).
+
+## Step 20.25 (0.19.28) — your inventory analysed; two false alarms fixed; Espanso/Raycast cleanup steps
+
+**You sent:** the first real `inventory.sh` report (466 lines), the Homebrew 7 error for `--describe`, and "I do not want Espanso / Raycast".
+**Found in the report:** Part A worked (clean repo, everything stowed). Two false alarms were MY bugs: a new TOP-LEVEL file is ignored on purpose under deny-by-default (the check now uses `scripts/`), and `vs-code-extensions.txt` is in `.stow-local-ignore` (the script now honours it); the empty Syncthing folder is the default template. Real findings: the test clone `~/macOS/macOS-test` (Syncthing syncs it), Brewfile misses `python@3.13`/`python-tk@3.13` (mylauncher's setup needs them), `hugo`, `terminal-notifier` and others, `~/.git-credentials` (possible plain-text token), FileVault off, Time Machine on the same drive as the data, ~50 GB of Ollama models, `mflux` (uv tool) and OpenClaw outside the Brewfile, no `.stignore` while `.venv` folders are synced.
+**Done:** `inventory.sh` fixed (+3 tests); `migration.md`: `--describe` fix (Homebrew 7), analysis table B5 (14 findings), steps B6.1-B6.7 (delete the clone, complete the Brewfile, Espanso agent/stow removal KEEPING the `.yml` files because mylauncher reads them as its snippet database, optional Raycast scripts, `.git-credentials`, commit, re-run the inventory), Part C-O outline updated.
+**Not tested on a real Mac:** the B6 commands (launchctl, stow -D, brew).

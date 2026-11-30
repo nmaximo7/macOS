@@ -103,3 +103,19 @@ vscode "pkief.material-icon-theme"
 vscode "streetsidesoftware.code-spell-checker"
 vscode "streetsidesoftware.code-spell-checker-spanish"
 npm "@tobilu/qmd"
+# Python 3.13 and its tkinter: the mylauncher window needs exactly these (setup.sh)
+brew "python@3.13"
+brew "python-tk@3.13"
+# tkinter for Python 3.15
+brew "python-tk@3.15"
+# Desktop notifications from the terminal (mylauncher)
+brew "terminal-notifier"
+# Static website generator (the Hugo site)
+brew "hugo"
+# A cow that says things
+brew "cowsay"
+# BitTorrent client
+cask "transmission"
+# VS Code: Docker and remote containers
+vscode "ms-azuretools.vscode-containers"
+vscode "ms-vscode-remote.remote-containers"

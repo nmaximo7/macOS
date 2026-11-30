@@ -1,6 +1,6 @@
 # docker.md — Docker Desktop and SearXNG, from the launcher
 
-Written for a novice. Version of this text: mylauncher 0.19.27 (Step 20.24). Code: `cli/mysearxsearch.py` (the search), `conf/docker.json` (the list), `scripts/searx.sh` and `extras/mysearx.py` (copies for your own folders). Related: `use_gui.md` 4.6c, `05-troubleshooting.md` (the two Docker sections), `settings.md` (sections `docker` and `searx`), `secrets.md` (a different topic that lives next door).
+Written for a novice. Version of this text: mylauncher 0.19.28 (Step 20.25). Code: `cli/mysearxsearch.py` (the search), `conf/docker.json` (the list), `scripts/searx.sh` and `extras/mysearx.py` (copies for your own folders). Related: `use_gui.md` 4.6c, `05-troubleshooting.md` (the two Docker sections), `settings.md` (sections `docker` and `searx`), `secrets.md` (a different topic that lives next door).
 
 ## 1. What this page is about, in one minute
 **Docker Desktop** is an app that runs small, sealed programs called **containers**. You use it for one thing: a container with **SearXNG**, a private search engine. SearXNG asks Google, Brave, DuckDuckGo... for you and gives back the merged answer without trackers. It listens **only on your Mac**, at `http://localhost:8080/`.

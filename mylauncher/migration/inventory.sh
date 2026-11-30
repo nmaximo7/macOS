@@ -53,7 +53,7 @@ STAMP="$(date +%Y%m%d-%H%M)"
 DOTFILES="${DOTFILES:-$HOME/macOS}"
 # Folders of ~/macOS that are "stow packages" (each one mirrors a piece of $HOME).
 # Override with:  STOW_PACKAGES="ssh zsh" bash inventory.sh
-STOW_PACKAGES="${STOW_PACKAGES:-ssh zsh git ghostty aerospace Espanso code continue launchagents KeePassXC}"
+STOW_PACKAGES="${STOW_PACKAGES:-ssh zsh git ghostty aerospace code continue launchagents KeePassXC}"
 
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_ENV_HINTS=1
 
@@ -80,6 +80,23 @@ show() {
 }
 # names_only: print the NAME before "=" of secrets.env-like lines; never the value.
 names_only() { sed -n 's/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}\([A-Za-z_][A-Za-z0-9_]*\)[[:space:]]*=.*/   \2/p' "$1"; }
+
+# stow_ignored PACKAGE_DIR RELATIVE_PATH: is the file listed in the package's .stow-local-ignore?
+# Stow's rule: a pattern that contains "/" is a regular expression tested against "/relative/path";
+# a pattern without "/" must match the whole file NAME. Such files are deliberately NOT linked.
+stow_ignored() {
+  il="$1/.stow-local-ignore"
+  [ -f "$il" ] || return 1
+  base="$(basename "$2")"
+  while IFS= read -r line; do
+    case "$line" in ''|'#'*) continue ;; esac
+    case "$line" in
+      */*) printf '/%s\n' "$2" | grep -Eq -- "$line" && return 0 ;;
+      *)   printf '%s\n' "$base" | grep -Eq -- "^($line)\$" && return 0 ;;
+    esac
+  done < "$il"
+  return 1
+}
 
 # =============================================================================
 report() {
@@ -152,13 +169,21 @@ report() {
       git -C "$DOTFILES" status --short 2>&1 | head -40 | sed 's/^/   /'
       note "Tracked files that the .gitignore now ignores (should be EMPTY after the cleanup):"
       git -C "$DOTFILES" ls-files -ci --exclude-standard 2>&1 | head -40 | sed 's/^/   /'
-      note "Would a brand-new file be ignored? (check-ignore tests a NAME, it creates nothing):"
+      note "Would a brand-new file be ignored? (check-ignore tests a NAME, it creates nothing)"
+      # The rule of the repository is DENY BY DEFAULT: a new file at the TOP level is ignored ON PURPOSE.
+      # What must work is a new file INSIDE an allowed folder (scripts/ here).
+      verdict="$(git -C "$DOTFILES" check-ignore -v -- scripts/zz-inventory-test-file 2>&1)"
+      if [ -n "$verdict" ]; then
+        note "PROBLEM: a new file inside scripts/ would be IGNORED by this rule: $verdict"
+        note "          Consequence: the command  git add .  would skip new files. See docs/migration.md, step A4."
+      else
+        note "good: a new file inside scripts/ would NOT be ignored: the command  git add .  will take it."
+      fi
       verdict="$(git -C "$DOTFILES" check-ignore -v -- zz-inventory-test-file 2>&1)"
       if [ -n "$verdict" ]; then
-        note "PROBLEM: a new file would be IGNORED by this rule: $verdict"
-        note "          Consequence: the command  git add .  would skip every new file. See docs/migration.md, step A4."
+        note "info: a new TOP-LEVEL name is ignored (deny by default, on purpose): $verdict"
       else
-        note "good: a new file would NOT be ignored."
+        note "info: a new top-level name would NOT be ignored: the repository is NOT deny-by-default (old .gitignore?)"
       fi
     else
       note "($DOTFILES is not a git repository)"
@@ -175,14 +200,16 @@ report() {
   note "  linked  = a symlink that points into $DOTFILES   (what we want)"
   note "  MISSING = nothing there yet"
   note "  CONFLICT= a real file or a symlink to somewhere else - the tool stow would refuse"
+  note "  ignored = listed in the package's .stow-local-ignore - stow deliberately does not link it"
   for pkg in $STOW_PACKAGES; do
     pdir="$DOTFILES/$pkg"
     if [ ! -d "$pdir" ]; then note "[$pkg] (not a folder in $DOTFILES)"; continue; fi
-    linked=0; missing=0; conflict=0; detail=""
+    linked=0; missing=0; conflict=0; ignored=0; detail=""
     # find prints one file per line; `read -r` keeps spaces ("Application Support")
     while IFS= read -r f; do
       rel="${f#$pdir/}"
       target="$HOME/$rel"
+      if stow_ignored "$pdir" "$rel"; then ignored=$((ignored+1)); continue; fi
       # A directory of the target may itself be a symlink into the repo (stow "folds" folders):
       # then the file is reachable through it. We resolve with `cd -P` + basename.
       if [ -L "$target" ]; then
@@ -200,7 +227,7 @@ report() {
     done <<LIST
 $(find "$pdir" -type f ! -name .DS_Store ! -name .stow-local-ignore 2>/dev/null)
 LIST
-    note "[$pkg] linked=$linked missing=$missing conflict=$conflict   (tracked by git: $(git -C "$DOTFILES" ls-files "$pkg" 2>/dev/null | wc -l | tr -d ' ') file(s))"
+    note "[$pkg] linked=$linked missing=$missing conflict=$conflict ignored=$ignored   (tracked by git: $(git -C "$DOTFILES" ls-files "$pkg" 2>/dev/null | wc -l | tr -d ' ') file(s))"
     [ -n "$detail" ] && printf '%s\n' "$detail"
   done
   note "Folders of $DOTFILES that are NOT in STOW_PACKAGES (the script does not look inside them):"
@@ -216,6 +243,10 @@ LIST
   ls -l "$HOME/.ssh" 2>/dev/null | sed 's/^/   /'
   note "GPG secret keys (key IDs and names only; no key material):"
   if [ -d "$HOME/.gnupg" ]; then show gpg --list-secret-keys --keyid-format long; else note "(no ~/.gnupg: gpg not used; asking would create it)"; fi
+  if [ -e "$HOME/.git-credentials" ]; then
+    note "~/.git-credentials EXISTS (not read). It can hold a GitHub token in PLAIN TEXT: see docs/migration.md, step B6.5"
+  fi
+  show git config --global credential.helper
   note "~/.zshrc.local exists? (this Mac only, may hold secrets: NOT read) -> $([ -e "$HOME/.zshrc.local" ] && echo yes || echo no)"
   note "~/.gitignore_global exists? -> $([ -e "$HOME/.gitignore_global" ] && echo yes || echo no)"
   note "Oh My Zsh installed? -> $([ -d "$HOME/.oh-my-zsh" ] && echo yes || echo no)"
@@ -238,7 +269,7 @@ LIST
   sconf="$HOME/Library/Application Support/Syncthing/config.xml"
   if [ -f "$sconf" ]; then
     note "Syncthing folders (id, label, path; device IDs are NOT printed):"
-    grep -o '<folder id="[^"]*"[^>]*' "$sconf" | sed 's/^/   /'
+    grep -o '<folder id="[^"]*"[^>]*' "$sconf" | grep -v '<folder id=""' | sed 's/^/   /'
   else
     note "(no Syncthing config at $sconf)"
   fi
