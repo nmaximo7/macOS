@@ -12,21 +12,21 @@
   {
     "description": "AeroSpace, an i3-like tiling window manager",
     "emoji": "🪟",
-    "path": "~/macOS/aerospace/.config/aerospace/aerospace.toml"
+    "path": "{paths.macos}/aerospace/.config/aerospace/aerospace.toml"
   },
   {
     "description": "espanso, text expansion files (triggers and replacements)",
     "emoji": "✂️",
-    "path": "~/macOS/Espanso/Library/Application Support/**/*.yml"
+    "path": "{paths.espanso}/**/*.yml"
   },
   {
     "description": "skills, OpenClaw skills (SKILL.md)",
     "emoji": "🧠",
-    "path": "~/macOS/claude/skills/**/SKILL.md"
+    "path": "{paths.skills}/**/SKILL.md"
   },
   {
     "description": "prompts, the prompts of explain, deep_study and describe_image",
     "emoji": "💬",
-    "path": "~/macOS/mylauncher/conf/prompts.json"
+    "path": "{mylauncher}/conf/prompts.json"
   }
 ]

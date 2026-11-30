@@ -2,13 +2,13 @@
   {
     "description": "help, my help script",
     "emoji": "📚",
-    "command": "sh ~/macOS/scripts/help.sh",
+    "command": "sh {paths.scripts}/help.sh",
     "terminal": true
   },
   {
     "description": "maintain-mac.conf, maintain the Mac (maintain-mac.sh --run --yes)",
     "emoji": "🧹",
-    "command": "sh ~/macOS/scripts/maintain-mac.sh --run --yes",
+    "command": "sh {paths.scripts}/maintain-mac.sh --run --yes",
     "terminal": true
   },
   {

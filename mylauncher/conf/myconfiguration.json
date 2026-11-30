@@ -36,7 +36,7 @@
   },
   "expander": {
     "enabled": true,
-    "folder": "~/macOS/Espanso/Library/Application Support",
+    "folder": "{paths.espanso}",
     "strip_cursor_marker": true,
     "notification": true,
     "paste": true,
@@ -67,9 +67,9 @@
     "aliases_file": "~/.zsh_aliases",
     "functions_file": "~/.zsh_functions",
     "aerospace_config": "~/.config/aerospace/aerospace.toml",
-    "skills_folder": "~/macOS/claude/skills",
-    "help_script": "~/macOS/scripts/help.sh",
-    "scripts_folder": "~/macOS/scripts",
+    "skills_folder": "{paths.skills}",
+    "help_script": "{paths.scripts}/help.sh",
+    "scripts_folder": "{paths.scripts}",
     "cache_seconds": 600
   },
   "edit": {
@@ -317,7 +317,7 @@
   },
   "images": {
     "folder": "/Volumes/MacDatosMaster/justtothepoint/static/education/",
-    "destination": "~/macOS/claude/skills/daily-gospel/assets"
+    "destination": "{paths.prayer_assets}"
   },
   "briefing": {
     "gog": "gog",
@@ -346,7 +346,7 @@
     "open_after": true,
     "keychain_service": "justtothepoint-toolkit",
     "keychain_user": "OPENROUTER_API_KEY",
-    "mflux_command": "~/macOS/myPython/.venv/bin/mflux-generate-flux2",
+    "mflux_command": "{paths.mflux}",
     "mflux_args": [
       "--model",
       "flux2-klein-base-9b",
@@ -433,7 +433,7 @@
       {
         "app": "keepassxc",
         "key": "keypasswd",
-        "database": "/Users/nmaximo7/macOS/KeePassXC/Documents/Passwords/passwords.kdbx"
+        "database": "{paths.keepassxc_database}"
       },
       {
         "app": "Passwords",
@@ -471,5 +471,14 @@
     "timeout": 30,
     "start_wait": 90,
     "docker_wait": 240
+  },
+  "paths": {
+    "macos": "~/macOS",
+    "scripts": "{mylauncher}/scripts",
+    "espanso": "{paths.macos}/Espanso/Library/Application Support",
+    "skills": "{paths.macos}/claude/skills",
+    "prayer_assets": "{paths.macos}/claude/skills/daily-gospel/assets",
+    "keepassxc_database": "{paths.macos}/KeePassXC/Documents/Passwords/passwords.kdbx",
+    "mflux": "{paths.macos}/myPython/.venv/bin/mflux-generate-flux2"
   }
 }
