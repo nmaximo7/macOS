@@ -460,5 +460,16 @@
     "wait_seconds": 30,
     "max_denials": 4,
     "browser": "Zen"
+  },
+  "tor": {
+    "compose_file": "",
+    "port": 9050,
+    "monitor_urls": [
+      "https://justtothepoint.com"
+    ],
+    "ip_check_url": "https://check.torproject.org/api/ip",
+    "timeout": 30,
+    "start_wait": 90,
+    "docker_wait": 240
   }
 }

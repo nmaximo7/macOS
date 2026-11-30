@@ -43,6 +43,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+import mypaths
 from mytypes import ConfigError, Item
 
 WILDCARDS = "*?["
@@ -97,8 +98,8 @@ def parse_edit(data, where: str = "edit.json") -> tuple:
     return tuple(entries)
 
 
-def load_edit(path) -> tuple:
-    """Read conf/edit.json. A missing file means "nothing to edit" (it is optional)."""
+def load_edit(path, paths: dict = None) -> tuple:
+    """Read conf/edit.json. A missing file means "nothing to edit" (it is optional). `paths` (Step 20.23): {paths.NAME} and {mylauncher} in a path are replaced here."""
     path = Path(path)
     try:
         text = path.read_text(encoding="utf-8")
@@ -110,6 +111,8 @@ def load_edit(path) -> tuple:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
         raise ConfigError(f"{path} is not valid JSON (line {exc.lineno}, column {exc.colno}): {exc.msg}") from None
+    if paths is not None:
+        data = mypaths.expand_tree(data, paths, where=path.name)
     return parse_edit(data, path.name)
 
 

@@ -447,7 +447,7 @@ class Favorites(EditExecuteCase):
             self.assertIn(entry["command"].split()[-1], names)  # daily-gospel-post / daily-gospel-facebook exist (underscores would not)
 
     SHIPPED = ["shutdown", "content_creation", "prayer_website", "prayer_facebook", "todo obsidian", "daily obsidian", "maintain_mac", "gemini",
-               "google flow", "webserver", "arch_maintain", "keepassxc", "passwords"]
+               "google flow", "webserver", "arch_maintain", "keepassxc", "passwords", "bankinter", "youtube"]
 
     def test_the_shipped_list(self):
         from myexecute import load_execute
@@ -459,12 +459,12 @@ class Favorites(EditExecuteCase):
             self.assertEqual({n for n, e in entries.items() if e.confirm}, {"shutdown", "prayer_website", "maintain_mac", "arch_maintain"}, where)
             # Obsidian lives in AeroSpace workspace O, Zen in Z
             self.assertEqual({n: e.workspace for n, e in entries.items() if e.workspace},
-                             {"todo obsidian": "O", "daily obsidian": "O", "gemini": "Z", "google flow": "Z"}, where)
+                             {"todo obsidian": "O", "daily obsidian": "O", "gemini": "Z", "google flow": "Z", "bankinter": "Z"}, where)
             self.assertIn("maintain-mac.sh --run --yes", entries["maintain_mac"].command)
             kp = entries["keepassxc"].command
             # Step 20.20: the password and the database path are NOT in the command any more: `ml unlock` reads them (Keychain + unlock.apps)
-            self.assertEqual(kp, "bash ~/macOS/mylauncher/cli/ml unlock keepassxc")
-            self.assertEqual(entries["passwords"].command, "bash ~/macOS/mylauncher/cli/ml unlock Passwords")
+            self.assertEqual(kp, "bash {mylauncher}/cli/ml unlock keepassxc")
+            self.assertEqual(entries["passwords"].command, "bash {mylauncher}/cli/ml unlock Passwords")
             self.assertFalse(entries["keepassxc"].terminal or entries["passwords"].terminal)
             self.assertEqual(entries["webserver"].command, "start_remote_webserver")
             self.assertIn("weekly-tasks.py", entries["arch_maintain"].command)

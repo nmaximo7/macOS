@@ -84,6 +84,9 @@ from myedit import build_edit_items
 from myexecute import build_docker_items, build_search_searx_item, build_execute_items, build_favorites_items
 import myunlock
 import mysearxsearch
+import mytor
+import mypackage
+import mysecret
 from mysecret import add_name, scrub_names, keychain_get, set_notes, build_secret_items, edit_item, file_problems, read_secrets, table as secret_table
 from mynotify import resolve as resolve_notifier, send as send_notification
 import myversion
@@ -1135,6 +1138,86 @@ def cmd_searx(args, config: Config, ask=input, **_) -> int:
     return 0 if answer.results else 1
 
 
+def cmd_tor(args, config: Config, runner=default_runner, **_) -> int:
+    """ml tor start|stop|monitoring [URL...] (Step 20.22, see mytor.py). Exit 0 fine, 1 a problem or a site DOWN, 2 usage."""
+    code, text = mytor.main_action(args.action, config.tor, args.urls or None)
+    if getattr(args, "json", False):
+        print(json.dumps({"action": args.action, "ok": code == 0, "text": text}, ensure_ascii=False))
+    else:
+        print(text, file=sys.stdout if code == 0 else sys.stderr if args.action != "monitoring" else sys.stdout)
+    return code
+
+
+def cmd_copy_secrets(args, config: Config, runner=default_runner, **_) -> int:
+    """ml copy-secrets [--sep ;] NAME NAME...: read these Keychain secrets, join the VALUES with the separator and put them in the clipboard
+    (Step 20.22, the favorite `bankinter`). Only names are ever printed. The clipboard is emptied after --clear-after seconds if still unchanged."""
+    names = [n.strip() for n in args.names if n.strip()]
+    if not names:
+        print("say which secrets, for example:  ml copy-secrets bankinterUsername bankinterPassword", file=sys.stderr)
+        return 2
+    values = []
+    for name in names:
+        value, problem = keychain_get(runner, config.secret_service, name)
+        if not value:
+            myunlock._notify(subprocess.run, f"mylauncher: the secret {name!r} cannot be read")
+            return _fail(args, f"the secret {name!r} cannot be read ({problem}). Save it with:  ml secret-set {name}", code=1)
+        values.append(value)
+    ok, message = myunlock.copy_secrets(names, values, args.sep, args.clear_after)
+    if getattr(args, "json", False):
+        print(json.dumps({"ok": ok, "message": message, "names": names}))
+    else:
+        print(("✔ " if ok else "error: ") + message, file=sys.stdout if ok else sys.stderr)
+    return 0 if ok else 1
+
+
+def cmd_adopt_scripts(args, config: Config, **_) -> int:
+    """ml adopt-scripts [--from FOLDER] [--force]: copy your *.sh/*.conf into scripts/ (inside the project) and switch paths.scripts to it (Step 20.23)."""
+    source = Path(args.source).expanduser() if args.source else config.paths.get("macos", "") and Path(config.paths["macos"]) / "scripts"
+    if not source:
+        return _fail(args, "say where your scripts are:  ml adopt-scripts --from FOLDER", code=2)
+    dest = mypackage.INSTALL_DIR / "scripts"
+    try:
+        copied, kept = mypackage.adopt_scripts(source, dest, force=args.force)
+        switched = mypackage.switch_scripts_setting(config.path) if copied or kept else False
+    except mypackage.PackageProblem as exc:
+        return _fail(args, str(exc), code=1)
+    lines = [f"copied into {dest}: " + (", ".join(copied) or "nothing new")]
+    if kept:
+        lines.append("already there, kept (add --force to overwrite): " + ", ".join(kept))
+    lines.append('paths.scripts is now "{mylauncher}/scripts"' if switched else "paths.scripts was already set to the folder inside")
+    lines.append(f"Your originals in {source} were NOT touched: delete them when you are sure everything works.")
+    lines.append("If one of your scripts calls another by an absolute path (~/macOS/scripts/...), edit that line to use its own folder.")
+    print("\n".join(lines))
+    return 0
+
+
+def cmd_export(args, config: Config, **_) -> int:
+    """ml export [FILE] [--without-conf]: one zip with the whole folder and PORTABLE-CHECKLIST.md (Step 20.23)."""
+    out = Path(args.file).expanduser() if args.file else Path.home() / "Downloads" / f"mylauncher-export-{time.strftime('%Y%m%d-%H%M')}.zip"
+    names = []
+    try:
+        names = [s.name for s in mysecret.read_secrets(config.secret_file)[0]]  # NAMES only: no runner, so no Keychain value is even read
+    except Exception:  # a missing/odd secrets file must not stop an export  # noqa: BLE001
+        pass
+    try:
+        count = mypackage.export_package(mypackage.INSTALL_DIR, out, include_conf=not args.without_conf, secret_names=names, path_values=config.paths, version=myversion.VERSION)
+    except OSError as exc:
+        return _fail(args, f"cannot write {out}: {exc}", code=1)
+    print(f"✔ {count} file(s) packed into {out}\n  (no .venv, no caches, no secret values; PORTABLE-CHECKLIST.md inside tells what to redo on the other Mac)")
+    return 0
+
+
+def cmd_import(args, config: Config, **_) -> int:
+    """ml import FILE [--to FOLDER] [--force]: unpack a package made by `ml export`, safely (Step 20.23)."""
+    dest = Path(args.to).expanduser() if args.to else mypackage.INSTALL_DIR.parent
+    try:
+        target, count = mypackage.import_package(Path(args.file), dest, force=args.force)
+    except mypackage.PackageProblem as exc:
+        return _fail(args, str(exc), code=1)
+    print(f"✔ {count} file(s) unpacked into {target}\n  Next:  cd {target} && bash setup.sh      (see PORTABLE-CHECKLIST.md there)")
+    return 0
+
+
 def cmd_secret_set(args, config: Config, ask=input, **_) -> int:
     """ml secret-set NAME [VALUE] [--notes TEXT]: save a value in the macOS Keychain and list the name.
 
@@ -1834,6 +1917,9 @@ def cmd_doctor(args, config: Config | None = None, config_error: str = "", **_) 
             results.append(("!" if problem else "✔", f"aerospace workspaces: {len(rules)} rule(s) with move-node-to-workspace in {config.aerospace_config}, {len(config.aerospace_workspaces)} of your own" + (f" ({problem})" if problem else "")))
         else:
             results.append(("✔", "aerospace: off (aerospace.enabled is false): apps open without switching workspace"))
+        for name, value in sorted(config.paths.items()):  # Step 20.23: every entry of "paths" should exist on THIS Mac
+            there = Path(value).expanduser().exists()
+            results.append(("✔" if there else "!", f"paths.{name}: {value}" + ("" if there else " (does not exist here: edit the \"paths\" section of conf/myconfiguration.json)")))
         exists = config.quicklinks_path.is_file()
         results.append(
             ("✔" if exists else "!", f"quicklinks: {len(config.quicklinks)} in {config.quicklinks_path}" + ("" if exists else " (file not found: no quicklinks)"))
@@ -1983,6 +2069,28 @@ def make_parser() -> argparse.ArgumentParser:
     secret_get = sub.add_parser("secret", parents=[common], help="print a secret (its value, as it is) from the Keychain")
     secret_get.add_argument("name", nargs="?", default=None, help="e.g. google; without it, every name = value")
     secret_get.set_defaults(func=cmd_secret)
+    adopt_p = sub.add_parser("adopt-scripts", parents=[common], help="copy your helper scripts (*.sh, *.conf) INTO the mylauncher folder and use them from there")
+    adopt_p.add_argument("--from", dest="source", default="", help="the folder that holds them now (default: paths.macos/scripts)")
+    adopt_p.add_argument("--force", action="store_true", help="overwrite files that are already inside")
+    adopt_p.set_defaults(func=cmd_adopt_scripts)
+    export_p = sub.add_parser("export", parents=[common], help="pack the whole folder + a checklist into one zip to move it to another Mac")
+    export_p.add_argument("file", nargs="?", default="", help="the zip to write (default ~/Downloads/mylauncher-export-DATE.zip)")
+    export_p.add_argument("--without-conf", action="store_true", help="leave conf/ out (the other Mac starts from defaults/)")
+    export_p.set_defaults(func=cmd_export)
+    import_p = sub.add_parser("import", parents=[common], help="unpack a package made by `ml export` (safe: no overwrite, no path tricks)")
+    import_p.add_argument("file", help="the zip")
+    import_p.add_argument("--to", default="", help="the folder to unpack into (default: next to this one)")
+    import_p.add_argument("--force", action="store_true", help="write over an existing folder (its .venv is never touched)")
+    import_p.set_defaults(func=cmd_import)
+    tor_p = sub.add_parser("tor", parents=[common], help="Tor in Docker: start, stop, monitoring (your public IP and your website through Tor)")
+    tor_p.add_argument("action", choices=["start", "stop", "monitoring"], help="what to do")
+    tor_p.add_argument("urls", nargs="*", help="monitoring only: the addresses to check (default: tor.monitor_urls)")
+    tor_p.set_defaults(func=cmd_tor)
+    copy_p = sub.add_parser("copy-secrets", parents=[common], help="put Keychain secrets in the clipboard joined by a separator: ml copy-secrets --sep ';' userName password")
+    copy_p.add_argument("--sep", default=";", help="what goes between the values (default ;)")
+    copy_p.add_argument("--clear-after", type=int, default=30, help="seconds until the clipboard is emptied if unchanged (0 = never)")
+    copy_p.add_argument("names", nargs="*", help="the Keychain secret names, in order")
+    copy_p.set_defaults(func=cmd_copy_secrets)
     searx_p = sub.add_parser("searx", parents=[common], help="one polite search in your own SearXNG (Docker): ml searx properties of groups")
     searx_p.add_argument("query", nargs="*", help="what to search for")
     searx_p.set_defaults(func=cmd_searx)

@@ -55,6 +55,8 @@ from mynotify import METHODS as NOTIFY_METHODS
 from myquicklinks import load_quicklinks
 from myunlock import UnlockApp
 from mysearxsearch import EXCLUDE_DEFAULT, SearxSettings
+from mytor import TorSettings
+import mypaths
 from mytypes import ConfigError  # defined in mytypes.py; imported here so "from myconfig import ConfigError" keeps working
 
 # ---------------------------------------------------------------------------
@@ -206,6 +208,8 @@ class Config:
     docker_word: str = "docker"  # Step 20.20: Docker commands (docker searx start / stop...), same format and behaviour as `execute`
     docker_path: Path = Path("docker.json")
     docker_entries: tuple = ()  # tuple of ExecEntry
+    paths: dict = field(default_factory=dict)  # Step 20.23: the finished folders of the section "paths" (see mypaths.py)
+    tor: TorSettings = TorSettings()  # Step 20.22: `ml tor start|stop|monitoring` / `docker tor ...`
     searx: SearxSettings = SearxSettings()  # Step 20.21: `ml searx QUESTION` / `docker search_searx QUESTION`
     unlock_apps: tuple = ()  # Step 20.20: tuple of myunlock.UnlockApp (app + the Keychain secret that opens it)
     unlock_keepassxc_program: str = "/Applications/KeePassXC.app/Contents/MacOS/keepassxc"
@@ -341,14 +345,19 @@ def load_config(path: Path) -> Config:
     except json.JSONDecodeError as exc:
         # JSON is strict: no comments, no trailing commas. The line number helps a lot.
         raise ConfigError(f"{path} is not valid JSON (line {exc.lineno}, column {exc.colno}): {exc.msg}") from None
+    # Step 20.23: {mylauncher} and {paths.NAME} are replaced in every text of the file BEFORE the checking, so the rest of the program only ever sees real paths.
+    paths = mypaths.resolve(data.get("paths", {}) if isinstance(data, dict) else {})
+    if isinstance(data, dict):
+        data = mypaths.expand_tree(data, paths, skip=("paths",))
+        data["paths"] = paths
     config = parse_config(data, path)  # PART 4: all the checking happens in here
     # The quicklinks live in their own file (conf/quicklinks.json); the keyword of the "kill" mode is reserved.
     reserved = (config.kill_word, config.run_word, config.help_word, config.edit_word, config.execute_word, config.favorites_word, config.docker_word, config.secret_word, config.secret_edit_word, "emoji")
     links = load_quicklinks(config.quicklinks_path, reserved=reserved)
     # `replace` builds a COPY of the frozen Config with some fields changed (we cannot assign to it).
     return replace(
-        config, quicklinks=links, edit_entries=load_edit(config.edit_path), execute_entries=load_execute(config.execute_path),
-        favorites_entries=load_execute(config.favorites_path), docker_entries=load_execute(config.docker_path),
+        config, quicklinks=links, edit_entries=load_edit(config.edit_path, paths), execute_entries=load_execute(config.execute_path, paths),
+        favorites_entries=load_execute(config.favorites_path, paths), docker_entries=load_execute(config.docker_path, paths), paths=paths,
     )
 
 
@@ -445,6 +454,27 @@ def parse_searx(section) -> SearxSettings:
         url=url, results=number("results", 8, 1, 50, True), timeout=number("timeout", 30, 1, 300),
         exclude=tuple(d.strip().lower().lstrip(".") for d in exclude), wait_seconds=number("wait_seconds", 30, 1, 3600),
         max_denials=number("max_denials", 4, 1, 10, True), browser=_check(section.get("browser", "Zen"), str, "searx.browser").strip())
+
+
+def parse_tor(section) -> TorSettings:
+    """The "tor" section (Step 20.22) -> TorSettings. Every key is optional; a wrong value names the setting."""
+    _check(section, dict, "tor")
+    compose_file = _check(section.get("compose_file", ""), str, "tor.compose_file").strip()
+
+    def number(name, default, low, high, whole=False):
+        value = section.get(name, default)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high or (whole and int(value) != value):
+            raise ConfigError(f'setting "tor.{name}" must be {"a whole number" if whole else "a number"} between {low} and {high}')
+        return int(value) if whole else float(value)
+
+    urls = _check(section.get("monitor_urls", list(TorSettings.monitor_urls)), list, "tor.monitor_urls")
+    if not urls or not all(isinstance(u, str) and u.startswith(("http://", "https://")) for u in urls):
+        raise ConfigError('setting "tor.monitor_urls" must be a list of addresses that start with http:// or https://, for example ["https://justtothepoint.com"]')
+    check = _check(section.get("ip_check_url", TorSettings.ip_check_url), str, "tor.ip_check_url").strip()
+    if not check.startswith(("http://", "https://")):
+        raise ConfigError('setting "tor.ip_check_url" must start with http:// or https://')
+    return TorSettings(compose_file=compose_file, port=number("port", 9050, 1, 65535, True), monitor_urls=tuple(u.strip() for u in urls), ip_check_url=check,
+                       timeout=number("timeout", 30, 1, 300), start_wait=number("start_wait", 90, 5, 900), docker_wait=number("docker_wait", 240, 10, 1800))
 
 
 def parse_config(data, path: Path) -> Config:
@@ -811,6 +841,7 @@ def parse_config(data, path: Path) -> Config:
         docker_file = Path(path).parent / docker_file
 
     searx_settings = parse_searx(data.get("searx", {}))
+    tor_settings = parse_tor(data.get("tor", {}))
     unlock_section = data.get("unlock", {})
     _check(unlock_section, dict, "unlock")
     unlock_keepassxc_program = _check(unlock_section.get("keepassxc_program", "/Applications/KeePassXC.app/Contents/MacOS/keepassxc"), str, "unlock.keepassxc_program")
@@ -1023,6 +1054,7 @@ def parse_config(data, path: Path) -> Config:
         favorites_path=fav_file,
         docker_word=docker_word,
         docker_path=docker_file,
+        tor=tor_settings,
         searx=searx_settings,
         unlock_apps=tuple(unlock_apps),
         unlock_keepassxc_program=unlock_keepassxc_program,

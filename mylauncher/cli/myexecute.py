@@ -52,6 +52,7 @@ from pathlib import Path
 from dataclasses import dataclass
 
 import myaerospace
+import mypaths
 from mytypes import ConfigError, Item
 from myedit import parse_text_field
 from mynotify import script_line
@@ -102,8 +103,9 @@ def parse_execute(data, where: str = "execute.json") -> tuple:
     return tuple(entries)
 
 
-def load_execute(path) -> tuple:
-    """Read conf/execute.json. A missing file means "no commands" (it is optional)."""
+def load_execute(path, paths: dict = None) -> tuple:
+    """Read conf/execute.json. A missing file means "no commands" (it is optional). `paths` (Step 20.23): {paths.NAME} in a command is replaced here; {mylauncher} is
+    kept until the row is built (so a row's subtitle stays short)."""
     path = Path(path)
     try:
         text = path.read_text(encoding="utf-8")
@@ -115,6 +117,8 @@ def load_execute(path) -> tuple:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
         raise ConfigError(f"{path} is not valid JSON (line {exc.lineno}, column {exc.colno}): {exc.msg}") from None
+    if paths is not None:
+        data = mypaths.expand_tree(data, paths, mylauncher=False, where=path.name)
     return parse_execute(data, path.name)
 
 
@@ -162,6 +166,18 @@ def terminal_script(command: str, source_files) -> str:
     )
 
 
+# The folder that holds cli/, app/, conf/... (this file is cli/myexecute.py, so two levels up). Step 20.22: a command may write {mylauncher} and it is
+# replaced by this folder when the row is built. WHY: the shipped lists used to say "bash ~/macOS/mylauncher/cli/ml ...", which only works if the
+# folder lives exactly there. With {mylauncher} you can copy the whole folder to another Mac or another place and the lists still work.
+INSTALL_DIR = Path(__file__).resolve().parent.parent
+PLACEHOLDER = "{mylauncher}"
+
+
+def expand_placeholder(command: str, root: Path = INSTALL_DIR) -> str:
+    """'bash {mylauncher}/cli/ml x' -> 'bash /full/path/mylauncher/cli/ml x'. The path is quoted (shlex.quote) only when it needs it (spaces...)."""
+    return command.replace(PLACEHOLDER, shlex.quote(str(root)) if " " in str(root) else str(root))
+
+
 def build_execute_items(config, entries=None, word=None, id_prefix: str = "execute") -> list:
     """The rows of `execute` (conf/execute.json). Step 20.17: the same builder serves `favorites` (conf/favorites.json) through three optional
     parameters: which entries, which launcher word (what Tab writes), and the prefix of the ids. Nothing else differs: the rows run exactly like `execute`
@@ -171,13 +187,14 @@ def build_execute_items(config, entries=None, word=None, id_prefix: str = "execu
     program = ""  # the aerospace program, looked for once, and only if some entry asks for a workspace
     items = []
     for entry in entries:
-        target = entry.command
+        command = expand_placeholder(entry.command)  # {mylauncher} -> the real folder
+        target = command
         if entry.workspace and config.aerospace_enabled:
             program = program or myaerospace.find_command(config.aerospace_command)
             if program:
                 # `{ COMMAND <newline> } && aerospace workspace O` : the braces group the command (even one that ends with `&` or a # comment), and
                 # `&&` means "only if it worked". The program is the full path found here, because a program started at login has a short PATH.
-                target = f"{{ {entry.command}\n}} && {shlex.join(myaerospace.switch_command(program, entry.workspace))}"
+                target = f"{{ {command}\n}} && {shlex.join(myaerospace.switch_command(program, entry.workspace))}"
         terminal = config.execute_terminal if entry.terminal is None else entry.terminal
         subtitle = f"{entry.description}  ·  {entry.command}" if entry.description else entry.command
         items.append(
