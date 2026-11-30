@@ -1,0 +1,19 @@
+# compose.yaml - the Tor proxy used by `docker tor start|stop|monitoring` (mylauncher, Step 20.22).
+#
+# WHAT IS TOR? A network that sends your traffic through three volunteer computers, so the website you visit sees the address of the LAST one
+# (the "exit node"), not yours. This container is only the DOOR to that network: it offers a SOCKS5 proxy on port 9050 of THIS Mac.
+#
+# WHY "127.0.0.1:" IN FRONT OF THE PORT: without it Docker publishes the port on every network card and any device of your Wi-Fi could use
+# your Tor. With it, only this Mac can. (Same reason as in searx.sh.)
+# ${TOR_PORT:-9050}: `ml tor` sets TOR_PORT from conf/myconfiguration.json -> tor.port; without it the port is 9050.
+#
+# restart: unless-stopped  means "Docker starts it again whenever Docker Desktop starts, unless YOU stopped it". `docker tor stop` removes the
+# container (docker compose down), so after that nothing starts it by itself. NOTE: the image name (dockurr/tor) is the one you gave me; I could
+# not check it against Docker Hub from my workspace.
+services:
+  tor:
+    image: dockurr/tor
+    container_name: mylauncher-tor
+    ports:
+      - "127.0.0.1:${TOR_PORT:-9050}:9050"
+    restart: unless-stopped

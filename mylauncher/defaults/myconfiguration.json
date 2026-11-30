@@ -1,0 +1,485 @@
+{
+  "hotkey": {
+    "modifiers": [
+      "command"
+    ],
+    "key": "d",
+    "swallow": true
+  },
+  "window": {
+    "title": "mylauncher",
+    "width": 680,
+    "font_size": 20,
+    "top_offset": 160,
+    "style": "borderless",
+    "font": "Helvetica Neue",
+    "colors": {
+      "background": "#1c1c1f",
+      "input_background": "#26262b",
+      "text": "#f5f5f7",
+      "muted": "#8e8e93",
+      "selection": "#34343c",
+      "command": "#ff9f0a"
+    }
+  },
+  "browser": {
+    "command": [
+      "/Applications/Zen.app/Contents/MacOS/zen",
+      "-new-tab",
+      "{url}"
+    ]
+  },
+  "autostart": {
+    "label": "com.mylauncher.app",
+    "log_dir": "~/Library/Logs/mylauncher",
+    "keep_alive": true
+  },
+  "expander": {
+    "enabled": true,
+    "folder": "{paths.espanso}",
+    "strip_cursor_marker": true,
+    "notification": true,
+    "paste": true,
+    "paste_delay_ms": 250,
+    "group_length": 2,
+    "groups": {
+      ";p": {
+        "name": "prompts",
+        "icon": "🧠"
+      },
+      ";e": {
+        "name": "emoji",
+        "icon": "😀"
+      },
+      ";b": {
+        "name": "bookmarks",
+        "icon": "🔖"
+      },
+      ";h": {
+        "name": "code",
+        "icon": "💻"
+      }
+    },
+    "copy_log": "~/Library/Logs/mylauncher/copy.log"
+  },
+  "help": {
+    "word": "help",
+    "aliases_file": "~/.zsh_aliases",
+    "functions_file": "~/.zsh_functions",
+    "aerospace_config": "~/.config/aerospace/aerospace.toml",
+    "skills_folder": "{paths.skills}",
+    "help_script": "{paths.scripts}/help.sh",
+    "scripts_folder": "{paths.scripts}",
+    "cache_seconds": 600
+  },
+  "edit": {
+    "word": "edit",
+    "file": "edit.json",
+    "editor": "Visual Studio Code"
+  },
+  "execute": {
+    "word": "execute",
+    "file": "execute.json",
+    "shell": [
+      "/bin/zsh",
+      "-lc"
+    ],
+    "source": [
+      "~/.zsh_functions"
+    ],
+    "terminal": false,
+    "terminal_command": [
+      "open",
+      "-na",
+      "Ghostty",
+      "--args",
+      "-e",
+      "/bin/zsh",
+      "-lc",
+      "{command}"
+    ],
+    "log_dir": "~/Library/Logs/mylauncher/execute",
+    "notify": true
+  },
+  "favorites": {
+    "word": "favorites",
+    "file": "favorites.json"
+  },
+  "docker": {
+    "word": "docker",
+    "file": "docker.json"
+  },
+  "paths": {
+    "macos": "~/macOS",
+    "scripts": "{mylauncher}/scripts",
+    "espanso": "{paths.macos}/Espanso/Library/Application Support",
+    "skills": "{paths.macos}/claude/skills",
+    "prayer_assets": "{paths.macos}/claude/skills/daily-gospel/assets",
+    "keepassxc_database": "{paths.macos}/KeePassXC/Documents/Passwords/passwords.kdbx",
+    "mflux": "{paths.macos}/myPython/.venv/bin/mflux-generate-flux2"
+  },
+  "tor": {
+    "compose_file": "",
+    "port": 9050,
+    "monitor_urls": [
+      "https://justtothepoint.com"
+    ],
+    "ip_check_url": "https://check.torproject.org/api/ip",
+    "timeout": 30,
+    "start_wait": 90,
+    "docker_wait": 240
+  },
+  "searx": {
+    "url": "http://localhost:8080",
+    "results": 8,
+    "timeout": 30,
+    "exclude": [
+      "youtube.com",
+      "youtu.be",
+      "facebook.com",
+      "instagram.com",
+      "tiktok.com",
+      "twitter.com",
+      "x.com",
+      "pinterest.com",
+      "udemy.com"
+    ],
+    "wait_seconds": 30,
+    "max_denials": 4,
+    "browser": "Zen"
+  },
+  "unlock": {
+    "keepassxc_program": "/Applications/KeePassXC.app/Contents/MacOS/keepassxc",
+    "apps": [
+      {
+        "app": "keepassxc",
+        "key": "keypasswd",
+        "database": "/Users/nmaximo7/macOS/KeePassXC/Documents/Passwords/passwords.kdbx"
+      },
+      {
+        "app": "Passwords",
+        "key": "basic",
+        "mode": "clipboard",
+        "clear_after": 30
+      }
+    ]
+  },
+  "apps": {
+    "word": "run",
+    "folders": [
+      "/Applications",
+      "/System/Applications",
+      "/System/Applications/Utilities",
+      "~/Applications"
+    ],
+    "exclude": []
+  },
+  "search": {
+    "max_results": 8,
+    "max_browse_results": 100,
+    "ignore_accents": true,
+    "fuzzy": true
+  },
+  "commands": [
+    {
+      "id": "shutdown",
+      "title": "Shutdown",
+      "action": "shutdown",
+      "keywords": [
+        "shut down",
+        "power off",
+        "turn off"
+      ],
+      "confirm": true,
+      "icon": "🔌",
+      "description": "Shut down the Mac (asks first). Applications that refuse to quit are force quit after power.grace_seconds"
+    },
+    {
+      "id": "reboot",
+      "title": "Reboot",
+      "action": "reboot",
+      "keywords": [
+        "restart",
+        "reboot the mac",
+        "restart the mac"
+      ],
+      "confirm": true,
+      "icon": "🔄",
+      "description": "Restart the Mac (asks first). Applications that refuse to quit are force quit after power.grace_seconds"
+    },
+    {
+      "id": "screenshot_full_screen",
+      "title": "screenshot full_screen",
+      "action": "screenshot_full",
+      "keywords": [
+        "screenshot",
+        "screen capture",
+        "whole screen",
+        "full screen"
+      ],
+      "confirm": false,
+      "icon": "🖥️",
+      "description": "The whole screen, saved as a file  ·  macOS shortcut ⇧⌘3"
+    },
+    {
+      "id": "screenshot_region",
+      "title": "screenshot region",
+      "action": "screenshot_region",
+      "keywords": [
+        "screenshot",
+        "screen capture",
+        "area",
+        "selection",
+        "crop"
+      ],
+      "confirm": false,
+      "icon": "✂️",
+      "description": "Drag to choose an area  ·  macOS shortcut ⇧⌘4  (help screenshot)"
+    },
+    {
+      "id": "weather",
+      "title": "weather",
+      "action": "weather",
+      "keywords": [
+        "weather",
+        "temperature",
+        "forecast",
+        "wttr"
+      ],
+      "confirm": false,
+      "icon": "🌤️",
+      "description": "Weather now, in a notification  ·  the same as: curl -s \"wttr.in/?format=%c+%t\""
+    },
+    {
+      "id": "briefing",
+      "title": "daily briefing",
+      "action": "briefing",
+      "keywords": [
+        "briefing",
+        "daily",
+        "morning",
+        "agenda",
+        "today"
+      ],
+      "confirm": false,
+      "icon": "📋",
+      "description": "Calendar + inbox + to-do, written by the local model  ·  ml daily-briefing"
+    },
+    {
+      "id": "daily_gospel",
+      "title": "daily gospel",
+      "action": "daily_gospel",
+      "keywords": [
+        "daily_gospel",
+        "gospel",
+        "evangelio",
+        "reading"
+      ],
+      "confirm": false,
+      "icon": "📖",
+      "description": "Today's Gospel (Evangelizo)  ·  ml daily-gospel"
+    },
+    {
+      "id": "daily_gospel_image",
+      "title": "daily gospel image",
+      "action": "daily_gospel_image",
+      "keywords": [
+        "daily_gospel_image",
+        "gospel image",
+        "gospel picture"
+      ],
+      "confirm": false,
+      "icon": "🕊️",
+      "description": "Prompt from today's Gospel + three pictures  ·  ml daily-gospel-image"
+    },
+    {
+      "id": "daily_gospel_post",
+      "title": "daily gospel post",
+      "action": "daily_gospel_post",
+      "keywords": [
+        "daily_gospel_post",
+        "gospel post",
+        "publish gospel",
+        "hugo"
+      ],
+      "confirm": true,
+      "icon": "🌐",
+      "description": "Hugo post of today's prayer, uploaded to your server  ·  ml daily-gospel-post"
+    },
+    {
+      "id": "daily_gospel_facebook",
+      "title": "daily gospel facebook",
+      "action": "daily_gospel_facebook",
+      "keywords": [
+        "daily_gospel_facebook",
+        "gospel facebook",
+        "facebook post"
+      ],
+      "confirm": false,
+      "icon": "📘",
+      "description": "Today's prayer into a Facebook post (you press Post)  ·  ml daily-gospel-facebook"
+    }
+  ],
+  "notifications": {
+    "method": "auto",
+    "toast": false,
+    "toast_seconds": 2.0
+  },
+  "secret": {
+    "word": "secret",
+    "edit_word": "keep_secret",
+    "file": "~/.config/mylauncher/secrets.env",
+    "clear_seconds": 30,
+    "reveal_chars": 4,
+    "input_echo": "visible",
+    "notify_value": true,
+    "keychain_service": "justtothepoint-toolkit"
+  },
+  "aerospace": {
+    "enabled": true,
+    "command": "aerospace",
+    "workspaces": {}
+  },
+  "screenshot": {
+    "directory": "auto",
+    "clipboard": false,
+    "delay_seconds": 1
+  },
+  "ollama": {
+    "command": "ollama",
+    "host": "http://127.0.0.1:11434",
+    "model": "qwen3.8:27b",
+    "vision_model": "",
+    "think": false,
+    "keep_alive": "10m",
+    "timeout_seconds": 600,
+    "autostart": true,
+    "prompts_file": "prompts.json",
+    "cache_file": "~/Library/Caches/mylauncher/image-captions.json",
+    "readme_file": "README.md"
+  },
+  "timer": {
+    "folder": "~/.config/mylauncher/timers",
+    "sound": "/System/Library/Sounds/Hero.aiff",
+    "repeat": 4,
+    "volume": 3,
+    "speak": "Time is up",
+    "system_volume": 0,
+    "big_clock": true,
+    "confetti": true,
+    "big_clock_seconds": 30
+  },
+  "weather": {
+    "location": "",
+    "format": "%c+%t",
+    "timeout_seconds": 6
+  },
+  "power": {
+    "force": true,
+    "grace_seconds": 8
+  },
+  "images": {
+    "folder": "/Volumes/MacDatosMaster/justtothepoint/static/education/",
+    "destination": "{paths.prayer_assets}"
+  },
+  "briefing": {
+    "gog": "gog",
+    "qmd": "qmd",
+    "calendar_days": 8,
+    "mail_query": "in:inbox",
+    "mail_limit": 8,
+    "todo_file": "$HOME/macOS/docs/assets/Todo.md",
+    "max_chars": 20000,
+    "save_folder": ""
+  },
+  "news": {
+    "feeds_file": "feeds.json",
+    "default_category": "latest",
+    "cache_minutes": 15,
+    "days": 7,
+    "timeout_seconds": 8,
+    "cache_folder": "~/Library/Caches/mylauncher"
+  },
+  "create_image": {
+    "backend": "mflux",
+    "ollama_model": "x/z-image-turbo",
+    "openrouter_model": "bytedance-seed/seedream-4.5",
+    "folder": "~/Pictures/mylauncher",
+    "timeout_seconds": 1800,
+    "open_after": true,
+    "keychain_service": "justtothepoint-toolkit",
+    "keychain_user": "OPENROUTER_API_KEY",
+    "mflux_command": "{paths.mflux}",
+    "mflux_args": [
+      "--model",
+      "flux2-klein-base-9b",
+      "--quantize",
+      "8",
+      "--low-ram",
+      "--steps",
+      "50",
+      "--guidance",
+      "3.5",
+      "--width",
+      "1920",
+      "--height",
+      "1088"
+    ],
+    "crop_size": "1920x1080"
+  },
+  "gospel": {
+    "feed_url": "https://rss.evangelizo.org/rss/v2/evangelizo_rss-am.xml",
+    "timeout_seconds": 20,
+    "image_count": 3,
+    "image_folder": "~/Pictures/daily-gospel",
+    "opening_prayers_file": "opening_prayers.md",
+    "closing_prayers_file": "closing_prayers.md",
+    "image_format": "jpg",
+    "image_quality": 95,
+    "sources": [
+      {
+        "title": "JustToThePoint, Abide In Me",
+        "url": "https://justtothepoint.com/abide/myindex/"
+      },
+      {
+        "title": "Be Still Prayer",
+        "url": "https://www.youtube.com/@bestillprayer"
+      },
+      {
+        "title": "Pray As You Go",
+        "url": "https://prayasyougo.org/"
+      },
+      {
+        "title": "Vatican News, Word of the Day",
+        "url": "https://www.vaticannews.va/en/word-of-the-day.html"
+      }
+    ]
+  },
+  "post": {
+    "author": "Máximo Núñez Alarcón",
+    "language": "en",
+    "weight": 1,
+    "categories": [
+      "spirituality",
+      "prayer"
+    ],
+    "draft": false,
+    "featured_image_number": 1,
+    "image_url_prefix": "/prayer/images",
+    "remote_host": "myserver",
+    "remote_images_dir": "/mnt/data/justtothepoint/static/prayer/images/",
+    "remote_post_dir": "/mnt/data/justtothepoint/content/prayer/",
+    "ssh_timeout_seconds": 15
+  },
+  "facebook": {
+    "mode": "persistent",
+    "profile_dir": "~/playwright-fb-profile",
+    "channel": "chrome",
+    "cdp_port": 9222,
+    "url": "https://www.facebook.com"
+  },
+  "emoji": {
+    "favorites_file": "~/.config/mylauncher/emoji-favorites.json",
+    "paste": true
+  }
+}

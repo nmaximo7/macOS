@@ -61,14 +61,14 @@ cask "nikitabobko/tap/aerospace", trusted: true
 cask "deskflow/tap/deskflow"
 # App to build and share containerised applications and microservices
 cask "docker-desktop"
-# Cross-platform Text Expander written in Rust
-cask "espanso"
 cask "font-jetbrains-mono"
 cask "font-jetbrains-mono-nerd-font"
 cask "font-meslo-lg-nerd-font"
 cask "font-source-code-pro"
 # Terminal emulator that uses platform-native UI and GPU acceleration
 cask "ghostty"
+# Web browser by Google (the mylauncher youtube favorite needs the real Chrome)
+cask "google-chrome"
 # Password manager app
 cask "keepassxc"
 # Find shortcuts for any installed application
@@ -79,8 +79,6 @@ cask "localsend"
 cask "obsidian"
 # Get up and running with large language models locally
 cask "ollama-app"
-# Control your tools with a few keystrokes
-cask "raycast"
 # Real time file synchronisation software
 cask "syncthing-app"
 # Mesh VPN based on WireGuard

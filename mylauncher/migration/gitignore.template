@@ -1,0 +1,60 @@
+# =============================================================================
+# .gitignore of the PUBLIC repository ~/macOS   (Step 20.24: migration)
+# =============================================================================
+# THE RULE OF THIS FILE: "deny by default".
+#   Everything at the top level of ~/macOS is IGNORED, except the folders and
+#   files that are listed with "!" below. Why: ~/macOS also holds things that
+#   must NEVER reach GitHub (the OpenClaw folder "claude/", the KeePassXC
+#   database "KeePassXC/", Syncthing's marker...). With "deny by default" a new
+#   folder is never published by accident: `git add .` simply skips it until YOU
+#   decide to write a "!" line for it.
+#
+# HOW TO PUBLISH A NEW TOP-LEVEL FOLDER ON PURPOSE: add a line  !/NAME/  in the
+# list below, then `git status` and READ what it wants to add before committing.
+# =============================================================================
+
+# 1. Ignore everything at the top level (the "/" anchors the pattern to the root,
+#    so it does not touch the files inside the folders we allow below).
+/*
+
+# 2. ...except these (one line each; the trailing "/" means "a folder").
+!/.gitignore
+!/.github/
+!/Brewfile
+!/LICENSE
+!/README.md
+!/Espanso/
+!/aerospace/
+!/code/
+!/continue/
+!/ghostty/
+!/git/
+!/launchagents/
+!/mylauncher/
+!/myPython/
+!/scripts/
+!/ssh/
+!/zsh/
+
+# 3. The copy of the scripts that travels INSIDE the mylauncher zip (mylauncher/scripts/)
+#    is for people who do not have this repository. YOUR scripts live in /scripts/,
+#    the single source of truth, so the copy is not published (no duplicates).
+/mylauncher/scripts/
+
+# 4. Safety net, valid EVERYWHERE (also inside the allowed folders). These lines
+#    come AFTER the allow-list on purpose: in a .gitignore the LAST matching line
+#    wins, so nothing above can re-allow them.
+.DS_Store
+.venv/
+__pycache__/
+*.pyc
+*.bak
+.env
+secrets.env
+*.kdbx
+id_rsa*
+id_ed25519*
+id_ecdsa*
+*.pem
+*.sparsebundle
+Backups.backupdb

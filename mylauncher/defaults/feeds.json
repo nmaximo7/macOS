@@ -1,0 +1,33 @@
+{
+  "_comment": "Feeds of `news`. Add categories or addresses freely; a dead address is skipped. Check them with: ml news --refresh",
+  "categories": {
+    "latest": [
+      "https://feeds.arstechnica.com/arstechnica/index",
+      "https://www.theverge.com/rss/index.xml",
+      "https://www.wired.com/feed/rss",
+      "https://www.quantamagazine.org/feed/",
+      "https://feeds.bbci.co.uk/news/technology/rss.xml",
+      "https://hnrss.org/frontpage"
+    ],
+    "games": [
+      "https://www.gamespot.com/feeds/news/",
+      "https://feeds.feedburner.com/ign/news",
+      "https://www.pcgamer.com/rss/",
+      "https://www.polygon.com/rss/index.xml"
+    ],
+    "finance": [
+      "https://feeds.bbci.co.uk/news/business/rss.xml",
+      "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+      "https://feeds.marketwatch.com/marketwatch/topstories/",
+      "https://www.ft.com/rss/home"
+    ],
+    "technology": [
+      "https://techcrunch.com/feed/",
+      "https://www.technologyreview.com/feed/",
+      "https://www.engadget.com/rss.xml",
+      "https://www.zdnet.com/news/rss.xml",
+      "https://feeds.arstechnica.com/arstechnica/technology-lab",
+      "https://www.theverge.com/rss/tech/index.xml"
+    ]
+  }
+}

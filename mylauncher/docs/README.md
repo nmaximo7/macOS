@@ -1,0 +1,26 @@
+# docs/ — where to read what
+
+All of this is written for a novice programmer. If you only read one thing: **`use_gui.md`** (the window) and **`use_cli.md`** (the terminal).
+
+| I want to… | Read |
+|---|---|
+| install it, or fix the install | `01-installation.md`, then `05-troubleshooting.md` |
+| **use the launcher window** (every word, with examples) | **`use_gui.md`** |
+| **use the terminal command `ml`** (every command, with examples) | **`use_cli.md`** |
+| change a setting | `settings.md` |
+| manage passwords (Keychain), open KeePassXC / Passwords with a secret | `secrets.md` |
+| my YouTube numbers (views, subscribers, comments) | `youtube.md` |
+| move the whole folder to another Mac (what is and is not self-contained) | **`portability.md`** |
+| move your WHOLE Mac to a new Mac, step by step for a novice (repo cleanup, inventory, Homebrew, stow, SSH...) | **`migration.md`** |
+| Docker, Tor, SearXNG, the polite web search (`docker searx start`, `docker tor start`, `docker search_searx`) | **`docker.md`** |
+| find emoji, keep favorites | `emoji.md` |
+| the prayer of the day (guided prayer, pictures) | `prayer.md`, `images.md` |
+| publish the prayer on my website and on Facebook (the daily routine, in order) | **`post.md`** (section 0), `facebook.md` |
+| understand how the code is built | `03-implementation.md` (a guided tour, file by file; old per-step notes in `03b-implementation-notes.md`) (and the first lines of each file in `cli/` and `app/`: every file starts with an explanation) |
+| look up a word (process, signal, launchd, closure…) or learn to read a traceback and a log | `06-glossary.md` |
+| see what changed and why, step by step | `04-journal.md` |
+| something broke | `05-troubleshooting.md`, then `ml doctor` and `ml report` |
+
+`02-use.md` was split into `use_gui.md`, `use_cli.md` and `settings.md` (it remains only as a signpost so old links still work).
+
+**Inside the program:** `help launcher` (in the window) or `ml help launcher` lists every command with its launcher form, its terminal twin and an example; `help <word>` shows one (for example `help secret`).

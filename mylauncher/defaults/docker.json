@@ -1,0 +1,63 @@
+[
+  {
+    "description": "searx start, start Docker Desktop and SearXNG, wait until it answers, self-test, then open it in Zen (http://localhost:8080/)",
+    "emoji": "🐳",
+    "command": "bash {paths.scripts}/searx.sh start && open -a \"Zen\" \"http://localhost:8080/\"",
+    "terminal": true,
+    "workspace": "Z"
+  },
+  {
+    "description": "searx stop, stop SearXNG and ALWAYS quit Docker Desktop, even if other containers are running",
+    "emoji": "🛑",
+    "command": "bash {paths.scripts}/searx.sh stop --all",
+    "terminal": true
+  },
+  {
+    "description": "searx restart, stop and start SearXNG again (this forgets the engines it suspended: 'Suspended: too many requests')",
+    "emoji": "🔄",
+    "command": "bash {paths.scripts}/searx.sh restart",
+    "terminal": true
+  },
+  {
+    "description": "searx status, is Docker up? is SearXNG up? does JSON search work?",
+    "emoji": "🩺",
+    "command": "bash {paths.scripts}/searx.sh status",
+    "terminal": true
+  },
+  {
+    "description": "tor start, start Docker Desktop and the Tor proxy container (SOCKS5 on 127.0.0.1:9050)",
+    "emoji": "🧅",
+    "command": "bash {mylauncher}/cli/ml tor start",
+    "terminal": true
+  },
+  {
+    "description": "tor stop, stop the Tor container (Docker Desktop stays open; docker quit closes it)",
+    "emoji": "🧅",
+    "command": "bash {mylauncher}/cli/ml tor stop",
+    "terminal": true
+  },
+  {
+    "description": "tor monitoring, your public IP with and without Tor, and is your website UP? (needs docker tor start)",
+    "emoji": "🔍",
+    "command": "bash {mylauncher}/cli/ml tor monitoring",
+    "terminal": true
+  },
+  {
+    "description": "search_searx, search with your SearXNG: type  docker search_searx YOUR QUESTION  (one polite search; needs docker searx start)",
+    "emoji": "🔎",
+    "command": "bash {mylauncher}/cli/ml searx",
+    "terminal": true
+  },
+  {
+    "description": "quit, stop EVERY container and quit Docker Desktop (to free the resources of the Mac)",
+    "emoji": "🚪",
+    "command": "bash {paths.scripts}/searx.sh quit",
+    "terminal": true
+  },
+  {
+    "description": "open, open the Docker Desktop app (typing docker shows this list, not the app)",
+    "emoji": "📦",
+    "command": "open -a Docker",
+    "terminal": false
+  }
+]

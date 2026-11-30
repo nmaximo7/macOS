@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 # =============================================================================
 #  help.sh - Personal cheat sheet (memory aid)
-#  Location : /Users/nmaximo7/macOS/scripts/help.sh   (alias: myhelp, defined in ~/.zsh_aliases)
+#  Location : ~/macOS/scripts/help.sh   (alias: myhelp, defined in ~/.zsh_aliases)
 #
 #  Usage:
 #     help.sh            interactive menu

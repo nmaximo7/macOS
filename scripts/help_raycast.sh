@@ -6,4 +6,4 @@
 # @raycast.icon 🛟
 # @raycast.mode fullOutput
 
-exec /bin/sh "/Users/nmaximo7/macOS/scripts/help.sh" all
+exec /bin/sh "$HOME/macOS/scripts/help.sh" all

@@ -1,4 +1,3 @@
-export PATH="/Users/nmaximo7/.openclaw/bin:$PATH"
 # =============================================================================
 # ~/.zshrc  (stow package: zsh/.zshrc)   macOS, Apple Silicon, Ghostty, Starship
 #
@@ -40,7 +39,7 @@ if [[ -z $HOMEBREW_PREFIX ]]; then
 fi
 
 # Your own scripts first. This is a good place to put aliases and functions.
-path=("$HOME/bin" "$HOME/macOS/scripts" "$HOME/macOS/mylauncher/cli" "$HOME/.local/bin" $path)
+path=("$HOME/.openclaw/bin" "$HOME/bin" "$HOME/macOS/scripts" "$HOME/macOS/mylauncher/cli" "$HOME/.local/bin" $path)
 
 
 # =============================================================================

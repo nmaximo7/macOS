@@ -1,0 +1,101 @@
+[
+  {
+    "description": "shutdown, switch off the server, the Windows PC and this Mac (my shutdownmac function)",
+    "emoji": "🔌",
+    "command": "shutdownmac --now",
+    "terminal": true,
+    "confirm": true
+  },
+  {
+    "description": "content_creation, check and improve a Hugo page",
+    "emoji": "✍️",
+    "command": "content_creation",
+    "terminal": true
+  },
+  {
+    "description": "prayer_website, publish today's prayer on my website (ml daily-gospel-post)",
+    "emoji": "🌐",
+    "command": "bash {mylauncher}/cli/ml daily-gospel-post",
+    "terminal": true,
+    "confirm": true
+  },
+  {
+    "description": "prayer_facebook, today's prayer as a Facebook post (ml daily-gospel-facebook)",
+    "emoji": "📘",
+    "command": "bash {mylauncher}/cli/ml daily-gospel-facebook",
+    "terminal": true
+  },
+  {
+    "description": "todo obsidian, my to-do list (Todo.md) in Obsidian",
+    "emoji": "✅",
+    "command": "open 'obsidian://open?path=%2FUsers%2Fnmaximo7%2FmacOS%2Fdocs%2Fassets%2FTodo.md'",
+    "terminal": false,
+    "workspace": "O"
+  },
+  {
+    "description": "daily obsidian, Daily Tasks, Basic recipes in Obsidian",
+    "emoji": "📅",
+    "command": "open 'obsidian://open?vault=docs&file=assets%2FDaily%20Tasks%2C%20Basic%20recipes'",
+    "terminal": false,
+    "workspace": "O"
+  },
+  {
+    "description": "maintain_mac, maintain the Mac (maintain-mac.sh --run --yes)",
+    "emoji": "🧹",
+    "command": "sh {paths.scripts}/maintain-mac.sh --run --yes",
+    "terminal": true,
+    "confirm": true
+  },
+  {
+    "description": "gemini, Gemini in Zen",
+    "emoji": "✨",
+    "command": "open -a Zen https://gemini.google.com",
+    "terminal": false,
+    "workspace": "Z"
+  },
+  {
+    "description": "google flow, Flow Music in Zen",
+    "emoji": "🎵",
+    "command": "open -a Zen https://www.flowmusic.app/",
+    "terminal": false,
+    "workspace": "Z"
+  },
+  {
+    "description": "webserver, start the web server on the server (start_remote_webserver)",
+    "emoji": "🕸️",
+    "command": "start_remote_webserver",
+    "terminal": true
+  },
+  {
+    "description": "arch_maintain, weekly maintenance of the Arch server (weekly-tasks.py)",
+    "emoji": "🐧",
+    "command": "ssh -t myserver 'cd /mnt/data/justtothepoint/mypython && . ./venv/bin/activate && python weekly-tasks.py'",
+    "terminal": true,
+    "confirm": true
+  },
+  {
+    "description": "keepassxc, open my password database (the password comes from the Keychain secret keypasswd; unlock.apps)",
+    "emoji": "🔐",
+    "command": "bash {mylauncher}/cli/ml unlock keepassxc",
+    "terminal": false
+  },
+  {
+    "description": "passwords, open the macOS Passwords app and type its password (the Keychain secret basic; unlock.apps)",
+    "emoji": "🔑",
+    "command": "bash {mylauncher}/cli/ml unlock Passwords",
+    "terminal": false
+  },
+  {
+    "description": "bankinter, open the Bankinter login in Zen and copy bankinterUsername;bankinterPassword (two Keychain secrets) to the clipboard",
+    "emoji": "🏦",
+    "command": "open -a \"Zen\" \"https://bancaonline.bankinter.com/gestion/login.xhtml\" && bash {mylauncher}/cli/ml copy-secrets --sep ';' bankinterUsername bankinterPassword",
+    "terminal": false,
+    "workspace": "Z"
+  },
+  {
+    "description": "youtube, YouTube Studio summary: views, subscribers and latest comments (opens Google Chrome; the first time you sign in by hand)",
+    "emoji": "📺",
+    "command": "{mylauncher}/.venv/bin/python {mylauncher}/tools/youtube_stats.py",
+    "terminal": true
+  }
+]
