@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.30 (Step 20.27). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
+Version of this text: mylauncher 0.19.31 (Step 20.28). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
@@ -308,6 +308,7 @@ git add -A
 git diff --cached | grep -nE "BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|sk-[A-Za-z0-9_-]{32,}" && echo "STOP: possible secret" || echo "good: nothing secret-looking"
 ```
 (`git add -A` only *stages*: nothing is public until `push`.)
+* then run `bash ~/macOS/mylauncher/migration/check-before-push.sh` (added in Step 20.28, see B9.4): it must say `RESULT: OK`.
 **Do:**
 ```
 git commit -m "Clean the repository: deny-by-default .gitignore, real README, no duplicates, portable paths, Chrome in the Brewfile"
@@ -535,6 +536,7 @@ git ls-files -ci --exclude-standard
 **Check:** `status` lists only what you changed in B6.2 to B6.4 (`M Brewfile`, `D launchagents/.../com.federicoterzi.espanso.plist`, and the Raycast scripts if you removed them, plus the new files of this zip under `mylauncher/`); the second command prints nothing. Then:
 ```
 git add -A
+bash ~/macOS/mylauncher/migration/check-before-push.sh   # must say RESULT: OK (see B9.4)
 git commit -m "Brewfile: add Python 3.13, hugo, terminal-notifier...; drop Espanso agent and Raycast scripts"
 git push
 ```
@@ -698,7 +700,7 @@ bash ~/macOS/mylauncher/migration/after-brew.sh
 **What is already declarative on your Mac:** the skills are plain files in `~/macOS/claude/skills/` (`openclaw-feeds`, `daily-gospel`, `mac-setup-expert`, `finance`...). They travel by Syncthing (your mirrors hold them). What does **not** travel and must be recreated: each skill's `.venv` (rebuilt by a command; they are ignored by `.stignore`), the OpenClaw program, its launch agent, and the logins.
 **What I need from you to write the exact recipe:** the new inventory has a section **11. OpenClaw and its skills** (names, versions, sizes; it never reads a config or a credential). It shows, for each skill, which file lists its Python packages (`requirements.txt`, `pyproject.toml`, `uv.lock`...) and with which Python its `.venv` was made. **Send me that report** (B8.5). A skill without such a file gets one: I will ask you for `.venv/bin/python -m pip freeze` so the environment can be recreated exactly.
 **The plan I will write for Part L (`migration/openclaw-rebuild.sh` plus a numbered checklist):**
-1. install with the official installer; I recommend downloading it **to a file and reading it** instead of `curl | bash` (installer page: https://docs.openclaw.ai/install/installer):
+1. **(Updated 2026-12-01, see B9.2: your OpenClaw is the npm one, so on the new Mac this is just `brew bundle`, because the Brewfile gets the line `npm "openclaw"`. The installer below stays as the fallback.)** install with the official installer; I recommend downloading it **to a file and reading it** instead of `curl | bash` (installer page: https://docs.openclaw.ai/install/installer):
 ```
 curl -fsSL --proto '=https' --tlsv1.2 https://openclaw.ai/install.sh -o ~/openclaw-install.sh
 less ~/openclaw-install.sh
@@ -727,6 +729,7 @@ git ls-files -ci --exclude-standard
 **Check:** `status` lists `M .gitignore`, `?? btop/...` and the files of this zip under `mylauncher/`; the second command prints nothing; **no** `.log`, `claude`, `KeePassXC`. Then:
 ```
 git add -A
+bash ~/macOS/mylauncher/migration/check-before-push.sh   # must say RESULT: OK (see B9.4)
 git commit -m "btop as a stow package; .gitignore allows btop and ignores *.log; after-brew list; Syncthing .stignore template"
 git push
 bash ~/macOS/mylauncher/migration/inventory.sh
@@ -807,6 +810,127 @@ bash ~/macOS/mylauncher/migration/inventory.sh
 ```
 (unzip the new zip first: `cd ~/macOS && unzip -o ~/Downloads/mylauncher-step20-27.zip -x 'mylauncher/conf/*'`). **Attach the file `~/mac-inventory-DATE.txt` to the chat** (last time only the screen output arrived, not the report).
 **Check:** the new section **11. OpenClaw and its skills** lists each skill with its files and its `.venv` Python; `~/.openclaw` appears as names and sizes only, no contents. **If it goes wrong:** if the section is empty, tell me and attach the file anyway.
+
+---
+
+## Part B9 — Incident 2026-12-01: a browser profile in the repository, and OpenClaw twice
+
+*Written after your report of 2026-12-01 13:10. Nothing here is a reproach: the safety net I gave you protected only the top level of the repository, and `git add -A` (my own steps A10, B6.6, B7.7) took everything inside an allowed folder. The fix is mine to provide: a second lock (`check-before-push.sh`) and wider ignore patterns.*
+
+### B9.0. What happened, in plain words
+* `myPython/` is an allowed folder (it holds real scripts). Inside it, a program (Playwright / Chromium) created `facebook-browser-profile/`: the folder where a browser stores **cookies, saved logins and site data**. Anyone who obtains it can open **your Facebook session without a password**.
+* `git add -A` added it to a local commit. A local commit is **only on your Mac** until `git push` succeeds. Your `origin` still points at the **https** address with the token you revoked, so pushes were refused: very probably **nothing was published**. B9.1 proves it before you do anything else.
+* Why the `.gitignore` did not stop it: `/*` + `!/myPython/` means "myPython is allowed, everything in it too". The safety net (section 4 of the template) had no browser-profile patterns. It has them now (section 5).
+
+### B9.1. Prove it was not published, then take it out of the commits
+**Why in this order:** if the profile *was* published, the cure is very different (B9.1b). Never skip the proof.
+
+**Do (1) — the proof:**
+```
+cd ~/macOS
+git status -sb | head -1
+git log --oneline origin/main..HEAD
+```
+and open `https://github.com/nmaximo7/macOS/tree/main/myPython` in a browser (log out of GitHub or use a private window: this is what the world sees).
+**Check:** the web page does **not** show `facebook-browser-profile`. The first command shows `## main...origin/main [ahead N]` (N local commits not on GitHub). If the web page shows the folder, stop and go to **B9.1b**.
+
+**Do (2) — install the new tools (unzip the zip of this step):**
+```
+cd ~/macOS && unzip -o ~/Downloads/mylauncher-step20-28.zip -x 'mylauncher/conf/*'
+bash ~/macOS/mylauncher/migration/check-before-push.sh
+```
+**Check:** it prints `RESULT: STOP`, lists files inside `myPython/facebook-browser-profile/` and nothing else suspicious. (It reads the commits that are not pushed, one by one. It never prints the content of a file.)
+
+**Do (3) — make the profile impossible to add again.** Open `~/macOS/.gitignore` and append the block *"5. Browser profiles"* from `mylauncher/migration/gitignore.template` (copy these lines at the **end**, after the safety net):
+```
+*-browser-profile/
+*-chrome-profile/
+*-chromium-profile/
+*-firefox-profile/
+*_profile/
+Cookies
+Cookies-journal
+Login Data
+Login Data-journal
+Local Storage/
+Session Storage/
+IndexedDB/
+*.sqlite
+*.sqlite3
+```
+**Check:** `git check-ignore -v -- "myPython/facebook-browser-profile/x"` prints a line that names `.gitignore` (it tests a name; it creates nothing).
+
+**Do (4) — squash the local commits without the profile.** Your local commits only exist on your Mac, so we can safely rewrite them:
+```
+cd ~/macOS
+git bundle create ~/macOS-before-fix.bundle --all
+git bundle verify ~/macOS-before-fix.bundle
+git reset --soft origin/main
+git rm -r --cached --quiet myPython/facebook-browser-profile
+git status --short | head -30
+bash ~/macOS/mylauncher/migration/check-before-push.sh
+```
+**What each line does:** the `bundle` lines make a **backup of the whole repository** (a single file in your home folder; verify must say "okay"); `reset --soft origin/main` moves the branch back to what GitHub has **but keeps all your changes staged** (no file on disk is touched); `git rm -r --cached` removes the profile from the staging area **only** (the folder stays on disk, the program keeps working).
+**Check:** the check script prints `RESULT: OK`; the folder `myPython/facebook-browser-profile` still exists (`ls myPython`).
+**If it goes wrong / Undo:** `git reset --hard` is **not** the undo (it would delete work). The undo is the bundle: `git clone ~/macOS-before-fix.bundle ~/macOS-recovered` gives you the state before the fix, nothing lost.
+
+**Do (5) — commit once, switch to SSH (B7.1) and push:**
+```
+git commit -m "Brewfile, btop, scripts, docs; browser profiles ignored"
+ssh -T git@github.com
+git remote set-url origin git@github.com:nmaximo7/macOS.git
+git remote -v
+bash ~/macOS/mylauncher/migration/check-before-push.sh --all-tracked
+git push
+```
+**Check:** `ssh -T` greets you with your user name (if it says *Permission denied*, B7.1 explains how to add the key; do not push); both `remote -v` lines show `git@github.com:`; the checker says OK; the push ends with `main -> main`.
+
+### B9.1b. If the profile WAS published (only then)
+1. **Log out of Facebook on every device and change the password** (Facebook: Settings → Password and security → "Where you're logged in" → log out of all). This is what actually protects you; do it first.
+2. Remove the folder from the whole history (a clean copy is needed): `brew install git-filter-repo`, then in a fresh clone `git filter-repo --path myPython/facebook-browser-profile --invert-paths`, then `git push --force`. Tell me before you do this: I will give the exact commands for your case.
+3. Know the limit: GitHub may keep cached views and anybody who cloned in the meantime keeps a copy. That is why step 1 matters more than step 2.
+
+### B9.2. OpenClaw: keep ONE copy (three small steps)
+**Why:** `type -a openclaw` showed two programs. Your shell ran `~/.openclaw/bin/openclaw` (CLI 2026.11.12, put first in `PATH` by the line I told you to add in A8), while the Gateway runs the npm one in `/opt/homebrew/bin` (2026.11.13). Two copies = the "CLI newer than Gateway" problem you described. We keep the npm one: it is the one the Gateway already uses.
+
+**Do:**
+```
+/opt/homebrew/bin/openclaw --version
+```
+**Check:** it prints `2026.11.13` (or newer). If it fails, stop and send me the message.
+
+**Do:** open `~/macOS/zsh/.zshrc`, find the line with `"$HOME/.openclaw/bin"` (inside `path=( ... )`, near line 43) and **delete only that word**; if the file also has a first line `export PATH="/Users/nmaximo7/.openclaw/bin:$PATH"`, delete that line too. Then:
+```
+exec zsh
+type -a openclaw
+```
+**Check:** `type -a openclaw` lists **`/opt/homebrew/bin/openclaw` first**. (Do NOT delete the folder `~/.openclaw`: it holds your logins and the runtime, 1.5 GB.)
+**Undo:** put the removed word back and `exec zsh`.
+
+**Do:** the two commands OpenClaw itself suggested, and the check:
+```
+openclaw plugins update duckduckgo && openclaw gateway restart
+openclaw gateway status --deep
+```
+**Check:** CLI and Gateway show the same version. Do **not** run `openclaw doctor --fix` blindly: it changes configuration.
+
+**Do:** add the npm program to the Brewfile so that `brew bundle cleanup` is clean and the new Mac installs it the same way. Append to `~/macOS/Brewfile`:
+```
+npm "openclaw"
+```
+and run `brew bundle check --file=~/macOS/Brewfile`. **Check:** "The Brewfile's dependencies are satisfied." The plan of B7.6 changes accordingly: step 1 on the new Mac is `brew bundle` (no `curl | bash` any more); the skills are rebuilt afterwards.
+
+### B9.3. Run the inventory again and send the FILE
+```
+bash ~/macOS/mylauncher/migration/inventory.sh
+```
+**Check:** section 4 no longer lists the browser profile as tracked; section 11 shows a single `openclaw` path. Attach `~/mac-inventory-DATE.txt` to the chat.
+
+### B9.4. New habit (one line, every time)
+**Before every `git commit` and every `git push`:** `bash ~/macOS/mylauncher/migration/check-before-push.sh`. It prints `RESULT: OK` or `RESULT: STOP` and the file names. A quick check by name, size and content: it is the second lock, not a guarantee, so you still read `git status`. Optional: `maintain-mac.sh` can call it; we do that after the migration works.
+
+### B9.5. One leftover from B6.3
+`launchagents/Library/LaunchAgents/com.federicoterzi.espanso.plist` is still tracked although you do not want Espanso. `git rm launchagents/Library/LaunchAgents/com.federicoterzi.espanso.plist` (it also removes the file on disk; it is only the agent of the Espanso *app*, which you do not use; the `~/macOS/Espanso` folder stays). **Check:** `git status --short` shows `D  launchagents/.../com.federicoterzi.espanso.plist`.
 
 ---
 

@@ -173,7 +173,9 @@ class GitignoreTemplate(unittest.TestCase):
             shutil.copy(TEMPLATE, repo / ".gitignore")
             for rel in ("claude/token.txt", "KeePassXC/Documents/Passwords/passwords.kdbx", "docs/a.md", "newfile.txt", ".stfolder/m.txt",
                         "ssh/.ssh/id_ed25519", "ssh/.ssh/id_ed25519.pub", "myPython/.env", "mylauncher/conf/x.json.bak", "mylauncher/scripts/searx.sh",
-                        "btop/.config/btop/btop.log", "zsh/.DS_Store", "mylauncher/.venv/bin/python", "mylauncher/cli/__pycache__/a.pyc", "x/secrets.env", "Backups.backupdb/x"):
+                        "btop/.config/btop/btop.log", "zsh/.DS_Store", "mylauncher/.venv/bin/python", "mylauncher/cli/__pycache__/a.pyc", "x/secrets.env", "Backups.backupdb/x",
+                        "myPython/facebook-browser-profile/Default/Cookies", "myPython/facebook-browser-profile/x.txt", "myPython/a-chrome-profile/Preferences",
+                        "myPython/p/Default/Login Data", "myPython/p/Default/Local Storage/leveldb/1.log", "myPython/p/state.sqlite"):
                 p = repo / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text("x")
@@ -340,10 +342,24 @@ class GuideStaysTrue(unittest.TestCase):
             self.assertIn(name, b7)
             self.assertTrue((ROOT / "migration" / name).is_file())
 
+    def test_part_b9_documents_the_profile_incident_and_has_a_check_everywhere(self):
+        steps = re.findall(r"^### (B9\.\d+b?)\.", self.doc, flags=re.M)
+        self.assertEqual(steps, ["B9.0", "B9.1", "B9.1b", "B9.2", "B9.3", "B9.4", "B9.5"])
+        b9 = self.doc.split("## Part B9")[1].split("## Part C to O")[0]
+        for block in re.split(r"^### ", b9, flags=re.M)[1:]:
+            if "**Do" in block:
+                self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+        for phrase in ("git reset --soft origin/main", "git rm -r --cached --quiet myPython/facebook-browser-profile",
+                       "git bundle create", "check-before-push.sh", 'npm "openclaw"', "type -a openclaw", "git-filter-repo"):
+            self.assertIn(phrase, b9)
+        self.assertNotIn("git reset --hard", b9.replace("`git reset --hard` is **not** the undo", ""))
+        self.assertTrue((ROOT / "migration" / "check-before-push.sh").is_file())
+        self.assertGreaterEqual(self.doc.count("check-before-push.sh"), 5)
+
     def test_part_b8_steps_have_a_check_and_record_the_decisions(self):
         steps = re.findall(r"^### (B8\.\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"B8.{i}" for i in range(1, 6)])
-        b8 = self.doc.split("## Part B8")[1].split("## Part C to O")[0]
+        b8 = self.doc.split("## Part B8")[1].split("## Part B9")[0]
         for block in re.split(r"^### ", b8, flags=re.M)[1:]:
             if "nothing to do" in block.splitlines()[0]:
                 continue
@@ -372,3 +388,120 @@ class GuideStaysTrue(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+CHECKER = ROOT / "migration" / "check-before-push.sh"
+
+
+@unittest.skipUnless(HAVE_BASH and HAVE_GIT, "bash and git needed")
+class CheckBeforePush(unittest.TestCase):
+    """Step 20.28: the second lock against publishing private files (the Facebook-profile incident)."""
+
+    def git(self, repo, *args):
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=env, check=True)
+
+    def run_check(self, repo, *args):
+        return subprocess.run(["bash", str(CHECKER), "--repo", str(repo), *args], capture_output=True, text=True)
+
+    def make_pair(self, tmp):
+        origin = Path(tmp) / "origin"
+        origin.mkdir()
+        subprocess.run(["git", "init", "-q", "-b", "main", str(origin)], check=True)
+        (origin / "README.md").write_text("hi")
+        self.git(origin, "add", "."); self.git(origin, "commit", "-qm", "base")
+        work = Path(tmp) / "work"
+        subprocess.run(["git", "clone", "-q", str(origin), str(work)], check=True)
+        return work
+
+    def test_syntax_and_help(self):
+        self.assertEqual(subprocess.run(["bash", "-n", str(CHECKER)]).returncode, 0)
+        r = subprocess.run(["bash", str(CHECKER), "--help"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("USAGE", r.stdout)
+
+    def test_not_a_repository_is_exit_2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.run_check(tmp).returncode, 2)
+
+    def test_clean_repo_is_ok(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_pair(tmp)
+            (work / "a.py").write_text("print(1)")
+            self.git(work, "add", "."); self.git(work, "commit", "-qm", "a")
+            r = self.run_check(work, "--all-tracked")
+            self.assertEqual(r.returncode, 0, r.stdout)
+            self.assertIn("RESULT: OK", r.stdout)
+
+    def test_unpushed_browser_profile_stops(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_pair(tmp)
+            prof = work / "myPython" / "facebook-browser-profile" / "Default"
+            (prof / "Local Storage").mkdir(parents=True)
+            (prof / "Cookies").write_text("x")
+            (prof / "Local Storage" / "a").write_text("y")
+            (work / "ok.py").write_text("print(1)")
+            self.git(work, "add", "-A"); self.git(work, "commit", "-qm", "bad")
+            r = self.run_check(work)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn("facebook-browser-profile", r.stdout)
+            self.assertIn("STOP", r.stdout)
+            self.assertNotIn("ok.py   (", r.stdout)
+
+    def test_history_counts_even_if_the_next_commit_deleted_the_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_pair(tmp)
+            (work / "id_ed25519").write_text("x")
+            self.git(work, "add", "-A"); self.git(work, "commit", "-qm", "key")
+            self.git(work, "rm", "-q", "id_ed25519"); self.git(work, "commit", "-qm", "oops removed")
+            self.assertEqual(self.run_check(work).returncode, 1)
+
+    def test_fix_with_soft_reset_makes_it_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_pair(tmp)
+            d = work / "myPython" / "x-browser-profile"
+            d.mkdir(parents=True)
+            (d / "Cookies").write_text("x")
+            (work / "ok.py").write_text("1")
+            self.git(work, "add", "-A"); self.git(work, "commit", "-qm", "bad")
+            self.git(work, "reset", "-q", "--soft", "origin/main")
+            self.git(work, "rm", "-r", "-q", "--cached", "myPython/x-browser-profile")
+            r = self.run_check(work)
+            self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_staged_secret_by_content_never_prints_the_secret(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_pair(tmp)
+            secret = "AKIA" + "ABCDEFGHIJKLMNOP"
+            (work / "conf.txt").write_text("key=" + secret + "\n")
+            self.git(work, "add", "conf.txt")
+            r = self.run_check(work)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("conf.txt", r.stdout)
+            self.assertNotIn(secret, r.stdout + r.stderr)
+
+    def test_big_file_and_env_example_allowed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_pair(tmp)
+            (work / ".env.example").write_text("TOKEN=\n")
+            self.git(work, "add", "-A")
+            self.assertEqual(self.run_check(work).returncode, 0)
+            (work / "big.bin").write_bytes(b"\0" * (6 * 1024 * 1024))
+            self.git(work, "add", "-A")
+            r = self.run_check(work)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("bigger than", r.stdout)
+
+    def test_never_changes_the_repository(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_pair(tmp)
+            (work / "Cookies").write_text("x")
+            self.git(work, "add", "-A")
+            before = self.git(work, "status", "--porcelain").stdout
+            self.run_check(work, "--all-tracked")
+            self.assertEqual(before, self.git(work, "status", "--porcelain").stdout)
+
+    def test_script_contains_no_mutating_git_command(self):
+        code = "\n".join(l for l in CHECKER.read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
+        for bad in ("git add", "git commit", "git push", "git reset", "git rm", "git fetch", "git clean", "g add", "g rm", "g reset", "g push", "g commit"):
+            self.assertNotIn(bad, code)

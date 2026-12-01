@@ -60,3 +60,20 @@ id_ecdsa*
 *.pem
 *.sparsebundle
 Backups.backupdb
+
+# 5. Browser profiles (added 2026-12-01 after a Facebook profile was committed by `git add -A`).
+#    A profile holds cookies and logged-in sessions: whoever has them IS you on that site.
+*-browser-profile/
+*-chrome-profile/
+*-chromium-profile/
+*-firefox-profile/
+*_profile/
+Cookies
+Cookies-journal
+Login Data
+Login Data-journal
+Local Storage/
+Session Storage/
+IndexedDB/
+*.sqlite
+*.sqlite3
