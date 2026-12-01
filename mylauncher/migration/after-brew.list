@@ -1,0 +1,30 @@
+# after-brew.list - what a Brewfile CANNOT install   (read by migration/after-brew.sh)
+# -----------------------------------------------------------------------------
+# One item per line. Words are separated by spaces. Everything after a "#" is a comment.
+#
+#   uv-tool  NAME                   a Python program installed with `uv tool install NAME`
+#   ollama   MODEL  SIZE_IN_GB      an Ollama model, downloaded with `ollama pull MODEL`
+#                                   (use the FULL name that `ollama list` shows, tag included;
+#                                    the size is only used to check the free disk space)
+#   manual   TEXT                   something YOU do by hand; the script only prints it
+#
+# HOW TO ADD SOMETHING: write one line here, commit it, done. Examples:
+#   uv-tool  ruff
+#   ollama   llama3.2:3b  2
+#   manual   Install Xcode from the App Store
+# -----------------------------------------------------------------------------
+
+# Image generation (the `mflux-generate-*` commands). Needs `uv` (it is in the Brewfile).
+uv-tool  mflux
+
+# Ollama models of 2026-11-30 (about 50 GB in total; the download takes hours: it resumes if interrupted)
+ollama   qwen3.8:27b               18
+ollama   qwen3.6:27b               18
+ollama   x/z-image-turbo:latest    12
+ollama   qwen2.5-coder:1.5b        1
+ollama   nomic-embed-text:latest   1
+
+# Things with their own installer or only in the App Store
+manual   OpenClaw: install with its own installer (read docs/migration.md, step B7.6), then restore the backup made on the old Mac
+manual   ChatGPT app: brew install --cask chatgpt   (or add  cask "chatgpt"  to the Brewfile)
+manual   App Store apps: GarageBand, iMovie, Keynote, Numbers, Pages (sign in with your Apple ID first)

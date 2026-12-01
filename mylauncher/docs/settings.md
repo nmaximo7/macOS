@@ -1,6 +1,6 @@
 # settings.md — every setting of `conf/myconfiguration.json`
 
-JSON cannot hold comments, so this page is the commented version. Open `~/macOS/mylauncher/conf/myconfiguration.json` in your editor (type `edit` in the launcher if it is listed in `conf/edit.json`), save, then `mlauto restart`. A mistake gives a message naming the exact setting, for example `search.max_results must be a number`; `ml config` shows the file in use; `.venv/bin/python merge_conf.py` adds the settings you lack after an update (it never changes the values you chose, except the few it lists, and keeps a `.bak`). Version of this text: mylauncher 0.19.28.
+JSON cannot hold comments, so this page is the commented version. Open `~/macOS/mylauncher/conf/myconfiguration.json` in your editor (type `edit` in the launcher if it is listed in `conf/edit.json`), save, then `mlauto restart`. A mistake gives a message naming the exact setting, for example `search.max_results must be a number`; `ml config` shows the file in use; `.venv/bin/python merge_conf.py` adds the settings you lack after an update (it never changes the values you chose, except the few it lists, and keeps a `.bak`). Version of this text: mylauncher 0.19.29.
 
 Not here: the lists in their own files (`conf/edit.json`, `conf/execute.json`, `conf/favorites.json`, `conf/quicklinks.json`, `conf/feeds.json`, `conf/prompts.json`, `conf/opening_prayers.md`, `conf/closing_prayers.md`).
 

@@ -1,3 +1,4 @@
+export PATH="/Users/nmaximo7/.openclaw/bin:$PATH"
 # =============================================================================
 # ~/.zshrc  (stow package: zsh/.zshrc)   macOS, Apple Silicon, Ghostty, Starship
 #

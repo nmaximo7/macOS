@@ -1,0 +1,41 @@
+// =============================================================================
+// .stignore for the Syncthing folder "macOS dotfiles" (~/macOS)   (Step 20.26)
+// =============================================================================
+// WHAT THIS FILE IS. Syncthing copies a folder between computers. This file, placed in the
+// ROOT of that folder, lists what Syncthing must NOT copy. IMPORTANT FACTS:
+//   * .stignore itself is NEVER synced: every computer needs its own copy of this file
+//     (so the new Mac must get it BEFORE it accepts the folder, or it downloads GBs of junk).
+//   * Rules are read top to bottom and the FIRST one that matches decides.
+//   * A pattern WITHOUT a "/" matches at any depth: ".venv" means every folder called .venv.
+//     A pattern that starts with "/" matches only at the root of the folder: "/tools".
+//   * "//" starts a comment (this whole text is comments).
+//   * Ignoring a folder ignores everything inside it.
+//   * Ignoring does NOT delete what is already on another computer: those files just stop syncing.
+//   * We never use the "(?d)" prefix: it lets Syncthing DELETE ignored files in some cases,
+//     and a safe setup does not need that.
+//
+// WHY THESE LINES. A virtual environment (.venv) is a folder of programs built for ONE
+// machine, with absolute paths inside. Copying it to another computer wastes gigabytes and
+// can break it. It is rebuilt in one command (setup.sh / uv sync), so it must not travel.
+// =============================================================================
+
+// 1. Environments and caches that are rebuilt by a command (the big ones)
+.venv
+venv
+node_modules
+__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.pyc
+
+// 2. macOS junk (Finder recreates it everywhere)
+.DS_Store
+._*
+
+// 3. OPTIONAL: decide, then remove the leading "// " of the lines you want.
+//
+// .git   -> do not sync the git database. Choose this when ANOTHER computer also works inside
+//           its own copy of this folder: two machines writing the same .git through Syncthing can
+//           corrupt it. If the other computer is only a mirror (a backup), leave it commented.
+// /tools -> an example of a big folder (3 GB today) that you may not want everywhere.

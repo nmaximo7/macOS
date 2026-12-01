@@ -147,12 +147,12 @@ class GitignoreTemplate(unittest.TestCase):
             shutil.copy(TEMPLATE, repo / ".gitignore")
             for rel in ("claude/token.txt", "KeePassXC/Documents/Passwords/passwords.kdbx", "docs/a.md", "newfile.txt", ".stfolder/m.txt",
                         "ssh/.ssh/id_ed25519", "ssh/.ssh/id_ed25519.pub", "myPython/.env", "mylauncher/conf/x.json.bak", "mylauncher/scripts/searx.sh",
-                        "zsh/.DS_Store", "mylauncher/.venv/bin/python", "mylauncher/cli/__pycache__/a.pyc", "x/secrets.env", "Backups.backupdb/x"):
+                        "btop/.config/btop/btop.log", "zsh/.DS_Store", "mylauncher/.venv/bin/python", "mylauncher/cli/__pycache__/a.pyc", "x/secrets.env", "Backups.backupdb/x"):
                 p = repo / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text("x")
                 self.assertTrue(self.ignored(repo, rel), f"{rel} must be ignored")
-            for rel in ("Brewfile", "README.md", "zsh/.zshrc", "zsh/.config/starship.toml", "scripts/help.sh", "scripts/searx.sh",
+            for rel in ("Brewfile", "README.md", "zsh/.zshrc", "zsh/.config/starship.toml", "btop/.config/btop/btop.conf", "btop/.config/btop/themes/x.theme", "scripts/help.sh", "scripts/searx.sh",
                         "ssh/.ssh/config", "myPython/.env.example", "mylauncher/conf/myconfiguration.json", "Espanso/Library/Application Support/espanso/match/base.yml",
                         "git/.gitignore_global", "launchagents/Library/LaunchAgents/a.plist", ".github/workflows/lint.yml"):
                 p = repo / rel
@@ -165,10 +165,109 @@ class GitignoreTemplate(unittest.TestCase):
 
     def test_template_lists_every_folder_the_guide_says_the_repo_has(self):
         text = TEMPLATE.read_text(encoding="utf-8")
-        for name in ("Espanso", "aerospace", "code", "continue", "ghostty", "git", "launchagents", "mylauncher", "myPython", "scripts", "ssh", "zsh"):
+        for name in ("Espanso", "aerospace", "btop", "code", "continue", "ghostty", "git", "launchagents", "mylauncher", "myPython", "scripts", "ssh", "zsh"):
             self.assertIn(f"!/{name}/", text)
         self.assertNotIn("!/claude/", text)
         self.assertNotIn("!/KeePassXC/", text)
+
+
+@unittest.skipUnless(HAVE_BASH, "bash needed")
+class AfterBrew(unittest.TestCase):
+    SCRIPT = ROOT / "migration" / "after-brew.sh"
+
+    def fake_bin(self, tmp, uv_has="", ollama_has="", ollama_running=True):
+        """A folder of fake `uv` and `ollama` programs that only RECORD what they are asked to do."""
+        bindir = Path(tmp) / "bin"
+        bindir.mkdir()
+        log = Path(tmp) / "calls.log"
+        (bindir / "uv").write_text(f"""#!/bin/sh
+echo "uv $*" >> '{log}'
+if [ "$1 $2" = "tool list" ]; then printf '%s\n' '{uv_has}'; fi
+""")
+        running = "" if ollama_running else "exit 1"
+        (bindir / "ollama").write_text(f"""#!/bin/sh
+echo "ollama $*" >> '{log}'
+{running}
+if [ "$1" = "list" ]; then printf 'NAME ID SIZE MODIFIED\n'; printf '%s\n' '{ollama_has}'; fi
+""")
+        for f in bindir.iterdir():
+            f.chmod(0o755)
+        return bindir, log
+
+    def run_script(self, tmp, bindir, listing, *args):
+        lst = Path(tmp) / "x.list"
+        lst.write_text(listing)
+        env = {**os.environ, "PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(tmp)}
+        return subprocess.run(["bash", str(self.SCRIPT), "--list", str(lst), *args], capture_output=True, text=True, env=env, timeout=60)
+
+    def test_dry_run_installs_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bindir, log = self.fake_bin(tmp)
+            r = self.run_script(tmp, bindir, "uv-tool mflux\nollama m1:1b 1\nmanual Do this by hand\n")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("dry run", r.stdout)
+            self.assertIn("would run  uv tool install mflux", r.stdout)
+            self.assertIn("would run  ollama pull m1:1b", r.stdout)
+            self.assertIn("[ ] Do this by hand", r.stdout)
+            calls = log.read_text()
+            self.assertNotIn("tool install", calls)
+            self.assertNotIn("pull", calls)
+
+    def test_run_installs_only_what_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bindir, log = self.fake_bin(tmp, uv_has="mflux v0.24.0", ollama_has="have:1b 1 GB now")
+            r = self.run_script(tmp, bindir, "uv-tool mflux\nuv-tool ruff\nollama have:1b 1\nollama new:1b 1\n", "--run")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            calls = log.read_text()
+            self.assertIn("uv tool install ruff", calls)
+            self.assertNotIn("uv tool install mflux", calls)
+            self.assertIn("ollama pull new:1b", calls)
+            self.assertNotIn("ollama pull have:1b", calls)
+            self.assertIn("already installed", r.stdout)
+            self.assertIn("already downloaded", r.stdout)
+
+    def test_refuses_when_the_disk_is_too_small_and_when_ollama_is_off(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bindir, log = self.fake_bin(tmp)
+            r = self.run_script(tmp, bindir, "ollama huge:1t 99999999\n", "--run")
+            self.assertIn("NOT ENOUGH SPACE", r.stdout)
+            self.assertNotIn("pull", log.read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            bindir, log = self.fake_bin(tmp, ollama_running=False)
+            r = self.run_script(tmp, bindir, "ollama m:1b 1\n", "--run")
+            self.assertIn("Ollama is not running", r.stdout)
+            self.assertNotIn("pull", log.read_text())
+
+    def test_the_shipped_list_and_script_are_sane(self):
+        self.assertEqual(subprocess.run(["bash", "-n", str(self.SCRIPT)]).returncode, 0)
+        text = (ROOT / "migration" / "after-brew.list").read_text(encoding="utf-8")
+        for needed in ("uv-tool  mflux", "qwen3.8:27b", "qwen3.6:27b", "nomic-embed-text:latest", "manual   OpenClaw"):
+            self.assertIn(needed, text)
+        code = "\n".join(l for l in self.SCRIPT.read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
+        self.assertNotRegex(code, r"curl|wget|sudo|\|\s*bash|\|\s*sh\b", "after-brew.sh must never download and run an installer")
+
+
+class StignoreTemplate(unittest.TestCase):
+    def setUp(self):
+        self.lines = (ROOT / "migration" / "stignore.template").read_text(encoding="utf-8").splitlines()
+        self.active = [l for l in self.lines if l.strip() and not l.startswith("//")]
+
+    def test_ignores_the_environments_and_junk(self):
+        for must in (".venv", "venv", "node_modules", "__pycache__", "*.pyc", ".DS_Store"):
+            self.assertIn(must, self.active)
+
+    def test_nothing_dangerous_is_active(self):
+        self.assertNotIn(".git", self.active, ".git is an OPTIONAL decision: it must stay commented")
+        self.assertNotIn("/tools", self.active)
+        self.assertFalse([l for l in self.active if "(?d)" in l], "(?d) can delete files: never in the template")
+        self.assertFalse([l for l in self.active if l.startswith("!")])
+        for folder in ("claude", "KeePassXC", "docs", "scripts", "zsh", "mylauncher", "myPython"):
+            self.assertNotIn(folder, " ".join(self.active), f"{folder} holds data that must keep syncing")
+
+    def test_every_line_is_a_comment_or_a_plain_pattern(self):
+        for l in self.active:
+            self.assertFalse(l.startswith(" "), repr(l))
+            self.assertNotIn("//", l)
 
 
 class GuideStaysTrue(unittest.TestCase):
@@ -190,11 +289,25 @@ class GuideStaysTrue(unittest.TestCase):
     def test_part_b6_steps_have_a_check_and_the_brew_7_fix_is_documented(self):
         steps = re.findall(r"^### (B6\.\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"B6.{i}" for i in range(1, 8)])
-        b6 = self.doc.split("## Part B6")[1].split("## Part C to O")[0]
+        b6 = self.doc.split("## Part B6")[1].split("## Part B7")[0]
         for block in re.split(r"^### ", b6, flags=re.M)[1:]:
             self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
         self.assertNotIn("dump --describe --file", self.doc.replace("Older guides write `dump --describe`", ""))
         self.assertIn("Homebrew 7", self.doc)
+
+    def test_part_b7_steps_have_a_check_and_ssh_is_the_answer_to_the_push_problem(self):
+        steps = re.findall(r"^### (B7\.\d+)\.", self.doc, flags=re.M)
+        self.assertEqual(steps, [f"B7.{i}" for i in range(1, 8)])
+        b7 = self.doc.split("## Part B7")[1].split("### Decisions on record")[0]
+        for block in re.split(r"^### ", b7, flags=re.M)[1:]:
+            self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+        self.assertIn("git remote set-url origin git@github.com:nmaximo7/macOS.git", b7)
+        self.assertIn("credential-osxkeychain erase", b7)
+        self.assertIn("openclaw backup create --output ~/Backups/openclaw --verify", b7)
+        self.assertIn("never a token", self.doc)
+        for name in ("stignore.template", "after-brew.list", "after-brew.sh"):
+            self.assertIn(name, b7)
+            self.assertTrue((ROOT / "migration" / name).is_file())
 
     def test_the_brewfile_lines_of_b6_2_cover_what_mylauncher_needs(self):
         for needed in ('brew "python@3.13"', 'brew "python-tk@3.13"', 'brew "terminal-notifier"', 'brew "hugo"'):

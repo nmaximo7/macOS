@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.28 (Step 20.25). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
+Version of this text: mylauncher 0.19.29 (Step 20.26). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6 and B7) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
@@ -58,7 +58,8 @@ This is the most important table of the guide. A migration is "just" moving each
 | App logins and settings | Zen/Firefox account, Raycast, Tailscale, Obsidian | inside each app | log in again / the app's own export (Part L) |
 | macOS settings | Dock, keyboard, trackpad | macOS | by hand with a checklist (Part M); the inventory records the main values |
 | Other Syncthing folders | `justtothepoint`, `myNewPython`, `nixosDotfiles`, `myArchDotfiles`, `Redemption Church` (all on `/Volumes/MacDatosMaster/`) | the external drive `MacDatosMaster` | plug the drive into the new Mac and share the folders again (Part L) |
-| Things Brewfile cannot hold | `mflux` (a `uv` tool), OpenClaw.app, App Store apps (GarageBand, iMovie, Keynote/Numbers/Pages) | this Mac | a short "after brew" list (Part G) |
+| Things Brewfile cannot hold | `mflux` (a `uv` tool), Ollama models, App Store apps (GarageBand, iMovie, Keynote/Numbers/Pages) | this Mac | `migration/after-brew.list` + `after-brew.sh` (B7.5, Part G) |
+| OpenClaw | `~/.openclaw` (credentials!), `OpenClaw.app`, the launch agent, `~/macOS/claude` | this Mac | its own installer + `openclaw backup create/restore` (B7.6), never through git |
 | Your documents and data | `/Volumes/MacDatosMaster`, Documents, Photos | external drives, iCloud, Time Machine | **not part of this guide**: Time Machine / Migration Assistant / the drives |
 | The AI models | Ollama models (GBs) | `~/.ollama` | downloaded again (the inventory lists them) |
 
@@ -85,7 +86,7 @@ I tested the new rules on a copy of your repository (a clone of GitHub) with fak
 **Do:**
 ```
 cd ~/macOS
-unzip -o ~/Downloads/mylauncher-step20-25.zip -x 'mylauncher/conf/*'
+unzip -o ~/Downloads/mylauncher-step20-26.zip -x 'mylauncher/conf/*'
 ```
 (The first time, macOS may ask whether Ghostty can access Downloads: allow it. `-x 'mylauncher/conf/*'` keeps your own configuration untouched.)
 **Check:** `ls ~/macOS/mylauncher/migration` shows `gitignore.template` and `inventory.sh`, and `ls ~/macOS/mylauncher/docs/migration.md` exists.
@@ -543,10 +544,195 @@ git push
 ```
 bash ~/macOS/mylauncher/migration/inventory.sh
 ```
-(You must first unzip the new zip: `cd ~/macOS && unzip -o ~/Downloads/mylauncher-step20-25.zip -x 'mylauncher/conf/*'`.)
+(You must first unzip the new zip: `cd ~/macOS && unzip -o ~/Downloads/mylauncher-step20-26.zip -x 'mylauncher/conf/*'`.)
 **Check:** in section 4 you read `good: a new file inside scripts/ would NOT be ignored`; in section 5 `[code] ... ignored=1` and no `MISSING`; section 2's "Installed on this Mac but NOT in the Brewfile" is empty. Send it to me again if anything differs.
 
 ---
+
+## Part B7 — Decisions of 30 November: SSH for git, btop, `.stignore`, the "after brew" list, OpenClaw
+
+Your answers: *Ollama models: download again (document it). btop: a new stow package. FileVault ON in the new Mac. Time Machine stays on `MacDatosMaster`. `qwen3.8:27b` is used (keep it). Teach me how to add `mflux` and OpenClaw. Syncthing: tell me what is best.* And a blocker: `git push` failed after you revoked the two tokens.
+
+### B7.1. Fix `git push` (switch the repository to SSH)
+**What happened:** until now git talked to GitHub over HTTPS with a *personal access token* (the one stored in `~/.git-credentials` and/or in the Keychain). You revoked it (correct: B6.5), so GitHub answers `Invalid username or token` and, as the message says, **passwords are not accepted for Git any more**. You made no mistake: revoking was the right thing. Now git needs another way to prove who you are.
+**Why SSH and not a new token:** you already have an SSH key (`~/.ssh/id_ed25519`, with your `~/.ssh/config` already set to use the Keychain), a key never appears in a file you could leak by accident, and it is what Part K of the migration uses anyway. A token would be one more secret to look after.
+**Do:**
+```
+ssh -T git@github.com
+```
+**Check — one of three answers:**
+* `Hi nmaximo7! You've successfully authenticated, but GitHub does not provide shell access.` → **good**, go to the remote switch below. (GitHub never gives a shell, so that sentence is the success message.)
+* `Permission denied (publickey).` → GitHub does not know this key yet. Copy the **public** key (it is public by design, safe to paste) and add it:
+```
+pbcopy < ~/.ssh/id_ed25519.pub
+```
+then in the browser: GitHub → your picture → **Settings → SSH and GPG keys → New SSH key**, Title `Mac Studio`, Key type *Authentication Key*, paste (Cmd+V), **Add SSH key** (it may ask for your password or Touch ID). Then run `ssh -T git@github.com` again.
+* `Are you sure you want to continue connecting (yes/no/[fingerprint])?` → the first time, ssh asks whether to trust GitHub's server. Compare the fingerprint with the one GitHub publishes (https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints), and if equal type `yes`. If the key has a passphrase, type it; with `UseKeychain yes` (your config) macOS remembers it.
+**Do — point the repository at SSH:**
+```
+cd ~/macOS
+git remote -v
+git remote set-url origin git@github.com:nmaximo7/macOS.git
+git remote -v
+git push
+```
+**Check:** the first `git remote -v` shows `https://github.com/...`; the second shows `git@github.com:nmaximo7/macOS.git` (both lines, fetch and push); `git push` ends with `main -> main` (or `Everything up-to-date`). The commit of B6.6 is then on GitHub.
+**Do — optional cleanup of an old token that git may have saved in the Keychain** (it explains why git kept sending a dead token without asking you):
+```
+printf 'protocol=https\nhost=github.com\n\n' | git credential-osxkeychain erase
+```
+It prints nothing. That is normal.
+**If it goes wrong:** `git remote set-url origin https://github.com/nmaximo7/macOS.git` returns to HTTPS (then it will not work until you make a token, which I do not recommend). `ssh -vT git@github.com` prints what ssh tries; send me the last 15 lines.
+**Why `maintain-mac.sh` keeps working:** its git step uses `origin`, now SSH.
+
+### B7.2. Update the `.gitignore` (adds `btop` and `*.log`)
+**What / Why:** the new zip has a template with two more lines: `!/btop/` (so the new stow package can be published) and `*.log` in the safety net (btop writes `btop.log` and we must never publish logs).
+**Do — first LOOK at the difference, copy only if it is what I say:**
+```
+cd ~/macOS
+diff .gitignore mylauncher/migration/gitignore.template
+```
+**Check:** the answer shows only lines with `>` (new in the template): `> !/btop/` and `> *.log`. If it shows `<` lines (things YOU added to your `.gitignore`), do **not** copy: add those two lines by hand with `nvim .gitignore` instead (`!/btop/` goes next to the other `!/...` lines, `*.log` next to `*.bak`).
+**Do (only if the diff was as expected):**
+```
+cp mylauncher/migration/gitignore.template .gitignore
+git status --short
+```
+**Check:** `M .gitignore` and nothing alarming (no `claude`, `KeePassXC`).
+
+### B7.3. `btop` as a stow package
+**What:** put btop's settings in the repo and link them back, like `ghostty` or `zsh`.
+**Why only two files:** `~/.config/btop` holds `btop.conf` (your settings), maybe `themes/` (your colours) and `btop.log` (a log btop writes itself). We move the first two into the repo and leave the log alone: it must not be published or synced.
+**Do — look first:**
+```
+ls -la ~/.config/btop
+```
+**Check:** you see `btop.conf` (and possibly `themes` and `btop.log`). If `~/.config/btop` does not exist, stop and tell me.
+**Do — copy into the repo (copy, not move: your original stays until we are sure):**
+```
+mkdir -p ~/macOS/btop/.config/btop
+cp ~/.config/btop/btop.conf ~/macOS/btop/.config/btop/btop.conf
+[ -d ~/.config/btop/themes ] && cp -R ~/.config/btop/themes ~/macOS/btop/.config/btop/themes
+find ~/macOS/btop -type f
+```
+**Check:** `find` lists `btop.conf` (and the theme files if you have them), nothing else.
+**Do — make room for the links (rename, never delete):**
+```
+mv ~/.config/btop/btop.conf ~/.config/btop/btop.conf.old
+[ -d ~/.config/btop/themes ] && mv ~/.config/btop/themes ~/.config/btop/themes.old
+cd ~/macOS
+stow -nv --no-folding btop
+```
+**Check:** the dry run prints `LINK: .config/btop/btop.conf => ../../macOS/btop/.config/btop/btop.conf` (one line per file) and **no** `ERROR` / `existing target`. (`--no-folding` = only the *files* are linked, never the whole `btop` folder, so `btop.log` stays outside the repo.) Then for real:
+```
+stow -v --no-folding btop
+ls -l ~/.config/btop/btop.conf
+btop
+```
+**Check:** `ls -l` shows `btop.conf -> ../../macOS/btop/.config/btop/btop.conf`; `btop` opens as always (press `q` to leave).
+**Know this:** btop rewrites `btop.conf` when you change an option inside it. That now edits the file **in the repo** (good: the change is versioned). I believe btop writes *through* the link, but I have not verified it: after you change an option in btop, run `ls -l ~/.config/btop/btop.conf` once; if it is no longer a link (`->`), tell me.
+**Undo:** `cd ~/macOS && stow -D --no-folding btop && mv ~/.config/btop/btop.conf.old ~/.config/btop/btop.conf`.
+**After a week** of normal use, delete `~/.config/btop/btop.conf.old` and `themes.old` by hand.
+
+### B7.4. Syncthing: a `.stignore` (what is best to do)
+**The problem:** your folder `macOS dotfiles` has no `.stignore`, so Syncthing copies **everything**, including every `.venv` (Python environments built for one machine, with absolute paths inside: gigabytes of waste, and they can break on another computer), caches (`__pycache__`...) and `.DS_Store`. Your `~/macOS` is 5+ GB, most of it that.
+**What I recommend (and why):**
+1. Ignore the environments and caches (they are rebuilt by one command), and `.DS_Store`. This is safe and has no downside. It is the active part of `migration/stignore.template`.
+2. Do **not** ignore `claude/`, `KeePassXC/`, `docs/`: they are exactly what Syncthing is for (they are not in git).
+3. Two things are *your decision*, so they stay commented in the file: `.git` (ignore it only if **another computer also works inside its own copy** of this folder: two machines writing the same git database through Syncthing can corrupt it; if the other device is just a mirror, leave it synced) and `tools` (3 GB: look inside first).
+**How Syncthing's file works** (from its documentation): `.stignore` sits in the root of the folder; **it is never synced itself, so every computer needs its own copy**; rules are read top to bottom and the first match wins; a pattern without `/` matches at any depth; `//` starts a comment; ignoring a folder ignores everything inside. I do not use the `(?d)` prefix because it allows Syncthing to *delete* ignored files in some cases.
+**Do — look first (nothing changes):**
+```
+find ~/macOS -maxdepth 4 -name .venv -type d -prune -exec du -sh {} +
+du -sh ~/macOS/tools/* 2>/dev/null | sort -h | tail -5
+```
+**Check:** the first lists your `.venv` folders with their size (mylauncher, myPython, tools...). The second shows what is big inside `tools`; tell me what it is and I will recommend.
+**Do — install the file:**
+```
+cp ~/macOS/mylauncher/migration/stignore.template ~/macOS/.stignore
+ls -l ~/macOS/.stignore
+```
+**Do — see it in Syncthing:** menu bar icon → **Open** (it opens the web page `http://127.0.0.1:8384`) → folder **macOS dotfiles** → **Edit** → tab **Ignore Patterns**: the text of the file is there. Close the dialog; click **Rescan** on the folder.
+**Check:** the folder returns to **Up to Date**; its *Local State* (size) is now smaller; nothing says *Out of Sync*.
+**Do — the other computers:** open the folder's **Sharing** tab to see which devices share it. On **each** of them put the same text in *Edit → Ignore Patterns* (the file is not synced, as said). **Tell me the names of those devices and whether anyone edits inside the folder there**: it decides the `.git` question.
+**Know this:**
+* Syncthing's documentation does not spell out what happens to files that were already copied; the way Syncthing works is that ignored files are simply **left where they are**, so old `.venv` copies stay on the other computers until you delete them by hand. I have not tested it on your setup: watch that the folder stays *Up to Date*.
+* **Never delete `mylauncher/.venv` or `myPython/.venv` to "save space"**: mylauncher needs them. They only disappear by your own `rm`; ignoring them does not delete anything.
+* On the **new Mac** the `.stignore` must exist **before** you accept the folder (Part L). Otherwise it downloads the gigabytes you are avoiding.
+**Undo:** delete `~/macOS/.stignore` (everything syncs again).
+
+### B7.5. The "after brew" list: `mflux`, the Ollama models and what you do by hand
+**What a Brewfile cannot do:** install a Python tool made with `uv` (`mflux`), download Ollama models (50 GB), or run OpenClaw's own installer. So the guide has a second list, **`migration/after-brew.list`**, and a script that reads it, **`migration/after-brew.sh`**.
+**What is in the list today:**
+| Line | Meaning |
+|---|---|
+| `uv-tool  mflux` | `uv tool install mflux` (the image generator with the 52 `mflux-*` commands) |
+| `ollama  qwen3.8:27b  18` and four more | `ollama pull NAME`; the number is the size in GB, only used to check the disk |
+| `manual  ...` | OpenClaw, the ChatGPT app, the App Store apps: the script only **prints** them as a checklist |
+**How to ADD something** (the answer to "teach me how to add it"):
+* a normal Mac app or command-line program → a line in the **Brewfile** (B6.2: `brew "name"` or `cask "name"`);
+* a Python tool → one line in `after-brew.list`: `uv-tool NAME`;
+* an Ollama model → one line: `ollama FULL_NAME SIZE_GB` (take the name exactly as `ollama list` writes it, tag included);
+* anything else → a `manual` line, so it is on the checklist.
+Then commit the file. That is all.
+**The safety of the script:** without `--run` it is a *dry run* (it only prints); it asks "is it already installed?" before each item, so it is safe to run twice or after an interruption; before the downloads it adds up the missing GBs and **refuses** if the free disk space is smaller than that **plus 10 GB**; it never downloads and executes an installer from the internet; no `sudo`.
+**Do — test the list on THIS Mac (this installs nothing: without `--run`):**
+```
+bash ~/macOS/mylauncher/migration/after-brew.sh
+```
+**Check:** every `uv-tool` and `ollama` line says **already installed / already downloaded**, and the list of `[ ]` by-hand items appears at the end. If a model says `missing`, its name in the list differs from `ollama list`: correct the list. (This is a real test of the list against reality, run it on the old Mac before you ever need it.)
+**On the new Mac** (Part G): `bash after-brew.sh` first (read what it will do), then `bash after-brew.sh --run`. Ollama must be **running** (open the app once, wait ten seconds); the download is hours long and **resumes** if it is interrupted (run the same command again).
+
+### B7.6. OpenClaw (how it is installed and moved: for Parts C and L)
+**What it is for the migration:** OpenClaw is not a Homebrew program; it has its own installer, its own state folder (`~/.openclaw`, which contains **credentials**), a launch agent (`ai.openclaw.gateway`, created by OpenClaw) and, in your case, the `~/macOS/claude` folder (kept out of git and moved by Syncthing). It cannot go in the Brewfile. It goes in the checklist (`manual` line of the after-brew list) and in this procedure. **I am not asking you to run anything today.** It is written here so that, on the old Mac's last day (Part C), you do it once, calmly.
+**The facts come from OpenClaw's own documentation** (install: https://docs.openclaw.ai/install/installer ; moving: https://docs.openclaw.ai/install/migrating). What I could NOT find there: how the macOS app (`OpenClaw.app`) was installed on your Mac and how it relates to the launch agent. I will ask you in Part L; do not guess.
+**On the old Mac (Part C):**
+```
+openclaw gateway stop
+mkdir -p ~/Backups/openclaw
+openclaw backup create --output ~/Backups/openclaw --verify
+```
+*Why stop first:* the docs warn that copying a database that is being written can capture a broken copy. *`--verify`* checks the archive afterwards. **The archive contains your API keys and channel logins**: it must **not** be inside `~/macOS` (Syncthing would copy it, and git must never see it); keep it in `~/Backups/openclaw` and move it to the new Mac on your **external drive**, then delete it from both places when everything works. Copying only `openclaw.json` is **not** enough (the docs say so: the auth stores and `credentials/` live elsewhere in the state folder).
+**On the new Mac (Part L), after Homebrew and Node are in place:**
+1. Download the installer **to a file and read it**, instead of running it blindly:
+```
+curl -fsSL --proto '=https' --tlsv1.2 https://openclaw.ai/install.sh -o ~/openclaw-install.sh
+less ~/openclaw-install.sh
+```
+(`q` leaves `less`.) When you are satisfied: `bash ~/openclaw-install.sh --no-onboard --verify` (`--no-onboard` = no first-time wizard, because you will restore your old state; `--verify` = a quick self-test at the end).
+2. Restore into a *staging* folder (the restore never overwrites your live state by itself):
+```
+openclaw backup restore ~/Backups/openclaw/ARCHIVE.tar.gz --target ~/openclaw-restored
+```
+3. With the gateway stopped, follow the `manifest.json` inside `~/openclaw-restored` to put the state and the workspace where it says (the docs describe it; I will turn it into exact lines when you reach this part, with your real manifest in front of me).
+4. `openclaw doctor`, then `openclaw gateway restart`, then `openclaw status`.
+**Known traps (from the docs):** if the old gateway used a `--profile` or `OPENCLAW_STATE_DIR` and the new one does not, channels look logged out and sessions empty; files copied as another user may not be readable; older *channel* state (WhatsApp...) restored from a backup can desynchronise; plugin `node_modules` must be reinstalled; after moving the state folder a full restart is needed, not a reload.
+**Check (at the end, on the new Mac):** `openclaw status` shows the gateway running, `openclaw doctor` reports no errors, your channels are logged in (not asking you to log in again) and the sessions are not empty. **If it goes wrong:** the old Mac is untouched, so nothing is lost: stop, keep the archive, send me the `openclaw doctor` text.
+**Decision for later:** `~/macOS/claude` is synced by Syncthing **and** the workspace is part of the OpenClaw backup. Two ways to carry the same files can disagree; we will choose one in Part L when I see the manifest.
+
+### B7.7. Commit, push, and run the inventory again
+```
+cd ~/macOS
+git status --short
+git ls-files -ci --exclude-standard
+```
+**Check:** `status` lists `M .gitignore`, `?? btop/...` and the files of this zip under `mylauncher/`; the second command prints nothing; **no** `.log`, `claude`, `KeePassXC`. Then:
+```
+git add -A
+git commit -m "btop as a stow package; .gitignore allows btop and ignores *.log; after-brew list; Syncthing .stignore template"
+git push
+bash ~/macOS/mylauncher/migration/inventory.sh
+```
+**Check:** the push works (B7.1 done); in the inventory section 5 there is a line `[btop] linked=1 missing=0 conflict=0 ...`. Send me the report again if something differs.
+
+---
+
+### Decisions on record (updated 2026-12-01)
+* New Mac: **FileVault ON** during the first setup (it is OFF today; the new Mac must be encrypted from day one).
+* **Time Machine stays on `MacDatosMaster`** (it is the big disk). Known trade-off: one disk holds both the data and its Time Machine backup; `DatosSlave` (rsync) is the second copy of the data.
+* **Ollama:** the five models are downloaded again on the new Mac (`after-brew.sh`), `qwen3.8:27b` stays.
+* **btop** is a stow package. **mflux** and the models are in `after-brew.list`. **OpenClaw** has its own procedure (B7.6).
+* **Git over SSH** (B7.1), **never a token**.
 
 ## Part C to O — The outline (DRAFT, in the order that is fixed)
 
@@ -554,11 +740,11 @@ The order cannot change, each step needs the previous one: **Xcode Command Line 
 
 | Part | Title | What it will contain |
 |---|---|---|
-| **C** | The old Mac, last day | final Time Machine backup; `maintain-mac.sh --run`; push the repo; run `ml export`; ★ write down the Keychain secret names; ★ make sure the Google Authenticator accounts (Bankinter!) are on your phone, not only on the Mac; ★ copy the KeePassXC database *and* its key file to the external drive; ★ export Raycast settings; ★ note the Syncthing device list; ★ decide about the Ollama models (about 50 GB: download again or copy `~/.ollama/models`; `qwen3.8:27b` looks unused); ★ decide about `.config/btop`, `.claude`... (finding 11); ★ Time Machine target (finding 6) |
+| **C** | The old Mac, last day | final Time Machine backup; ★ **OpenClaw**: `openclaw gateway stop` then `openclaw backup create --verify` (B7.6; the archive holds credentials: not in `~/macOS`); `maintain-mac.sh --run`; push the repo; run `ml export`; ★ write down the Keychain secret names; ★ make sure the Google Authenticator accounts (Bankinter!) are on your phone, not only on the Mac; ★ copy the KeePassXC database *and* its key file to the external drive; ★ export Raycast settings; ★ note the Syncthing device list; ★ decide about the Ollama models (about 50 GB: download again or copy `~/.ollama/models`; `qwen3.8:27b` looks unused); ★ decide about `.config/btop`, `.claude`... (finding 11); ★ Time Machine target (finding 6) |
 | **D** | The new Mac, first boot | language and region, Apple ID, ★ FileVault *on* (it is OFF today), ★ software update, ★ a clear computer name (today it is `macOS`), you sign in to GitHub in the browser |
 | **E** | Xcode Command Line Tools | `xcode-select --install` (gives `git`); Check: `git --version` |
 | **F** | Homebrew | the official installer (needs your password and the network); the two lines that put brew in your PATH; Check: `brew doctor` |
-| **G** | The Brewfile and what it cannot hold | `brew bundle --file=Brewfile`; then an "after brew" list: `uv tool install mflux`, OpenClaw's own installer, `ChatGPT` (cask), App Store apps (GarageBand, iMovie, Keynote/Numbers/Pages) by hand; ★ the Docker Desktop/Ghostty first-run dialogs; Check: `brew bundle check` |
+| **G** | The Brewfile and what it cannot hold | `brew bundle --file=Brewfile`; then `bash migration/after-brew.sh --run` (B7.5), which covers: `uv tool install mflux`, OpenClaw's own installer, `ChatGPT` (cask), App Store apps (GarageBand, iMovie, Keynote/Numbers/Pages) by hand; ★ the Docker Desktop/Ghostty first-run dialogs; Check: `brew bundle check` |
 | **H** | The repository | `git clone` over HTTPS **first** (no key exists yet), into `~/macOS`; later the remote is switched to SSH |
 | **I** | Stow, safely | `stow --no-folding` (only files are linked, never whole folders, so an app that writes into `~/.config` never writes into your public repo); **conflicts**: a script moves the Mac's default files (`~/.zshrc`, `~/.gitconfig`...) to a dated backup folder **instead of deleting them**, then dry run (`stow -n`), then the real run. Never `stow --adopt` (it overwrites your repo with the new Mac's files) |
 | **J** | Oh My Zsh | installed with `RUNZSH=no KEEP_ZSHRC=yes` so its installer does **not** overwrite the `.zshrc` you just linked |

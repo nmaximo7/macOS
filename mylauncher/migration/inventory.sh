@@ -53,7 +53,7 @@ STAMP="$(date +%Y%m%d-%H%M)"
 DOTFILES="${DOTFILES:-$HOME/macOS}"
 # Folders of ~/macOS that are "stow packages" (each one mirrors a piece of $HOME).
 # Override with:  STOW_PACKAGES="ssh zsh" bash inventory.sh
-STOW_PACKAGES="${STOW_PACKAGES:-ssh zsh git ghostty aerospace code continue launchagents KeePassXC}"
+STOW_PACKAGES="${STOW_PACKAGES:-ssh zsh git ghostty aerospace btop code continue launchagents KeePassXC}"
 
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_ENV_HINTS=1
 
