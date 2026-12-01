@@ -34,6 +34,9 @@ __pycache__
 ._*
 
 // 3. OPTIONAL: decide, then remove the leading "// " of the lines you want.
+//    DECISION OF 2026-12-01 (the other two computers, Windows and Arch Linux, are MIRRORS and nobody edits
+//    inside the folder there): .git stays SYNCED and /tools stays SYNCED (it holds a 2.9 GB speech model that
+//    the mirrors keep for you). So both lines below stay commented.
 //
 // .git   -> do not sync the git database. Choose this when ANOTHER computer also works inside
 //           its own copy of this folder: two machines writing the same .git through Syncthing can

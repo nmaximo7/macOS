@@ -119,6 +119,32 @@ class InventoryIsReadOnly(unittest.TestCase):
             self.assertIn("~/.git-credentials EXISTS", text)
             self.assertNotIn("SECRETTOKENVALUE", text)
 
+    def test_openclaw_section_lists_names_and_versions_but_never_contents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            oc = home / ".openclaw"
+            (oc / "credentials").mkdir(parents=True)
+            (oc / "credentials" / "token.txt").write_text("OPENCLAW-SECRET-TOKEN-VALUE")
+            (oc / "openclaw.json").write_text('{"apiKey": "TOPSECRETKEYVALUE"}')
+            (oc / ".env").write_text("TELEGRAM_BOT_TOKEN=telegramsecret999\n")
+            skill = home / "macOS" / "claude" / "skills" / "finance"
+            (skill / ".venv" / "lib" / "python3.13" / "site-packages" / "requests").mkdir(parents=True)
+            (skill / ".venv" / "pyvenv.cfg").write_text("home = /opt/x/bin\nversion = 3.13.1\nuv = 0.13.10\nsecret-not-printed = zzz\n")
+            (skill / "requirements.txt").write_text("requests\n")
+            (skill / "SKILL.md").write_text("---\nname: finance\ndescription: do not print this long description\n---\n")
+            (home / "macOS" / "claude" / "skills" / "plain").mkdir()
+            text = self.run_inventory(home)
+            self.assertIn("[finance]", text)
+            self.assertIn("requirements.txt", text)
+            self.assertIn("venv: version = 3.13.1", text)
+            self.assertIn("venv: uv = 0.13.10", text)
+            self.assertIn("SKILL.md name: finance", text)
+            self.assertIn("[plain]", text)
+            self.assertIn("(none of the usual ones)", text)
+            self.assertIn("credentials", text)  # the NAME of a folder inside ~/.openclaw is listed...
+            for leaked in ("OPENCLAW-SECRET-TOKEN-VALUE", "TOPSECRETKEYVALUE", "telegramsecret999", "secret-not-printed", "do not print this long description"):
+                self.assertNotIn(leaked, text)  # ...but never anything inside it
+
     def test_the_secret_scan_warns(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
@@ -243,6 +269,10 @@ if [ "$1" = "list" ]; then printf 'NAME ID SIZE MODIFIED\n'; printf '%s\n' '{oll
         text = (ROOT / "migration" / "after-brew.list").read_text(encoding="utf-8")
         for needed in ("uv-tool  mflux", "qwen3.8:27b", "qwen3.6:27b", "nomic-embed-text:latest", "manual   OpenClaw"):
             self.assertIn(needed, text)
+        # decisions of 2026-12-01: the Ollama models are documentation only (every model line is a comment); no App Store/ChatGPT lines
+        active = [l for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#")]
+        self.assertFalse([l for l in active if l.startswith("ollama")], "the Ollama lines must stay comments")
+        self.assertFalse([l for l in active if "App Store" in l or "ChatGPT" in l])
         code = "\n".join(l for l in self.SCRIPT.read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
         self.assertNotRegex(code, r"curl|wget|sudo|\|\s*bash|\|\s*sh\b", "after-brew.sh must never download and run an installer")
 
@@ -299,6 +329,7 @@ class GuideStaysTrue(unittest.TestCase):
         steps = re.findall(r"^### (B7\.\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"B7.{i}" for i in range(1, 8)])
         b7 = self.doc.split("## Part B7")[1].split("### Decisions on record")[0]
+        self.assertIn("REBUILD it, do not restore it", b7)
         for block in re.split(r"^### ", b7, flags=re.M)[1:]:
             self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
         self.assertIn("git remote set-url origin git@github.com:nmaximo7/macOS.git", b7)
@@ -308,6 +339,19 @@ class GuideStaysTrue(unittest.TestCase):
         for name in ("stignore.template", "after-brew.list", "after-brew.sh"):
             self.assertIn(name, b7)
             self.assertTrue((ROOT / "migration" / name).is_file())
+
+    def test_part_b8_steps_have_a_check_and_record_the_decisions(self):
+        steps = re.findall(r"^### (B8\.\d+)\.", self.doc, flags=re.M)
+        self.assertEqual(steps, [f"B8.{i}" for i in range(1, 6)])
+        b8 = self.doc.split("## Part B8")[1].split("## Part C to O")[0]
+        for block in re.split(r"^### ", b8, flags=re.M)[1:]:
+            if "nothing to do" in block.splitlines()[0]:
+                continue
+            self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+        self.assertIn('cask "chatgpt"', b8)
+        self.assertIn("openclaw gateway status --deep", b8)
+        self.assertIn("MyWindows", b8)
+        self.assertIn("Attach the file", b8)
 
     def test_the_brewfile_lines_of_b6_2_cover_what_mylauncher_needs(self):
         for needed in ('brew "python@3.13"', 'brew "python-tk@3.13"', 'brew "terminal-notifier"', 'brew "hugo"'):

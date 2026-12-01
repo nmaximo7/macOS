@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.29 (Step 20.26). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6 and B7) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
+Version of this text: mylauncher 0.19.30 (Step 20.27). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
@@ -86,7 +86,7 @@ I tested the new rules on a copy of your repository (a clone of GitHub) with fak
 **Do:**
 ```
 cd ~/macOS
-unzip -o ~/Downloads/mylauncher-step20-26.zip -x 'mylauncher/conf/*'
+unzip -o ~/Downloads/mylauncher-step20-27.zip -x 'mylauncher/conf/*'
 ```
 (The first time, macOS may ask whether Ghostty can access Downloads: allow it. `-x 'mylauncher/conf/*'` keeps your own configuration untouched.)
 **Check:** `ls ~/macOS/mylauncher/migration` shows `gitignore.template` and `inventory.sh`, and `ls ~/macOS/mylauncher/docs/migration.md` exists.
@@ -544,7 +544,7 @@ git push
 ```
 bash ~/macOS/mylauncher/migration/inventory.sh
 ```
-(You must first unzip the new zip: `cd ~/macOS && unzip -o ~/Downloads/mylauncher-step20-26.zip -x 'mylauncher/conf/*'`.)
+(You must first unzip the new zip: `cd ~/macOS && unzip -o ~/Downloads/mylauncher-step20-27.zip -x 'mylauncher/conf/*'`.)
 **Check:** in section 4 you read `good: a new file inside scripts/ would NOT be ignored`; in section 5 `[code] ... ignored=1` and no `MISSING`; section 2's "Installed on this Mac but NOT in the Brewfile" is empty. Send it to me again if anything differs.
 
 ---
@@ -654,7 +654,7 @@ ls -l ~/macOS/.stignore
 ```
 **Do — see it in Syncthing:** menu bar icon → **Open** (it opens the web page `http://127.0.0.1:8384`) → folder **macOS dotfiles** → **Edit** → tab **Ignore Patterns**: the text of the file is there. Close the dialog; click **Rescan** on the folder.
 **Check:** the folder returns to **Up to Date**; its *Local State* (size) is now smaller; nothing says *Out of Sync*.
-**Do — the other computers:** open the folder's **Sharing** tab to see which devices share it. On **each** of them put the same text in *Edit → Ignore Patterns* (the file is not synced, as said). **Tell me the names of those devices and whether anyone edits inside the folder there**: it decides the `.git` question.
+**Do — the other computers:** open the folder's **Sharing** tab to see which devices share it. On **each** of them put the same text in *Edit → Ignore Patterns* (the file is not synced, as said). **Tell me the names of those devices and whether anyone edits inside the folder there**: it decides the `.git` question. (**Answered on 2026-12-01: MyWindows and archlinux, both mirrors, nobody edits there. So `.git` and `tools` stay synced; see B8.1.**)
 **Know this:**
 * Syncthing's documentation does not spell out what happens to files that were already copied; the way Syncthing works is that ignored files are simply **left where they are**, so old `.venv` copies stay on the other computers until you delete them by hand. I have not tested it on your setup: watch that the folder stays *Up to Date*.
 * **Never delete `mylauncher/.venv` or `myPython/.venv` to "save space"**: mylauncher needs them. They only disappear by your own `rm`; ignoring them does not delete anything.
@@ -667,7 +667,7 @@ ls -l ~/macOS/.stignore
 | Line | Meaning |
 |---|---|
 | `uv-tool  mflux` | `uv tool install mflux` (the image generator with the 52 `mflux-*` commands) |
-| `ollama  qwen3.8:27b  18` and four more | `ollama pull NAME`; the number is the size in GB, only used to check the disk |
+| `ollama  NAME  GB` | `ollama pull NAME`; the number is the size in GB, only used to check the disk. **Today these lines are comments** (your decision: models move fast, so they are documented, not backed up or downloaded automatically) |
 | `manual  ...` | OpenClaw, the ChatGPT app, the App Store apps: the script only **prints** them as a checklist |
 **How to ADD something** (the answer to "teach me how to add it"):
 * a normal Mac app or command-line program → a line in the **Brewfile** (B6.2: `brew "name"` or `cask "name"`);
@@ -680,35 +680,43 @@ Then commit the file. That is all.
 ```
 bash ~/macOS/mylauncher/migration/after-brew.sh
 ```
-**Check:** every `uv-tool` and `ollama` line says **already installed / already downloaded**, and the list of `[ ]` by-hand items appears at the end. If a model says `missing`, its name in the list differs from `ollama list`: correct the list. (This is a real test of the list against reality, run it on the old Mac before you ever need it.)
-**On the new Mac** (Part G): `bash after-brew.sh` first (read what it will do), then `bash after-brew.sh --run`. Ollama must be **running** (open the app once, wait ten seconds); the download is hours long and **resumes** if it is interrupted (run the same command again).
+**Check:** `uv-tool mflux: already installed` and the `[ ]` by-hand item appear. (**You ran it on 2026-12-01 and it also said "already downloaded" for the five models: that proved the names in the list were exact.** Since then the model lines are comments.)
+**On the new Mac** (Part G): `bash after-brew.sh` first (read what it will do), then `bash after-brew.sh --run`. **Ollama models, by hand:** open the Ollama app once, wait ten seconds, then `ollama pull NAME` for the models you want *at that time* (the reference list is in `after-brew.list`; a download of 18 GB takes long and **resumes** if interrupted: run the same command again).
 
-### B7.6. OpenClaw (how it is installed and moved: for Parts C and L)
-**What it is for the migration:** OpenClaw is not a Homebrew program; it has its own installer, its own state folder (`~/.openclaw`, which contains **credentials**), a launch agent (`ai.openclaw.gateway`, created by OpenClaw) and, in your case, the `~/macOS/claude` folder (kept out of git and moved by Syncthing). It cannot go in the Brewfile. It goes in the checklist (`manual` line of the after-brew list) and in this procedure. **I am not asking you to run anything today.** It is written here so that, on the old Mac's last day (Part C), you do it once, calmly.
-**The facts come from OpenClaw's own documentation** (install: https://docs.openclaw.ai/install/installer ; moving: https://docs.openclaw.ai/install/migrating). What I could NOT find there: how the macOS app (`OpenClaw.app`) was installed on your Mac and how it relates to the launch agent. I will ask you in Part L; do not guess.
-**On the old Mac (Part C):**
+### B7.6. OpenClaw: REBUILD it, do not restore it (revised on 2026-12-01)
+**You said:** OpenClaw was installed with `curl -fsSL https://openclaw.ai/install.sh | bash`; after every update the CLI (`2026.11.11`) is newer than the running Gateway (`2026.11.9`); you suspect that copying the old state is not the best road, and propose to give me *how to install your skills and what can be done by script* instead. **I agree with your instinct. My reasoning:**
+
+| | **Restore a backup** (what this step said yesterday) | **Rebuild from recipes** (your proposal) |
+|---|---|---|
+| What travels | the whole `~/.openclaw` state: credentials, sessions, channel logins | only **files and recipes**: install command, skills, their Python environments |
+| Version trouble | state written by one version is loaded by another; OpenClaw's own docs warn that restoring older *channel* state can desynchronise logins | a clean install of the version that is current *that day* |
+| Secrets | an archive full of API keys travelling on a drive | no archive; you re-enter or re-pair each login once, by hand |
+| Repeatable | only as good as the archive | the same recipe works again in a year |
+| What you lose | nothing | conversation history, memory not stored in your workspace files, channel logins (you link them again) |
+
+**My recommendation: rebuild, and keep the old Mac untouched for two weeks as your "backup"** (it is one anyway). An archive is only an *emergency* option for the day you find you miss some history (commands at the end of this step).
+**What is already declarative on your Mac:** the skills are plain files in `~/macOS/claude/skills/` (`openclaw-feeds`, `daily-gospel`, `mac-setup-expert`, `finance`...). They travel by Syncthing (your mirrors hold them). What does **not** travel and must be recreated: each skill's `.venv` (rebuilt by a command; they are ignored by `.stignore`), the OpenClaw program, its launch agent, and the logins.
+**What I need from you to write the exact recipe:** the new inventory has a section **11. OpenClaw and its skills** (names, versions, sizes; it never reads a config or a credential). It shows, for each skill, which file lists its Python packages (`requirements.txt`, `pyproject.toml`, `uv.lock`...) and with which Python its `.venv` was made. **Send me that report** (B8.5). A skill without such a file gets one: I will ask you for `.venv/bin/python -m pip freeze` so the environment can be recreated exactly.
+**The plan I will write for Part L (`migration/openclaw-rebuild.sh` plus a numbered checklist):**
+1. install with the official installer; I recommend downloading it **to a file and reading it** instead of `curl | bash` (installer page: https://docs.openclaw.ai/install/installer):
+```
+curl -fsSL --proto '=https' --tlsv1.2 https://openclaw.ai/install.sh -o ~/openclaw-install.sh
+less ~/openclaw-install.sh
+bash ~/openclaw-install.sh --no-onboard --verify
+```
+   (`q` leaves `less`; `--no-onboard` skips the first-time wizard, `--verify` runs a self-test at the end);
+2. one script that recreates each skill's `.venv` from its recipe (like mylauncher's `setup.sh`), dry run by default;
+3. a checklist of the logins to redo (providers, channels), each with its *Check*;
+4. `openclaw doctor`, `openclaw gateway restart`, `openclaw status`.
+**Your update problem (CLI newer than the Gateway) is separate from the migration and you can look at it today.** OpenClaw's own documentation ([updates and rollbacks](https://docs.openclaw.ai/gateway/troubleshooting/updates-and-rollbacks)) lists checks to run *after an update*, followed by a restart of the Gateway. A community page ([OpenClaw lighthouse](https://bluebirdback.github.io/openclaw-lighthouse/fixes/gateway-version-mismatch-local-bin-copy.html), **not official**) describes a common cause: the Gateway runs a *separate copy* of the program in `~/.openclaw/bin/` which the update did not replace. The read-only commands are in B8.4.
+**If one day you want the archive anyway** (emergency option; it contains credentials: never inside `~/macOS`, delete it afterwards), from OpenClaw's documentation (https://docs.openclaw.ai/install/migrating):
 ```
 openclaw gateway stop
 mkdir -p ~/Backups/openclaw
 openclaw backup create --output ~/Backups/openclaw --verify
 ```
-*Why stop first:* the docs warn that copying a database that is being written can capture a broken copy. *`--verify`* checks the archive afterwards. **The archive contains your API keys and channel logins**: it must **not** be inside `~/macOS` (Syncthing would copy it, and git must never see it); keep it in `~/Backups/openclaw` and move it to the new Mac on your **external drive**, then delete it from both places when everything works. Copying only `openclaw.json` is **not** enough (the docs say so: the auth stores and `credentials/` live elsewhere in the state folder).
-**On the new Mac (Part L), after Homebrew and Node are in place:**
-1. Download the installer **to a file and read it**, instead of running it blindly:
-```
-curl -fsSL --proto '=https' --tlsv1.2 https://openclaw.ai/install.sh -o ~/openclaw-install.sh
-less ~/openclaw-install.sh
-```
-(`q` leaves `less`.) When you are satisfied: `bash ~/openclaw-install.sh --no-onboard --verify` (`--no-onboard` = no first-time wizard, because you will restore your old state; `--verify` = a quick self-test at the end).
-2. Restore into a *staging* folder (the restore never overwrites your live state by itself):
-```
-openclaw backup restore ~/Backups/openclaw/ARCHIVE.tar.gz --target ~/openclaw-restored
-```
-3. With the gateway stopped, follow the `manifest.json` inside `~/openclaw-restored` to put the state and the workspace where it says (the docs describe it; I will turn it into exact lines when you reach this part, with your real manifest in front of me).
-4. `openclaw doctor`, then `openclaw gateway restart`, then `openclaw status`.
-**Known traps (from the docs):** if the old gateway used a `--profile` or `OPENCLAW_STATE_DIR` and the new one does not, channels look logged out and sessions empty; files copied as another user may not be readable; older *channel* state (WhatsApp...) restored from a backup can desynchronise; plugin `node_modules` must be reinstalled; after moving the state folder a full restart is needed, not a reload.
-**Check (at the end, on the new Mac):** `openclaw status` shows the gateway running, `openclaw doctor` reports no errors, your channels are logged in (not asking you to log in again) and the sessions are not empty. **If it goes wrong:** the old Mac is untouched, so nothing is lost: stop, keep the archive, send me the `openclaw doctor` text.
-**Decision for later:** `~/macOS/claude` is synced by Syncthing **and** the workspace is part of the OpenClaw backup. Two ways to carry the same files can disagree; we will choose one in Part L when I see the manifest.
+and on the other Mac `openclaw backup restore ARCHIVE.tar.gz --target ~/openclaw-restored`, then follow the `manifest.json` inside. **Do not run these now.**
+**Check (what "done" will look like on the new Mac):** `openclaw status` shows the gateway running with the **same version as the CLI**, `openclaw doctor` reports no errors, each skill answers a test question, and the channels you use are linked again. **If it goes wrong:** the old Mac is untouched; stop and send me the output of `openclaw doctor`.
 
 ### B7.7. Commit, push, and run the inventory again
 ```
@@ -731,8 +739,76 @@ bash ~/macOS/mylauncher/migration/inventory.sh
 * New Mac: **FileVault ON** during the first setup (it is OFF today; the new Mac must be encrypted from day one).
 * **Time Machine stays on `MacDatosMaster`** (it is the big disk). Known trade-off: one disk holds both the data and its Time Machine backup; `DatosSlave` (rsync) is the second copy of the data.
 * **Ollama:** the five models are downloaded again on the new Mac (`after-brew.sh`), `qwen3.8:27b` stays.
-* **btop** is a stow package. **mflux** and the models are in `after-brew.list`. **OpenClaw** has its own procedure (B7.6).
+* **btop** is a stow package. **mflux** and the models are in `after-brew.list`. **OpenClaw is rebuilt, not restored** (B7.6, revised 2026-12-01): official installer + skills + environments by script + logins by hand.
+* **Ollama models: documentation only**, nothing is backed up or downloaded automatically. **App Store apps: not part of the guide** (you are not interested). **ChatGPT**: a line in the Brewfile (B8.2).
+* **Syncthing:** the other devices (MyWindows, archlinux) are mirrors; `.git` and `tools` stay synced.
 * **Git over SSH** (B7.1), **never a token**.
+
+## Part B8 — Steps after your answers of 1 December
+
+### B8.1. Syncthing: the mirrors (MyWindows and archlinux)
+**What:** the same `.stignore` text on the two mirrors, so they stop exchanging `.venv` and caches.
+**Decisions (yours):** the mirrors are mirrors, so `.git` stays synced (nobody writes there: no risk of two machines writing the same git database); `tools` stays synced (the 2.9 GB `ggml-large-v3.bin` is a speech-recognition model for `whisper.cpp`: the mirrors keep it for you and a new Mac gets it back from them).
+**Do (on the Mac):** you already have `~/macOS/.stignore` (B7.4). To copy its text:
+```
+cat ~/macOS/.stignore
+```
+select the text in the terminal and copy it (Cmd+C), or open the file in an editor.
+**Do (on EACH mirror, in its own browser):** open that computer's Syncthing (`http://127.0.0.1:8384`) → folder **macOS dotfiles** → **Edit** → tab **Ignore Patterns** → paste the text → **Save**. (Windows and Linux read the same syntax; on Windows matching is case-insensitive, which does not matter here.)
+**Check:** on each computer the folder says **Up to Date**; on the Mac, *Local State* is smaller than before B7.4.
+**Optional cleanup on the mirrors:** each mirror already holds copies of the macOS `.venv` folders (about 2.2 GB) which are useless there. You can delete them *on the mirror* once the ignore is saved. On Arch (review the list first!):
+```
+find ~/macOS -name .venv -type d -prune -print
+```
+and only if the list is exactly the `.venv` folders: `find ~/macOS -name .venv -type d -prune -exec rm -rf {} +`. On Windows delete them from the Explorer. **Never run this on the Mac.** If you prefer, leave them: they only cost disk space.
+**If it goes wrong:** I have not seen the mirrors. If one shows *Out of Sync* items after this, tell me what it says; undo = empty the *Ignore Patterns* box on that computer.
+
+### B8.2. ChatGPT in the Brewfile
+**What / Why:** you asked for it; `ChatGPT.app` is installed by hand today, so a new Mac would not get it.
+**Do — first check the cask exists (nothing is installed):**
+```
+brew info --cask chatgpt
+```
+**Check:** it prints `==> chatgpt: ...` with a description and `Not installed` (or `Installed` with a path). If it answers `Error: Cask 'chatgpt' is unavailable`, stop and send me the exact text.
+**Do:**
+```
+cat >> ~/macOS/Brewfile <<'EOF'
+# ChatGPT desktop app by OpenAI
+cask "chatgpt"
+EOF
+brew bundle check --file=~/macOS/Brewfile
+```
+**Check:** `check` says *satisfied*, or says the cask `chatgpt` is missing because you installed the app by hand. In that second case let brew take over the existing app (nothing is downloaded twice):
+```
+brew install --cask --adopt chatgpt
+brew bundle check --file=~/macOS/Brewfile
+```
+**Check:** now *satisfied*. **If it goes wrong / undo:** `cd ~/macOS && git checkout Brewfile`.
+
+### B8.3. What changed in the after-brew list (nothing to do, only to know)
+The Ollama lines are now **comments** (documentation), and the App Store and ChatGPT lines are gone, as you decided. The list keeps `uv-tool mflux` and one `manual` line for OpenClaw. `bash ~/macOS/mylauncher/migration/after-brew.sh` still works (it prints `mflux: already installed`).
+
+### B8.4. OpenClaw: look at the version problem (read-only)
+**What:** four commands that only *look*. They tell us whether the Gateway runs an older copy of the program.
+**Do (one at a time; send me the four answers):**
+```
+type -a openclaw
+openclaw --version
+ls -l ~/.openclaw/bin
+openclaw gateway status --deep
+```
+(`gateway status --deep` is in OpenClaw's own list of post-update checks; it prints the Gateway's state and version.)
+**Check:** you see (1) every place where the shell finds `openclaw`, (2) the CLI version, (3) whether `~/.openclaw/bin` holds its **own copy** (a regular file) or a link, (4) the Gateway's version. If the Gateway is older than the CLI, the first thing OpenClaw's documentation suggests is the restart: `openclaw gateway restart`; then `openclaw gateway status --deep` again.
+**If it goes wrong — stop and send me the answers when:** `type -a` lists two different paths, or the Gateway is still older after the restart. The community fix (replacing the copy in `~/.openclaw/bin` by a link to the real program) depends on those paths, and I do not want you to run it blind. I would also not run `openclaw doctor --fix` before reading what it announces: it is a *fix* command and may change your configuration.
+
+### B8.5. Run the inventory again and send the FILE
+```
+bash ~/macOS/mylauncher/migration/inventory.sh
+```
+(unzip the new zip first: `cd ~/macOS && unzip -o ~/Downloads/mylauncher-step20-27.zip -x 'mylauncher/conf/*'`). **Attach the file `~/mac-inventory-DATE.txt` to the chat** (last time only the screen output arrived, not the report).
+**Check:** the new section **11. OpenClaw and its skills** lists each skill with its files and its `.venv` Python; `~/.openclaw` appears as names and sizes only, no contents. **If it goes wrong:** if the section is empty, tell me and attach the file anyway.
+
+---
 
 ## Part C to O — The outline (DRAFT, in the order that is fixed)
 

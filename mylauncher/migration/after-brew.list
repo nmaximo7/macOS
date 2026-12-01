@@ -17,14 +17,17 @@
 # Image generation (the `mflux-generate-*` commands). Needs `uv` (it is in the Brewfile).
 uv-tool  mflux
 
-# Ollama models of 2026-11-30 (about 50 GB in total; the download takes hours: it resumes if interrupted)
-ollama   qwen3.8:27b               18
-ollama   qwen3.6:27b               18
-ollama   x/z-image-turbo:latest    12
-ollama   qwen2.5-coder:1.5b        1
-ollama   nomic-embed-text:latest   1
+# Ollama models: DOCUMENTATION ONLY (decision of 2026-12-01: models move fast, equivalent or better ones
+# will exist, so they are NOT backed up and NOT downloaded automatically). The lines are commented on
+# purpose. To download one by hand: open the Ollama app once, then  ollama pull NAME.
+# Models in use on 2026-11-30 (about 50 GB in total; a download resumes if it is interrupted):
+#   qwen3.8:27b               18 GB   main model
+#   qwen3.6:27b               18 GB   used by the Continue extension
+#   x/z-image-turbo:latest    12 GB   image generation
+#   qwen2.5-coder:1.5b         1 GB   autocomplete (Continue)
+#   nomic-embed-text:latest    1 GB   embeddings
+# To let the script do it, remove the "# " and keep the form:  ollama  NAME  SIZE_GB
+#   ollama   qwen3.8:27b   18
 
-# Things with their own installer or only in the App Store
-manual   OpenClaw: install with its own installer (read docs/migration.md, step B7.6), then restore the backup made on the old Mac
-manual   ChatGPT app: brew install --cask chatgpt   (or add  cask "chatgpt"  to the Brewfile)
-manual   App Store apps: GarageBand, iMovie, Keynote, Numbers, Pages (sign in with your Apple ID first)
+# OpenClaw has its own installer and is REBUILT, not restored: see docs/migration.md, step B7.6
+manual   OpenClaw: install it with its own installer, then rebuild the skills (docs/migration.md, step B7.6)

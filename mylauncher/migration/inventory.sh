@@ -287,7 +287,48 @@ LIST
     printf '   %-45s %s\n' "$1 $2" "$val"
   done
 
-  section "11. What this report did NOT look at (do it by hand, see docs/migration.md)"
+  section "11. OpenClaw and its skills (names, versions and sizes only: never the contents of any config or credential)"
+  note "Which openclaw programs does the shell find (the first one wins)?"
+  type -a openclaw 2>&1 | sed 's/^/   /'
+  show openclaw --version
+  note "~/.openclaw/bin (names, to spot a second copy of the program):"
+  ls -l "$HOME/.openclaw/bin" 2>/dev/null | sed 's/^/   /'
+  note "~/.openclaw top level (NAMES and sizes only; nothing inside is read, it holds credentials):"
+  if [ -d "$HOME/.openclaw" ]; then
+    for d in "$HOME/.openclaw"/* "$HOME/.openclaw"/.[!.]*; do
+      [ -e "$d" ] || continue
+      kb="$(du -sk "$d" 2>/dev/null | cut -f1)"
+      printf '   %-34s %10s KB\n' "$(basename "$d")" "${kb:-?}"
+    done
+  else
+    note "(no ~/.openclaw)"
+  fi
+  skills="$DOTFILES/claude/skills"
+  note "Skills in $skills (for each: files that say how to rebuild it, and the Python of its .venv):"
+  if [ -d "$skills" ]; then
+    for sk in "$skills"/*/; do
+      [ -d "$sk" ] || continue
+      found=""
+      for f in SKILL.md requirements.txt requirements.in pyproject.toml uv.lock package.json setup.sh Makefile; do
+        [ -e "$sk$f" ] && found="$found $f"
+      done
+      kb="$(du -sk "$sk" 2>/dev/null | cut -f1)"
+      printf '   [%s] %s KB; files:%s\n' "$(basename "$sk")" "${kb:-?}" "${found:- (none of the usual ones)}"
+      if [ -f "$sk.venv/pyvenv.cfg" ]; then
+        grep -E '^(version|version_info|uv|home) *=' "$sk.venv/pyvenv.cfg" 2>/dev/null | sed 's/^/        venv: /'
+        n="$(ls -1 "$sk.venv/lib"/python*/site-packages 2>/dev/null | grep -vc -e '\.dist-info$' -e '^__pycache__$' -e '^_')"
+        printf '        venv: about %s top-level packages installed\n' "${n:-?}"
+      fi
+      first="$(grep -m1 '^name:' "$sk/SKILL.md" 2>/dev/null)"
+      [ -n "$first" ] && printf '        SKILL.md %s\n' "$first"
+    done
+  else
+    note "(no skills folder)"
+  fi
+  note "claude/ top level (names):"
+  ls -1 "$DOTFILES/claude" 2>/dev/null | sed 's/^/   /'
+
+  section "12. What this report did NOT look at (do it by hand, see docs/migration.md)"
   note "Apple ID, iCloud settings, Wi-Fi passwords, privacy permissions (Accessibility, Input Monitoring...),"
   note "Raycast / Zen / Tailscale / KeePassXC / Obsidian settings and logins, printers, Bluetooth devices, display layout."
   echo
