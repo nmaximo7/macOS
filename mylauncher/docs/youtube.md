@@ -1,6 +1,6 @@
 # youtube.md — your YouTube Studio numbers in the terminal
 
-Written for a novice. Version of this text: mylauncher 0.19.33 (Step 20.30). Code: `tools/youtube_stats.py` (read its header: it explains the same). Launcher word: `favorites youtube`. Related: `docs/portability.md` (why the browser profile lives outside the project folder).
+Written for a novice. Version of this text: mylauncher 0.19.34 (Step 20.31). Code: `tools/youtube_stats.py` (read its header: it explains the same). Launcher word: `favorites youtube`. Related: `docs/portability.md` (why the browser profile lives outside the project folder).
 
 ## 1. What you get
 ```

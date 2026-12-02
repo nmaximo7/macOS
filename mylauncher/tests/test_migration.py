@@ -366,6 +366,16 @@ class GuideStaysTrue(unittest.TestCase):
             self.assertIn(".zprofile: line(s) 2 3", report)
             self.assertNotIn("supersecretvalue123", report + r.stdout + r.stderr)
 
+    def test_part_b10_documents_the_openclaw_rebuild_kit(self):
+        steps = re.findall(r"^### (B10\.\d+)\.", self.doc, flags=re.M)
+        self.assertEqual(steps, [f"B10.{i}" for i in range(1, 5)])
+        b10 = self.doc.split("## Part B10")[1].split("## Part C to O")[0]
+        for block in re.split(r"^### ", b10, flags=re.M)[1:]:
+            self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+        for phrase in ("openclaw-rebuild.sh", "openclaw-skills.list", "feedparser==6.0.14", "--run", "BY HAND"):
+            self.assertIn(phrase, b10)
+        self.assertTrue((ROOT / "migration" / "openclaw-rebuild.sh").is_file())
+
     def test_part_b8_steps_have_a_check_and_record_the_decisions(self):
         steps = re.findall(r"^### (B8\.\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"B8.{i}" for i in range(1, 6)])
@@ -515,3 +525,96 @@ class CheckBeforePush(unittest.TestCase):
         code = "\n".join(l for l in CHECKER.read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
         for bad in ("git add", "git commit", "git push", "git reset", "git rm", "git fetch", "git clean", "g add", "g rm", "g reset", "g push", "g commit"):
             self.assertNotIn(bad, code)
+
+
+REBUILD = ROOT / "migration" / "openclaw-rebuild.sh"
+SKILLS_LIST = ROOT / "migration" / "openclaw-skills.list"
+
+
+@unittest.skipUnless(HAVE_BASH, "bash needed")
+class OpenClawRebuild(unittest.TestCase):
+    """Step 20.31: the script that recreates the per-skill environments (fake python3.99, temp folders)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.skills = self.root / "skills"
+        for s in ("s1", "s2"):
+            (self.skills / s).mkdir(parents=True)
+        (self.skills / "s2" / "requirements.txt").write_text("pkgC==3\n")
+        (self.root / "bin").mkdir()
+        self.log = self.root / "fake.log"
+        fake = self.root / "bin" / "python3.99"
+        fake.write_text(
+            "#!/bin/sh\n"
+            'if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then\n'
+            '  mkdir -p "$3/bin"\n'
+            '  printf \'#!/bin/sh\\necho "$@" >> "$FAKE_LOG"\\nexit 0\\n\' > "$3/bin/python"\n'
+            '  chmod +x "$3/bin/python"; echo "venv $3" >> "$FAKE_LOG"; exit 0\n'
+            "fi\nexit 0\n")
+        fake.chmod(0o755)
+        self.list = self.root / "x.list"
+        self.list.write_text("# c\npip s1 3.99 pkgA==1 pkgB\nreq s2 3.99 requirements.txt\nmanual do this by hand\n")
+        self.env = dict(os.environ, FAKE_LOG=str(self.log), PATH=f"{self.root / 'bin'}:{os.environ['PATH']}", HOME=str(self.root))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_it(self, *args, lst=None):
+        return subprocess.run(["bash", str(REBUILD), "--skills-dir", str(self.skills), "--list", str(lst or self.list), *args],
+                              capture_output=True, text=True, env=self.env)
+
+    def test_syntax_and_help(self):
+        self.assertEqual(subprocess.run(["bash", "-n", str(REBUILD)]).returncode, 0)
+        r = subprocess.run(["bash", str(REBUILD), "--help"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("DRY RUN", r.stdout)
+
+    def test_dry_run_changes_nothing(self):
+        r = self.run_it()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("would run", r.stdout)
+        self.assertFalse((self.skills / "s1" / ".venv").exists())
+        self.assertFalse(self.log.exists())
+        self.assertIn("BY HAND", r.stdout)
+        self.assertIn("do this by hand", r.stdout)
+
+    def test_run_builds_the_venvs_with_the_listed_packages_and_is_idempotent(self):
+        r = self.run_it("--run")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.skills / "s1" / ".venv" / "bin" / "python").is_file())
+        text = self.log.read_text()
+        self.assertIn("-m pip install --disable-pip-version-check --quiet pkgA==1 pkgB", text)
+        self.assertIn(f"-r {self.skills / 's2' / 'requirements.txt'}", text)
+        size = len(text)
+        r2 = self.run_it("--run")
+        self.assertEqual(r2.returncode, 0)
+        self.assertIn("ok (exists)", r2.stdout)
+        self.assertEqual(len(self.log.read_text()), size + 2 * len("-c pass\n"))  # only the two health checks, no new install
+
+    def test_a_broken_venv_is_reported_and_never_touched(self):
+        b = self.skills / "s1" / ".venv" / "bin"
+        b.mkdir(parents=True)
+        (b / "python").write_text("#!/bin/sh\nexit 1\n")
+        (b / "python").chmod(0o755)
+        r = self.run_it("--run")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("does not start", r.stdout)
+        self.assertEqual((b / "python").read_text(), "#!/bin/sh\nexit 1\n")
+
+    def test_missing_python_and_missing_skill_are_explained(self):
+        self.list.write_text("pip s1 3.98 pkgA\npip nothere 3.99 pkgB\n")
+        r = self.run_it()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("brew install python@3.98", r.stdout)
+        self.assertIn("MISSING", r.stdout)
+
+    def test_script_has_no_destructive_or_privileged_command(self):
+        code = "\n".join(l for l in REBUILD.read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
+        for bad in ("sudo", "rm -", "rm \"", "curl", "wget", "git ", "chmod", "mv "):
+            self.assertNotIn(bad, code.replace("mv \\\"", "").replace("mv \"$dir", ""))
+
+    def test_the_real_list_names_the_skills_of_the_inventory(self):
+        text = SKILLS_LIST.read_text(encoding="utf-8")
+        for needed in ("pip    daily-gospel", "pip    openclaw-feeds", "feedparser==6.0.14", "req    finance", "req    mac-setup-expert", "npm    local-search", "3.13", "3.15"):
+            self.assertIn(needed, text)

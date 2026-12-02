@@ -1,0 +1,29 @@
+# =============================================================================
+# openclaw-skills.list - how to rebuild what does NOT travel with your OpenClaw skills (Step 20.31)
+# =============================================================================
+# The skills themselves are plain files in ~/macOS/claude/skills (they travel by Syncthing).
+# What does not travel is every skill's .venv / node_modules (they are built for ONE Mac and
+# ignored by ~/macOS/.stignore). This list says how to recreate each of them.
+# Read by:  migration/openclaw-rebuild.sh   (dry run by default; --run does it)
+#
+# FORMAT, one skill per line, fields separated by spaces:
+#   pip    SKILL  PYTHON  PACKAGE [PACKAGE...]   a .venv made with that Python, packages installed by name
+#   req    SKILL  PYTHON  FILE                   a .venv made with that Python, installed from SKILL/FILE
+#   npm    SKILL                                 npm install in SKILL (needs SKILL/package.json)
+#   manual TEXT                                  something only you can do (printed as a reminder)
+# PYTHON is the version (3.15): it must match what Homebrew has (brew install python@3.15).
+#
+# Versions are the ones your Mac had on 2026-12-02 (pip freeze). Facts from your inventory:
+#   daily-gospel and openclaw-feeds had NO requirements file; their .venv held only feedparser.
+#
+pip    daily-gospel      3.15  feedparser==6.0.14 feedparser-sgmllib==2.1.0
+pip    openclaw-feeds    3.15  feedparser==6.0.14 feedparser-sgmllib==2.1.0
+req    finance           3.15  requirements.txt
+req    mac-setup-expert  3.13  requirements.txt
+npm    local-search
+#
+# Things only you can do on the new Mac (the script only reminds you; it never logs in anywhere):
+manual OpenClaw program: brew bundle installs it (Brewfile line  npm "openclaw"), then  openclaw --version  and  type -a openclaw
+manual OpenClaw state is REBUILT, not restored: run  openclaw onboard  (providers, workspace) and point the workspace at ~/macOS/claude
+manual Log in again where needed: openclaw channels add / openclaw channels status; openclaw models status; the gog (Google) login
+manual Check:  openclaw gateway status --deep  (CLI and Gateway on the same version)

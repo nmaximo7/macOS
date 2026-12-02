@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.33 (Step 20.30). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
+Version of this text: mylauncher 0.19.34 (Step 20.31). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
@@ -946,6 +946,43 @@ bash ~/macOS/mylauncher/migration/inventory.sh
 
 ### B9.5. One leftover from B6.3
 `launchagents/Library/LaunchAgents/com.federicoterzi.espanso.plist` is still tracked although you do not want Espanso. `git rm launchagents/Library/LaunchAgents/com.federicoterzi.espanso.plist` (it also removes the file on disk; it is only the agent of the Espanso *app*, which you do not use; the `~/macOS/Espanso` folder stays). **Check:** `git status --short` shows `D  launchagents/.../com.federicoterzi.espanso.plist`.
+
+---
+
+## Part B10 — The OpenClaw rebuild kit (Step 20.31)
+
+*Why this exists:* in B7.6 we decided to REBUILD OpenClaw on the new Mac instead of restoring its state. The skills are plain files that travel by Syncthing; what does not travel is every skill's `.venv` / `node_modules` (built for one Mac, ignored by `.stignore`). Your `pip freeze` showed that `daily-gospel` and `openclaw-feeds` only need `feedparser`, so the recipe is small. Two files do the job, both inside `mylauncher/migration/` and both pointing at the real skills in `~/macOS/claude/skills` (no copies):
+
+| File | What it is |
+|---|---|
+| `openclaw-skills.list` | The recipe: one line per skill (`pip` = packages by name, `req` = from its `requirements.txt`, `npm`), the Python version it needs, and `manual` reminders (logins) |
+| `openclaw-rebuild.sh` | Reads the list and builds what is missing. **Dry run by default**, never deletes, never logs in, idempotent |
+
+### B10.1. Look at the recipe
+```
+cat ~/macOS/mylauncher/migration/openclaw-skills.list
+```
+**Check:** you see `daily-gospel` and `openclaw-feeds` with `feedparser==6.0.14 feedparser-sgmllib==2.1.0` (Python 3.15), `finance` (3.15) and `mac-setup-expert` (3.13) from their `requirements.txt`, and `local-search` (npm). **If a skill of yours is missing** (a new skill later): add one line in the same format.
+
+### B10.2. Try it on THIS Mac (a dry run cannot change anything)
+```
+bash ~/macOS/mylauncher/migration/openclaw-rebuild.sh
+```
+**Check:** every skill says `ok (exists)` (their environments are already here) and the summary says `already ok 5, ... failed 0`. This proves the recipe matches what works today. **If it says** `.venv exists but does not start`, the environment is broken: send me the line. **If it says** `Python 3.xx not found`, run `brew install python@3.xx` (and add it to the Brewfile).
+
+### B10.3. One question for you (do not change anything)
+`openclaw-feeds` has two environment folders, `.venv` and `venv`. The recipe rebuilds `.venv`. To see which one the skill uses:
+```
+grep -n "venv" ~/macOS/claude/skills/openclaw-feeds/SKILL.md | head
+```
+**Check:** send me the output; if the skill uses `venv`, I change one word in the list.
+
+### B10.4. What you will do on the new Mac (Part L will repeat it with the other steps)
+1. `brew bundle` (installs OpenClaw through `npm "openclaw"` and the Pythons).
+2. Wait until Syncthing has delivered `~/macOS/claude` (the skills).
+3. `bash ~/macOS/mylauncher/migration/openclaw-rebuild.sh` (dry run: read it), then the same with `--run`.
+4. The `BY HAND` list printed at the end: `openclaw onboard`, logins, `openclaw gateway status --deep`.
+**Check (on the new Mac):** the summary says `failed 0` and `skill folder missing 0`; `openclaw gateway status --deep` shows the CLI and the Gateway on the same version.
 
 ---
 

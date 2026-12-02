@@ -464,3 +464,10 @@ Also: `docs/01-installation.md` got a troubleshooting bullet. The old test that 
 **What happened (your Mac, 2026-12-02):** the `PATH` line that put the OpenClaw.app launcher first was in `~/.zprofile` (not in the repository). Found with `grep` after two wrong guesses of mine (my first trace ran in a shell that already had the path; my first grep forgot `~/.zprofile`). Removed with a backup; then OpenClaw backup (639 MB, verified), `update --dry-run`, `openclaw update` to 2026.12.1; CLI and Gateway equal; `brew bundle check` satisfied after the update (it said "needs to be upgraded" before: not an error).
 **Done:** `inventory.sh` section 11 lists the startup files that mention openclaw (file and line numbers only; test proves a token on such a line is never printed); `migration.md` B9.2 rewritten with the real sequence; `maintain-mac.sh` 1.2.0 (outside the zip: it lives in `~/macOS/scripts`) runs `check-before-push.sh`.
 **Honest limits:** the OpenClaw commands are as your machine printed them; I have not run OpenClaw. An app update may rewrite the `~/.zprofile` line.
+
+## Step 20.31 (0.19.34) — the OpenClaw rebuild kit
+
+**You sent:** `pip freeze` of `daily-gospel` and `openclaw-feeds` (the same two packages: `feedparser==6.0.14`, `feedparser-sgmllib==2.1.0`); your own commit and push (done by hand: the checker did not run before it, it said OK afterwards); "forget the support ticket and the mirrors".
+**Done:** `migration/openclaw-skills.list` (the recipe, one line per skill, Python version, `manual` reminders) and `migration/openclaw-rebuild.sh` (dry run by default; creates missing `.venv`/`node_modules`; never deletes, logs in or uses sudo; a broken `.venv` is reported, not touched; idempotent). 7 tests with a fake `python3.99`. `migration.md` Part B10 (4 steps with Check).
+**Open question:** `openclaw-feeds` has both `.venv` and `venv` (B10.3).
+**Not tested on a real Mac:** the script runs only against fakes here (no Homebrew Python 3.15 on the test machine).
