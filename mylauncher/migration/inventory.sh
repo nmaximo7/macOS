@@ -291,6 +291,12 @@ LIST
   note "Which openclaw programs does the shell find (the first one wins)?"
   type -a openclaw 2>&1 | sed 's/^/   /'
   show openclaw --version
+  note "Which startup files mention openclaw? (file and LINE NUMBER only, never the text: a line could hold a token). A line that adds ~/.openclaw/bin to PATH makes the app's launcher win over the npm one (docs/migration.md, B9.2):"
+  for f in "$HOME/.zprofile" "$HOME/.zshenv" "$HOME/.zshrc" "$HOME/.zlogin" "$HOME/.profile" "$HOME/.bash_profile" "$HOME/.bashrc"; do
+    [ -f "$f" ] || continue
+    lines="$(grep -n -i 'openclaw' "$f" 2>/dev/null | cut -d: -f1 | tr '\n' ' ')"
+    [ -n "$lines" ] && echo "   $f: line(s) $lines"
+  done
   note "~/.openclaw/bin (names, to spot a second copy of the program):"
   ls -l "$HOME/.openclaw/bin" 2>/dev/null | sed 's/^/   /'
   note "~/.openclaw top level (NAMES and sizes only; nothing inside is read, it holds credentials):"

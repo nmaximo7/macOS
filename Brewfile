@@ -121,3 +121,4 @@ vscode "ms-azuretools.vscode-containers"
 vscode "ms-vscode-remote.remote-containers"
 # ChatGPT desktop app by OpenAI
 cask "chatgpt"
+npm "openclaw"

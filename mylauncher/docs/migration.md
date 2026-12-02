@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.31 (Step 20.28). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
+Version of this text: mylauncher 0.19.33 (Step 20.30). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
@@ -885,40 +885,55 @@ git push
 ```
 **Check:** `ssh -T` greets you with your user name (if it says *Permission denied*, B7.1 explains how to add the key; do not push); both `remote -v` lines show `git@github.com:`; the checker says OK; the push ends with `main -> main`.
 
-### B9.1b. If the profile WAS published (only then)
-1. **Log out of Facebook on every device and change the password** (Facebook: Settings → Password and security → "Where you're logged in" → log out of all). This is what actually protects you; do it first.
-2. Remove the folder from the whole history (a clean copy is needed): `brew install git-filter-repo`, then in a fresh clone `git filter-repo --path myPython/facebook-browser-profile --invert-paths`, then `git push --force`. Tell me before you do this: I will give the exact commands for your case.
-3. Know the limit: GitHub may keep cached views and anybody who cloned in the meantime keeps a copy. That is why step 1 matters more than step 2.
+### B9.1b. If the profile WAS published (what we really did on 2026-12-01)
+You were in this case: GitHub showed `myPython/facebook-browser-profile` (668 files, added by commit `a0e2871`) in a **public** repository. The sequence below worked; keep it for any future leak.
+1. **Make the leaked thing useless first (credentials).** For a browser profile: find out whether it holds a login. Look for the cookie database (`find . -name Cookies -not -name "*journal"` inside the profile). **No cookie file = no saved web session.** If there is one, log out **from inside that profile** (a small Playwright script with the same `user_data_dir`, because only the browser that created the cookies can read them), and change the password. For a token or password: revoke it at the provider. Your case: no cookie file existed and Facebook opened logged out, so there was no session to steal. (Not 100% proof: site storage can hold other tokens, but a logged-out Facebook page means the web session is not valid.)
+2. **Backup:** `git bundle create ~/macOS-before-purge.bundle --all` and `git bundle verify ...`.
+3. **Clean a fresh clone outside the repository** (outside Syncthing): `git clone git@github.com:nmaximo7/macOS.git ~/macOS-clean`, `cd ~/macOS-clean`, `git filter-repo --path myPython/facebook-browser-profile --invert-paths` (`brew install git-filter-repo` first). Check: `git log --all --oneline -- myPython/facebook-browser-profile | wc -l` prints 0 and `check-before-push.sh --repo ~/macOS-clean --all-tracked` says OK. `filter-repo` removes `origin`: add it again.
+4. **GitHub protects `main` against force pushes** (rule "Cannot force-push", error GH006). Switch it off for a few minutes (Settings, Branches or Rules), `git push --force origin main`, switch it on again.
+5. **Realign the real folder:** `git fetch origin`, `git reset --mixed origin/main` (keeps the files on disk), append the browser-profile block of `gitignore.template` to `.gitignore`, check that `git status --short | grep -c browser-profile` prints 0, then the normal commit and push (with the checker).
+6. **Leftover refs:** close the Dependabot pull requests and delete the Dependabot branch (they point to the old commits); Dependabot recreates them from the new `main`. The `refs/pull/N/head` lines in `git ls-remote origin` cannot be removed by you: that is for GitHub Support.
+7. **GitHub Support ticket (optional when no credential leaked):** Support only helps when rotating credentials is not enough. Give: repository, commit `a0e2871`, number of affected pull requests (3, closed), no LFS, forks (none). They can drop cached views and run garbage collection.
+8. **Turn on Push protection** (Settings, Code security). It catches known tokens, not browser profiles: that is the job of `check-before-push.sh`.
+9. **Do not run `maintain-mac` between steps 3 and 5**: it commits and pushes by itself.
+**Check:** `git ls-tree -r origin/main --name-only | grep -c facebook-browser-profile` prints 0, and the folder is gone in a private browser window on GitHub.
 
-### B9.2. OpenClaw: keep ONE copy (three small steps)
-**Why:** `type -a openclaw` showed two programs. Your shell ran `~/.openclaw/bin/openclaw` (CLI 2026.11.12, put first in `PATH` by the line I told you to add in A8), while the Gateway runs the npm one in `/opt/homebrew/bin` (2026.11.13). Two copies = the "CLI newer than Gateway" problem you described. We keep the npm one: it is the one the Gateway already uses.
+### B9.2. OpenClaw: keep ONE launcher in front (done on 2026-12-02; this is what really worked)
+**Why:** `type -a openclaw` showed two launchers of the same program. `~/.openclaw/bin/openclaw` is a 296-byte script written by **OpenClaw.app** (it starts the app's own runtime, which was 2026.11.12). `/opt/homebrew/bin/openclaw` is the **npm** install (2026.11.13), the one the Gateway launch agent runs. Your terminal found the app's launcher first, so CLI and Gateway had different versions. We keep the npm one first in `PATH`. We never delete `~/.openclaw` (logins, runtime 1.5 GB) or the launcher itself: the app uses it.
+**Lesson about my own advice:** I first told you to look in `zsh/.zshrc`. The line was not there. **A line that changes `PATH` can live in `~/.zprofile`, `~/.zshenv`, `~/.zshrc`, or in `/etc/...`**; `~/.zprofile` is not in the repository (the stow package `zsh` links only `.zshrc`, `.zsh_aliases`, `.zsh_functions` and `starship.toml`), and the OpenClaw installer wrote `export PATH="/Users/nmaximo7/.openclaw/bin:$PATH"` there as line 1. The inventory (section 11) now lists the startup files that mention openclaw, by file and line number only.
 
-**Do:**
+**Do (1) — find the line that adds the path** (read-only):
 ```
-/opt/homebrew/bin/openclaw --version
+grep -n "openclaw" ~/.zprofile ~/.zlogin ~/.zshrc 2>/dev/null
 ```
-**Check:** it prints `2026.11.13` (or newer). If it fails, stop and send me the message.
+**Check:** it prints the file and line, for example `/Users/nmaximo7/.zprofile:1:export PATH=".../.openclaw/bin:$PATH"`.
 
-**Do:** open `~/macOS/zsh/.zshrc`, find the line with `"$HOME/.openclaw/bin"` (inside `path=( ... )`, near line 43) and **delete only that word**; if the file also has a first line `export PATH="/Users/nmaximo7/.openclaw/bin:$PATH"`, delete that line too. Then:
+**Do (2) — remove only that line, with a backup:**
 ```
-exec zsh
+cp ~/.zprofile ~/.zprofile.bak-20261202
+sed -i '' '\|/\.openclaw/bin|d' ~/.zprofile
+exec zsh -l
 type -a openclaw
+openclaw --version
 ```
-**Check:** `type -a openclaw` lists **`/opt/homebrew/bin/openclaw` first**. (Do NOT delete the folder `~/.openclaw`: it holds your logins and the runtime, 1.5 GB.)
-**Undo:** put the removed word back and `exec zsh`.
+(On macOS the `''` after `-i` is required. `exec zsh -l` starts a login shell, which is the kind that reads `~/.zprofile`.)
+**Check:** `/opt/homebrew/bin/openclaw` is listed first and the version is the npm one.
+**Undo:** `cp ~/.zprofile.bak-20261202 ~/.zprofile && exec zsh -l`.
+**If it comes back:** OpenClaw.app or an update may write the line again; repeat step (2). The inventory shows it.
 
-**Do:** the two commands OpenClaw itself suggested, and the check:
+**Do (3) — back up the OpenClaw state, preview, update** (`~/Backups/openclaw` holds your logins: never copy it into `~/macOS`):
 ```
-openclaw plugins update duckduckgo && openclaw gateway restart
-openclaw gateway status --deep
+mkdir -p ~/Backups/openclaw
+openclaw backup create --output ~/Backups/openclaw --verify
+openclaw update status
+openclaw update --dry-run
+openclaw update
 ```
-**Check:** CLI and Gateway show the same version. Do **not** run `openclaw doctor --fix` blindly: it changes configuration.
+**Check:** the backup says `Archive verification: passed`; `update status` shows the installation kind (`npm`) and the available version; the dry run changes nothing and lists "Run global package manager update"; after `openclaw update`: `openclaw gateway status --deep` shows the same version for the CLI and the Gateway and no "plugin version drift".
+**About plugins:** `openclaw plugins update NAME` refuses to run while the Gateway is running ("exclusive offline state ownership"): `openclaw gateway stop`, the command, `openclaw gateway start`. A plugin may also require a newer OpenClaw than you have (`requires plugin API >=...`): then update OpenClaw first (`openclaw update` syncs the plugins itself). Do not run `openclaw doctor --fix` blindly: it changes configuration.
 
-**Do:** add the npm program to the Brewfile so that `brew bundle cleanup` is clean and the new Mac installs it the same way. Append to `~/macOS/Brewfile`:
-```
-npm "openclaw"
-```
-and run `brew bundle check --file=~/macOS/Brewfile`. **Check:** "The Brewfile's dependencies are satisfied." The plan of B7.6 changes accordingly: step 1 on the new Mac is `brew bundle` (no `curl | bash` any more); the skills are rebuilt afterwards.
+**Do (4) — the Brewfile knows the npm program:** append `npm "openclaw"` to `~/macOS/Brewfile` (on its own line), then `brew bundle check --verbose --file=~/macOS/Brewfile`.
+**Check:** "dependencies are satisfied". If it says **"npm Package openclaw needs to be upgraded"**, it is not an error: a newer OpenClaw exists; run `openclaw update` and check again. (`brew bundle` can therefore upgrade OpenClaw; on a Mac with a running Gateway prefer `openclaw update`.) The plan of B7.6 changes accordingly: step 1 on the new Mac is `brew bundle`, no `curl | bash`.
 
 ### B9.3. Run the inventory again and send the FILE
 ```

@@ -16,7 +16,8 @@
 #   brew       Update Homebrew, upgrade formulae and casks, repair missing dependencies.
 #   pip        Upgrade the Python packages of ~/macOS/myPython SAFELY (pip-compile from
 #              requirements.in, run the tests, roll back if they fail).
-#   git        git add . / commit (date) / push of ~/macOS, after a secrets check.
+#   git        git add . / commit (date) / push of ~/macOS, after a secrets check
+#              and the second lock migration/check-before-push.sh (browser profiles, keys...).
 #   updates    List macOS and App Store updates (installing macOS updates is opt-in).
 #
 # SAFE BY DEFAULT: without --run the script only PRINTS what it would do.
@@ -54,7 +55,7 @@ set -o pipefail
 set -u
 umask 077
 
-VERSION="1.1.0"
+VERSION="1.2.0"
 SCRIPT_NAME="maintain-mac"
 
 # ----------------------------------------------------------------------------
@@ -1086,6 +1087,26 @@ step_git() {
     info "Add them to .gitignore (or remove them), then run again."
     NOTE="blocked by the secrets/size check"
     return 1
+  fi
+
+  # Safety net 4 (added 2026-12-02 after a browser profile reached the public repository): the second
+  # lock, migration/check-before-push.sh. It looks at the STAGED files and at every commit that is NOT
+  # PUSHED yet (by name: browser profiles, keys, databases; by size; by content), and never prints a secret.
+  # Exit 1 = suspicious: un-stage, commit nothing, push nothing.
+  CHECKER="$DOTFILES/mylauncher/migration/check-before-push.sh"
+  if [ -f "$CHECKER" ]; then
+    if ! cbp_out=$(bash "$CHECKER" --repo "$DOTFILES" 2>&1); then
+      git reset -q
+      bad "COMMIT AND PUSH BLOCKED by check-before-push.sh. Nothing was committed or pushed (changes un-staged, files untouched)."
+      printf '%s\n' "$cbp_out" | sed 's/^/      /'
+      info "Add the folder to .gitignore (git rm -r --cached FOLDER if it is already tracked), then run again. Guide: docs/migration.md, B9."
+      NOTE="blocked by check-before-push.sh"
+      return 1
+    fi
+    info "check-before-push.sh: OK"
+  else
+    warn "$CHECKER not found: the second safety check was skipped (unzip the mylauncher zip into $DOTFILES)."
+    [ "$rc" = 0 ] && rc=3
   fi
 
   if git diff --cached --quiet; then

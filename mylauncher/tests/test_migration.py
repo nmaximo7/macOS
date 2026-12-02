@@ -356,6 +356,16 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertTrue((ROOT / "migration" / "check-before-push.sh").is_file())
         self.assertGreaterEqual(self.doc.count("check-before-push.sh"), 5)
 
+    def test_inventory_names_the_startup_file_that_mentions_openclaw_without_printing_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / ".zprofile").write_text('# x\nexport PATH="/h/.openclaw/bin:$PATH"\nexport OPENCLAW_TOKEN=supersecretvalue123\n')
+            env = dict(os.environ, HOME=str(home), PATH=os.environ["PATH"])
+            r = subprocess.run(["bash", str(INVENTORY), "--out", str(home / "r.txt")], capture_output=True, text=True, env=env, cwd=tmp)
+            report = (home / "r.txt").read_text() if (home / "r.txt").exists() else r.stdout
+            self.assertIn(".zprofile: line(s) 2 3", report)
+            self.assertNotIn("supersecretvalue123", report + r.stdout + r.stderr)
+
     def test_part_b8_steps_have_a_check_and_record_the_decisions(self):
         steps = re.findall(r"^### (B8\.\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"B8.{i}" for i in range(1, 6)])
