@@ -471,3 +471,19 @@ Also: `docs/01-installation.md` got a troubleshooting bullet. The old test that 
 **Done:** `migration/openclaw-skills.list` (the recipe, one line per skill, Python version, `manual` reminders) and `migration/openclaw-rebuild.sh` (dry run by default; creates missing `.venv`/`node_modules`; never deletes, logs in or uses sudo; a broken `.venv` is reported, not touched; idempotent). 7 tests with a fake `python3.99`. `migration.md` Part B10 (4 steps with Check).
 **Open question:** `openclaw-feeds` has both `.venv` and `venv` (B10.3).
 **Not tested on a real Mac:** the script runs only against fakes here (no Homebrew Python 3.15 on the test machine).
+
+## Step 20.32 (0.19.35) — Parts C to F written: old Mac last day, new Mac first boot, Xcode tools, Homebrew
+
+**You said:** "start writing them". Your dry run of the rebuild kit passed (5 of 5 `ok (exists)`); the push went through the new checker.
+**Done:** `migration.md` Part C (C1-C14: stop Docker/SearXNG, one full maintenance run, repository fully pushed, final inventory and `ml export` copies, last OpenClaw emergency backup, secrets only in the Keychain, the KeePassXC database and key file by hand, 2FA on the phone, Syncthing notes, personal files, app table, last Time Machine), Part D (D1-D9: Setup Assistant with "Not Now" for Migration Assistant, account name exactly `nmaximo7`, FileVault on with a paper recovery key, updates, the temporary name `macOS-new`, firewall), Part E (Xcode tools), Part F (Homebrew: installer downloaded and read, `brew shellenv` in `~/.zprofile`, `brew doctor`). The outline table keeps G-O.
+**Things I found while writing and put in the guide:** `~/Documents/Passwords/passwords.kdbx` is in neither git nor Syncthing; the Keychain secrets do not travel; Documents/Desktop/Pictures are protected only by Time Machine (C11 asks for the sizes); `~/.zprofile` (the brew line) is not in the repository (F3).
+**Honest limits:** nothing here was run on a Mac; macOS 27 is newer than what I can see, so a screen may differ (D says so); Homebrew's command and the PATH line were checked against docs.brew.sh. The FileVault wording comes from my knowledge of earlier macOS versions (Apple's page could not be fetched).
+
+## Step 20.33 (0.19.36) — your answers on files, Obsidian, Deskflow; Parts G and H; a correction of my own
+
+**You sent:** `du` of your home folders (Documents `0B`, Desktop 16K, Downloads 79M, Pictures 53M, Movies 12K, Music 194M); "the Obsidian vault is `~/macOS/docs`"; Deskflow is a client of `192.168.1.12` with TLS off; "continue as you see fit, advise me every time".
+**Correction (mine):** C8 said the KeePassXC database is in neither git nor Syncthing. It is the stowed file `~/macOS/KeePassXC/Documents/Passwords/passwords.kdbx` (inventory: `[KeePassXC] linked=1`; that is also why `Documents` measures `0B`): not in git on purpose, but inside the Syncthing folder. C8 rewritten (still copy it to the external drive: a mirror is not a backup).
+**Order fix:** the Brewfile is inside the repository, so the clone (Part G) comes BEFORE the Brewfile (Part H); the fixed order of the rest is kept.
+**Done:** C11 completed (rsync of Desktop/Downloads/Pictures/Movies/Music, about 330 MB, dry run first); C12 rows for Obsidian and Deskflow; Part G (clone over HTTPS, `.stignore` that ignores `.git` ON THE NEW MAC ONLY, the overlap rule) and Part H (read the Brewfile, check, install, first start of each app with the permission dialogs, `after-brew.sh`); `after-brew.list` OpenClaw line now says brew + `openclaw-rebuild.sh`.
+**Open decisions for you:** G3 (the new Mac ignores `.git`: recommended; alternative described) and H4 (do you use OpenClaw.app?).
+**Not tested on a real Mac.**

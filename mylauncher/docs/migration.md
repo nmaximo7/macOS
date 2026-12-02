@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.34 (Step 20.31). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
+Version of this text: mylauncher 0.19.36 (Step 20.33). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
@@ -986,18 +986,420 @@ grep -n "venv" ~/macOS/claude/skills/openclaw-feeds/SKILL.md | head
 
 ---
 
-## Part C to O — The outline (DRAFT, in the order that is fixed)
+## Part C — The old Mac, last day
+
+*You do Part C on the **OLD** Mac, before you touch the new one. It can be spread over several days. Nothing in it changes how the old Mac works: it only makes **copies and notes**. Each step has a **Check**; do not go to the next step until it passes. After Part C, the old Mac stays untouched for two weeks: it is your backup.*
+
+### C1. Stop what writes files in the background
+**What:** quit Docker Desktop and SearXNG (your standing rule for every maintenance run). **Why:** a backup taken while containers write gives half-written files.
+**Do:** stop SearXNG the way you usually do (`searx.sh` has a stop option, or the menu); then quit **Docker Desktop** from its whale icon in the menu bar → *Quit Docker Desktop*. Leave Syncthing running.
+**Check:** `pgrep -il "docker" | head -3` prints nothing (no line = nothing running).
+**If it goes wrong:** if a Docker process stays, quit it from *Activity Monitor* (search "docker"). **Undo:** open Docker Desktop again.
+
+### C2. One complete maintenance run
+**What:** your own `maintain-mac.sh` does the health check, the Time Machine backup, the rsync copy of `~/macOS` and `MacDatosMaster` to `DatosSlave`, Homebrew and pip updates, and the git commit and push (now with the second safety check). **Why:** it is the cheapest way to have *everything* freshly backed up and pushed.
+**Do:**
+```
+bash ~/macOS/scripts/maintain-mac.sh
+bash ~/macOS/scripts/maintain-mac.sh --run
+```
+(the first line is a dry run: it only prints the plan; read it. The second asks for your password for Time Machine.)
+**Check:** the SUMMARY says `Failed: 0`. A warning is not a failure, but read it.
+**If it goes wrong:** the log path is printed at the end; send me the failing line. Do **not** go on with a failed `backup` or `git` step. **Undo:** nothing to undo (it only copies and updates).
+
+### C3. The repository must be fully pushed
+**What:** check that GitHub has exactly what the old Mac has. **Why:** the new Mac gets its configuration with `git clone`: whatever is not pushed does not exist there.
+**Do:**
+```
+cd ~/macOS
+git status -sb | head -3
+git --no-pager log --oneline -3
+bash ~/macOS/mylauncher/migration/check-before-push.sh --all-tracked
+```
+**Check:** the first line is `## main...origin/main` **without** `[ahead N]`; `git status` shows no changed or new file you want to keep; the checker says `RESULT: OK`.
+**If it goes wrong:** `[ahead N]` → run `maintain-mac.sh --run --only git`. Files listed as changed → decide with me, do not commit blindly.
+
+### C4. Save the final inventory of the old Mac
+**What:** the read-only report, kept under a clear name. **Why:** in Part O you compare it with the new Mac's report: it is how you *prove* that nothing was forgotten.
+**Do:**
+```
+bash ~/macOS/mylauncher/migration/inventory.sh
+mkdir -p /Volumes/MacDatosMaster/_migration
+cp ~/mac-inventory-*.txt /Volumes/MacDatosMaster/_migration/
+ls -l /Volumes/MacDatosMaster/_migration
+```
+**Check:** the last line lists the report(s) on the external drive. Rename the newest one by hand to `OLD-MAC-FINAL-...txt` (Finder, or `mv`).
+
+### C5. A mylauncher package (a second copy, cheap)
+**What:** `ml export` zips mylauncher (source, settings, docs; never the `.venv`, never secret values). **Why:** the repository already has mylauncher; this is the "belt and braces" copy that also contains your local settings file.
+**Do:** `ml export` (it prints where it wrote the zip; `ml export --help` shows the options), then copy that zip to `/Volumes/MacDatosMaster/_migration/`.
+**Check:** `ls -l /Volumes/MacDatosMaster/_migration` shows the zip with today's date.
+
+### C6. A fresh OpenClaw emergency backup
+**What:** one more OpenClaw archive, the very last one. **Why:** the decision is to REBUILD OpenClaw on the new Mac (B7.6), so this archive is only for an emergency (you miss some conversation history). **It contains your logins:** it stays in `~/Backups/openclaw` on the old Mac; **do not copy it anywhere else**.
+**Do:**
+```
+openclaw gateway stop
+openclaw backup create --output ~/Backups/openclaw --verify
+openclaw gateway start
+openclaw gateway status --deep
+```
+**Check:** `Archive verification: passed`; the Gateway runs again with the same version as the CLI.
+**If it goes wrong:** if the Gateway does not come back, `openclaw gateway restart` and send me the message. **Undo:** delete the archive when you no longer need it.
+
+### C7. The secrets: where does every value live?
+**What:** the names of your secrets (inventory section 8): `keypasswd`, `google`, `amazon`, `personal`, `facebook`, `basic`, `bankinterUsername`, `bankinterPassword`. **Why:** the values live **only in the old Mac's Keychain** (service `justtothepoint-toolkit`); the Keychain does not travel to a new Mac by itself. If a value exists only there and the old Mac is wiped, it is **lost**.
+**Do:** open **Keychain Access** (Spotlight), search `justtothepoint-toolkit`, and for each name make sure the same value is also in **KeePassXC**. To see a value: double-click the entry → tick *Show password* → your Mac password. **Never paste a value in a chat, a file or a terminal.**
+**Check:** for each of the 8 names you can say "the value is in KeePassXC under ...".
+**If it goes wrong:** a value that is only in the Keychain → add it to KeePassXC **now**.
+
+### C8. The KeePassXC database
+**What:** your password database `~/Documents/Passwords/passwords.kdbx` (and its **key file**, if you use one). **Correction of 2026-12-02 (my mistake):** the first version of this step said the file is "in neither git nor Syncthing". Your inventory says otherwise: the stow package `KeePassXC` is linked (`[KeePassXC] linked=1`), and `du` showed `Documents` as `0B` because `~/Documents/Passwords/passwords.kdbx` is a **link** to the real file `~/macOS/KeePassXC/Documents/Passwords/passwords.kdbx`. That folder is **not in git** (ignored on purpose, a password vault does not belong in a public repository) but it **is inside the Syncthing folder `macOS dotfiles`**, so your mirrors already hold copies.
+**Why still copy it:** a Syncthing mirror is not a backup (it faithfully copies a deletion or a corruption too). One more copy on the external drive costs nothing. Without the database you cannot sign in anywhere.
+**Do:**
+```
+ls -l ~/Documents/Passwords
+mkdir -p /Volumes/MacDatosMaster/_migration
+cp -pL ~/Documents/Passwords/passwords.kdbx /Volumes/MacDatosMaster/_migration/
+shasum -a 256 ~/Documents/Passwords/passwords.kdbx /Volumes/MacDatosMaster/_migration/passwords.kdbx
+```
+(`-L` copies the real file, not the link.) In KeePassXC, *Database → Database Security* shows whether a **key file** is used; if yes, copy it to a **different** place than the database (a database and its key file together are the whole key).
+**Check:** `ls -l` shows `passwords.kdbx -> ../../macOS/KeePassXC/Documents/Passwords/passwords.kdbx` (or similar); the two `shasum` lines show the **same** long code; in KeePassXC, *Open database* on the copy asks for your password and shows your entries. **If `ls -l` shows a normal file, not a link:** tell me; the plan changes slightly (the file is then only in `~/Documents`).
+**If it goes wrong:** different codes → copy again. **Undo:** delete the copy.
+
+### C9. Two-factor codes (★ the most expensive thing to forget)
+**What:** every account with a code from an app (Google Authenticator or similar). **Why:** if the codes live only on the Mac, the new Mac cannot log in to the bank, GitHub or Google.
+**Do:** on your **phone**, check that you see a code for each: **Bankinter**, Google, GitHub, Facebook, Amazon, Apple ID. For GitHub also check that its **recovery codes** are saved in KeePassXC.
+**Check:** you can read a current code for each account **on the phone**.
+**If it goes wrong:** an account whose code app is only on the Mac → add 2FA on the phone **now**, with the old Mac still available.
+
+### C10. Syncthing: write down how it is connected
+**What:** a note of your devices and folders. **Why:** the new Mac is a **new device**: you will add it on the old Mac (Part L), and the folders must be accepted with the right paths.
+**Do:** open Syncthing (`http://127.0.0.1:8384`); take a screenshot of the main window (folders and remote devices); save it in `/Volumes/MacDatosMaster/_migration/`. The folder IDs and paths are also in the inventory (section 9). **Do not copy** the Syncthing identity files (`~/Library/Application Support/Syncthing`): a new device is cleaner and safer.
+**Check:** the screenshot shows the 6 folders and the devices (MyWindows, archlinux...).
+
+### C11. Your personal files
+**What:** the normal folders of your home. **Result of your `du` (2026-12-02):** Documents `0B` (only the link of C8), Desktop 16 KB, Downloads 79 MB, Pictures 53 MB, Movies 12 KB, Music 194 MB, about **330 MB** in all. Your Obsidian vault is `~/macOS/docs` (110 MB) and travels by Syncthing, so it is not part of this step.
+**Why copy:** these folders are protected only by Time Machine, and 330 MB is nothing for the external drive.
+**Do:** first the **dry run** (it only lists), then the real copy:
+```
+mkdir -p /Volumes/MacDatosMaster/_migration/home-files
+for d in Desktop Downloads Pictures Movies Music; do rsync -a --dry-run -v --exclude .DS_Store ~/$d/ /Volumes/MacDatosMaster/_migration/home-files/$d/ | tail -3; done
+for d in Desktop Downloads Pictures Movies Music; do rsync -a --exclude .DS_Store ~/$d/ /Volumes/MacDatosMaster/_migration/home-files/$d/; done
+du -sh /Volumes/MacDatosMaster/_migration/home-files
+```
+**Check:** the last command shows about 330 MB, and running the second `for` loop again prints nothing new. (`rsync` only adds and updates: it never deletes anything on the old Mac.)
+**Undo:** delete the `home-files` folder. On the new Mac you copy back what you want in Part O.
+
+### C12. The list of apps and what each one needs
+**What:** a table to tick. **Why:** apps do not remember your logins on a new Mac.
+
+| App | What to do on the new Mac | Done on the old Mac |
+|---|---|---|
+| Zen, Google Chrome | log in to the browser account (sync) or export bookmarks | check that sync is **on** |
+| KeePassXC | open the copied database (C8); its settings come with stow | C8 |
+| Obsidian | the vault is `~/macOS/docs` (it comes with Syncthing, Part L); then *Open folder as vault* on that path | nothing: the path is noted |
+| Tailscale | log in again | none |
+| Syncthing | Part L | C10 |
+| Docker Desktop | install from the Brewfile; images are re-downloaded | none |
+| Deskflow | client of `192.168.1.12`, **TLS off** (your current setting); the server knows screens **by name** (see H4) | write down the screen name the old Mac uses (Deskflow → Settings) |
+| ChatGPT, KeyClu, LocalSend, Transmission, VLC, Vorssaint | install from the Brewfile; log in / set up by hand | note any custom settings |
+| Visual Studio Code | extensions from the list in the repo (`code` package); log in to GitHub / Copilot | none |
+| Ghostty, AeroSpace, btop, Continue, git, ssh, zsh | **stow** brings the configuration | none |
+| Ollama | models downloaded again (documented, not copied) | `ollama list` is in the inventory |
+| OpenClaw | rebuilt (Part B10 and B7.6) | C6 |
+| mylauncher | from the repository (Part M) | C5 |
+
+**Also on paper (optional but kind to your future self):** Wi-Fi names (the passwords may come with iCloud Keychain if it is on; otherwise you need them), printers, Bluetooth devices, display arrangement, keyboard layout and language.
+**Check:** every row has a "Done" or a note.
+
+### C13. The very last Time Machine backup
+**What:** a backup *after* everything above. **Why:** it is the recovery point if something goes wrong later.
+**Do:**
+```
+tmutil latestbackup
+tmutil listbackups | tail -2
+```
+**Check:** the last name contains **today's date**. If it does not: `sudo tmutil startbackup --block` (waits until it finishes), then check again.
+**Known trade-off:** the Time Machine backup is on `MacDatosMaster`, the same disk as your data; `DatosSlave` (rsync) is the second copy.
+
+### C14. From now on: freeze
+Only tiny changes on the old Mac. **Do not** erase it, sign out of your Apple ID or deauthorize anything until Part O says so. If you change something important, write it down and repeat C2 and C3.
+**Check:** you have the external drive folder `_migration` with: the inventory, the `ml export` zip, `passwords.kdbx` (and the key file elsewhere), the Syncthing screenshot.
+
+---
+
+## Part D — The new Mac, first boot
+
+*Honest warning: your macOS (27) is newer than anything I can see. The **order and the meaning** of the screens will be the same, but a button may have another name or place. If a screen does not match, **take a screenshot and send it to me** before you click.*
+
+### D1. Before you switch it on
+**Have at hand:** the power cable, the Wi-Fi name and password (or a network cable), your **Apple ID** password, your **phone** with the 2FA codes (C9), paper and pen (FileVault key). **Do not** plug in `MacDatosMaster` yet.
+**Check:** you can tick all of them.
+
+### D2. The Setup Assistant (the first screens)
+**What:** language, region, keyboard, Wi-Fi, privacy, Apple ID, your account.
+**Do, in this order, and choose exactly:**
+1. Language, region, keyboard: the **same as the old Mac** (System Settings → Language & Region and → Keyboard on the old Mac shows them).
+2. **Transfer Your Data / Migration Assistant: choose "Not Now" / "Set up as new".** *Why:* the whole point of this guide is a **clean** Mac configured from the repository; Migration Assistant would copy years of leftovers (and the old, wrong configuration) and undo what we are building.
+3. Apple ID: sign in (you need it for updates and Find My). **Do not turn on "Desktop & Documents" in iCloud Drive** unless you used it before: it changes where your files live.
+4. **Create the account — the most important screen:** *Full name*: anything you like. ***Account name*: exactly `nmaximo7`** (this makes the home folder `/Users/nmaximo7`, and **every path in your repository, scripts and settings expects it**; it cannot be changed later without trouble). Password: a strong one; **it is also what unlocks FileVault**, so you must not forget it.
+5. Location services, analytics, Screen Time, Siri, appearance: your taste.
+**Check:** when the desktop appears, open **Terminal** (Spotlight → "Terminal") and run:
+```
+whoami
+echo $HOME
+```
+It must print `nmaximo7` and `/Users/nmaximo7`.
+**If it goes wrong:** the account name is different → **stop now** and erase the Mac (System Settings → General → Transfer or Reset → *Erase All Content and Settings*), then do D2 again. It costs 20 minutes now and saves days later.
+
+### D3. FileVault on (★ it is OFF on the old Mac)
+**What:** full-disk encryption. **Why:** if the Mac is stolen, nobody can read your files, your Keychain secrets or your SSH key. (Decision on record: ON.)
+**Do:** if the Setup Assistant already offered it and you accepted, go to the Check. Otherwise: *System Settings → Privacy & Security → FileVault → Turn On…*. When it asks how to recover: **choose "Create a recovery key and do not use my iCloud account"**, **write the key on paper**, and keep the paper somewhere safe (not on this Mac and not only inside KeePassXC: that database is unreadable if the disk is locked).
+*Why the recovery key and not iCloud:* it does not depend on your Apple account being reachable. *The alternative* (unlock with your iCloud account) is easier to use but ties your disk to the account; both are valid.
+**Check:** in Terminal:
+```
+fdesetup status
+```
+prints `FileVault is On.`
+**If it goes wrong:** `Off` → repeat. **Undo:** *FileVault → Turn Off* (it decrypts, slowly).
+**Remember:** if you lose both your password **and** the recovery key, the data is gone for good. That is the price of the protection.
+
+### D4. All system updates
+**What:** install every macOS update **before** anything else. **Why:** Xcode Command Line Tools and Homebrew expect an up-to-date system.
+**Do:** *System Settings → General → Software Update* → install everything → restart if asked → check again.
+**Check:** it says the Mac is up to date; `sw_vers` shows the version. (Old Mac: 27.2.1.)
+
+### D5. A different computer name during the overlap
+**What:** call the new Mac `macOS-new` for now. **Why:** your old Mac is called `macOS`; Syncthing and Tailscale list devices **by name**, and two `macOS` entries are a recipe for sharing a folder with the wrong one. After you retire the old Mac you can rename.
+**Do:**
+```
+sudo scutil --set ComputerName "macOS-new"
+sudo scutil --set LocalHostName "macOS-new"
+```
+**Check:** `scutil --get ComputerName` prints `macOS-new`.
+**Undo:** the same commands with the old name.
+
+### D6. The basic security settings
+**Do:** *System Settings → Network → Firewall → On* (the old Mac has it on); *Lock Screen → Require password after screen saver begins: Immediately*; *Find My Mac: On*.
+**Check:**
+```
+/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate
+```
+prints `Firewall is enabled. (State = 1)`.
+
+### D7. The terminal you will use for now
+**What:** Apple's own **Terminal** (Spotlight → "Terminal"). **Why:** Ghostty, your real terminal, arrives with the Brewfile in Part G. Until then, Terminal is enough.
+**Check:** `uname -m` prints `arm64`.
+
+### D8. GitHub in the browser
+**What:** sign in to `https://github.com` in Safari with your account and 2FA (the phone code, C9). **Why:** in Part K you add the new SSH key there. The repository is **public**, so cloning does not need a login.
+**Check:** `https://github.com/nmaximo7/macOS` opens and you are signed in (your avatar is at the top right).
+
+### D9. What NOT to do yet (the common ways to ruin a clean Mac)
+* Do **not** run Migration Assistant later "just for the files".
+* Do **not** download apps from websites: the Brewfile installs them in Part G.
+* Do **not** copy dotfiles by hand from the old Mac: stow does it in Part I.
+* Do **not** plug in `MacDatosMaster` before Part L (Syncthing would see empty folders).
+**Check:** you read the four lines.
+
+---
+
+## Part E — Xcode Command Line Tools
+
+*They give you `git`, `make` and the compilers Homebrew needs to build some programs. You do **not** need the full Xcode (many GB).*
+
+### E1. Install them
+**What / Why:** Homebrew needs them, and so does your first `git clone`.
+**Do:**
+```
+xcode-select --install
+```
+A window appears: click **Install**, accept the license, and wait (about 5 to 15 minutes; a bar shows the estimate). Do not close it and do not let the Mac sleep.
+**Check:**
+```
+xcode-select -p
+git --version
+```
+The first prints `/Library/Developer/CommandLineTools`; the second prints something like `git version 2.xx (Apple Git-xxx)`.
+**If it goes wrong:**
+* *"The software cannot be installed because it is currently not available from the Software Update server"*: check the network, wait ten minutes and try again; `softwareupdate --list` shows whether Apple offers "Command Line Tools for Xcode".
+* *"command line tools are already installed"*: good, go on.
+**Undo:** you do not need to. (It would be `sudo rm -rf /Library/Developer/CommandLineTools`; do not do it unless I tell you.)
+
+---
+
+## Part F — Homebrew
+
+*Homebrew is the program that installs everything else (Part G). Its installer is the official one; we **download it to a file and read it first** instead of piping it straight into the shell. Sources: brew.sh and docs.brew.sh/Installation (checked 2026-12-02).*
+
+### F1. Download the installer and read it
+**What:** the official `install.sh` as a file. **Why:** you see what will run. A script piped from the internet into a shell runs before you can look at it.
+**Do:**
+```
+curl -fsSL -o ~/brew-install.sh https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
+less ~/brew-install.sh
+```
+(`q` leaves `less`.)
+**Check:** the file starts with `#!/bin/bash` and speaks about Homebrew. **If it looks like a web page of errors:** the network blocked it; try again later.
+
+### F2. Run it
+**Do:**
+```
+/bin/bash ~/brew-install.sh
+```
+It lists what it will do and waits: press **RETURN**. It asks for your Mac password (it creates `/opt/homebrew`). It takes a few minutes. At the end it prints **Next steps**.
+**Check:** the last screen says `Installation successful!`.
+**If it goes wrong:** copy the red lines to me. **Do not** run it with `sudo` yourself.
+
+### F3. Put brew in your PATH (★ the step everyone forgets)
+**What:** two lines in `~/.zprofile`, plus the command that works in this window. **Why:** without them the terminal does not find `brew`. (`~/.zprofile` is a **local** file that is not in your repository; the old Mac has the same line.)
+**Do** (exactly the lines the installer printed):
+```
+echo >> ~/.zprofile
+echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zprofile
+eval "$(/opt/homebrew/bin/brew shellenv)"
+```
+**Check:**
+```
+which brew
+brew --version
+```
+`which brew` prints `/opt/homebrew/bin/brew`; the version is Homebrew 7.x.
+**Undo:** delete that line from `~/.zprofile`.
+
+### F4. Ask Homebrew if it is healthy
+**Do:**
+```
+brew doctor
+```
+**Check:** `Your system is ready to brew.` A warning is not always a problem: send me the text before you act on it.
+
+### F5. Clean up and stop
+**Do:** `rm ~/brew-install.sh`. **Do not install anything else with brew now:** the Brewfile does it all, in the right order, in Part G.
+**Check:** `ls ~/brew-install.sh` says *No such file*, and `brew --version` still works.
+**Undo of the whole Part F** (only if you must start again): Homebrew's own uninstaller, `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/uninstall.sh)"` (read it first, as in F1).
+
+---
+
+## Part G — The repository (the clone)
+
+*Order fix, on the record: your fixed order was "Xcode tools → Homebrew → Brewfile → repository". The Brewfile is a **file inside the repository**, so it does not exist on the new Mac until the repository is there. Therefore the clone comes first (it needs only `git`, which the Xcode tools gave you), and the Brewfile is Part H. Everything else keeps your order.*
+
+### G1. Make sure `~/macOS` does not exist yet
+**What:** an empty slate. **Why:** `git clone` refuses a folder that already has files, and Syncthing must not have touched this folder before the clone.
+**Do:**
+```
+ls -d ~/macOS
+```
+**Check:** `ls: /Users/nmaximo7/macOS: No such file or directory`. **If the folder exists:** tell me what is in it (`ls -la ~/macOS | head`) before you do anything.
+
+### G2. Clone the repository over HTTPS
+**What:** download the repository. **Why:** it is **public**, so no login and no SSH key are needed yet (the key comes in Part K, and then the remote is switched to SSH).
+**Do:**
+```
+git clone https://github.com/nmaximo7/macOS.git ~/macOS
+```
+**Check:**
+```
+git -C ~/macOS status -sb | head -2
+git -C ~/macOS --no-pager log -3 --format='%h %s'
+```
+The first prints `## main...origin/main`; in the second, the **first hash is the same as the last commit of the old Mac** (`git --no-pager log -1 --format=%h` there). If they differ, the old Mac was not fully pushed: go back to C3.
+**If it goes wrong:** *"could not resolve host"* → network. *It asks for a username* → the address is wrong or the repository became private: stop and tell me.
+**Undo:** `rm -rf ~/macOS` (it only deletes the copy; GitHub keeps the original).
+
+### G3. Tell Syncthing in advance what this Mac does NOT want
+**What:** create `~/macOS/.stignore` **before** Syncthing exists on this Mac. **Why:** `.stignore` is **per device and never synced**. It must exist before the folder is shared, or Syncthing downloads gigabytes of `.venv` junk.
+**Decision to take (my recommendation is on the second line):** the old Mac and the two mirrors **sync their `.git` folder** (decision of 2026-12-01: they are mirrors). The new Mac now has its **own** `.git` from the clone. Two different `.git` folders written through Syncthing would produce conflict copies *inside* the git database. So **this Mac ignores `.git`** (it keeps its own); the *working files* still sync normally. The rule that makes it safe: **the old Mac is frozen (C14) before Syncthing is started here**, so no file changes on both sides at once.
+**Do:**
+```
+cp ~/macOS/mylauncher/migration/stignore.template ~/macOS/.stignore
+printf '\n// This Mac keeps its OWN .git (decision of 2026-12-02, docs/migration.md G3)\n.git\n' >> ~/macOS/.stignore
+tail -5 ~/macOS/.stignore
+```
+**Check:** the last lines show the comment and the line `.git`. **If you disagree with the decision:** tell me before Part L; the alternative (sync `.git`, delete the clone, let Syncthing deliver everything) is possible but needs the old Mac frozen for the whole transfer.
+**Undo:** `rm ~/macOS/.stignore`.
+
+### G4. The overlap rule
+Until Part O says the old Mac is retired: **on the new Mac you only read, you do not commit or push**; on the old Mac **nothing is edited** (C14). **Check:** you read this rule.
+
+---
+
+## Part H — The Brewfile (programs, apps and the things a Brewfile cannot hold)
+
+### H1. Read it before you run it
+**What:** the list of everything that will be installed. **Why:** you decide, not a script.
+**Do:**
+```
+less ~/macOS/Brewfile
+```
+(`q` leaves.) Lines start with `tap`, `brew` (command-line programs), `cask` (apps), `vscode` (editor extensions) and `npm` (OpenClaw).
+**Check:** you see your programs (btop, eza, stow, uv, node...), your apps (Ghostty, AeroSpace, Chrome, KeePassXC, Docker...) and the line `npm "openclaw"`.
+
+### H2. Ask what is missing (changes nothing)
+**Do:**
+```
+brew bundle check --verbose --file=~/macOS/Brewfile
+```
+**Check:** it lists a long "needs to be installed" list (the Mac is new). Nothing is installed by this command.
+
+### H3. Install everything
+**What:** one command installs the whole list. **Why:** the same list is what the old Mac's `brew bundle check` says is satisfied, so the new Mac ends up with the same programs.
+**Do:**
+```
+brew bundle install --file=~/macOS/Brewfile
+```
+It takes **10 to 40 minutes** (apps are big). It asks for your password for some apps. **Do not close the window and do not let the Mac sleep.** If it stops with an error on one item, run the same command again: it skips what is done.
+**Check:**
+```
+brew bundle check --verbose --file=~/macOS/Brewfile
+```
+says `The Brewfile's dependencies are satisfied.`
+**If it goes wrong:** copy the red lines to me. **Do not** run `brew bundle cleanup --force` (it deletes programs).
+**Undo:** `brew uninstall NAME` / `brew uninstall --cask NAME` for one item.
+
+### H4. The first start of each app (a macOS permission dialog is normal)
+The apps open with dialogs asking for permissions. Say *Allow* only to what makes sense for the app:
+
+| App | What to expect |
+|---|---|
+| **Ghostty** | from now on use it as your terminal (Terminal is no longer needed) |
+| **AeroSpace** | asks for *Accessibility* (System Settings → Privacy & Security): needed |
+| **KeyClu** | *Accessibility* |
+| **Docker Desktop** | accept the license, skip the sign-in; wait until the whale says "running" |
+| **Tailscale** | log in, and approve the VPN configuration / system extension; *this is a new device in your tailnet* |
+| **Syncthing** | only start it in **Part L**, after you read G3 |
+| **Deskflow** | client of `192.168.1.12`; **Enable TLS encryption: off** (as on the old Mac). The server lists screens **by name**: the new Mac is called `macOS-new` (D5), so either add that screen on the server or set the client's screen name to the same one the old Mac used. **Never run both Macs against the same screen name at the same time.** Security note: with TLS off the keyboard and mouse traffic (including typed passwords) crosses your network unencrypted; if the server supports TLS, turning it on is safer |
+| **Ollama** | starts in the menu bar; **no models yet** (the models are documented, not copied: `ollama pull qwen3.8:27b`, later) |
+| **ChatGPT, Obsidian, Chrome, Zen, LocalSend, Transmission, VLC, VS Code** | log in when you need them; Obsidian opens the folder `~/macOS/docs` as its vault **after Part L** |
+| **OpenClaw.app** (the menu-bar app) | **a question for you:** it is not in the Brewfile and I do not know how you installed it. Do you use it, or only the `openclaw` command? Tell me and I find the official way |
+
+**Check:** no app is stuck on a dialog.
+
+### H5. What a Brewfile cannot hold
+**What:** `after-brew.sh` does the rest of the *programs* (not the logins). **Why:** `uv tool install mflux` is not a Brewfile line.
+**Do:** first the dry run (it only prints), then the real one:
+```
+bash ~/macOS/mylauncher/migration/after-brew.sh
+bash ~/macOS/mylauncher/migration/after-brew.sh --run
+```
+**Check:** `uv tool list` shows `mflux`; the script prints the `manual` reminders (OpenClaw: see Part B10). No Ollama model is downloaded by it.
+
+---
+
+## Part I to O — The outline (DRAFT, in the order that is fixed)
 
 The order cannot change, each step needs the previous one: **Xcode Command Line Tools → Homebrew → Brewfile → repository → stow → Oh My Zsh → checks**, with the SSH key, Syncthing, the secrets and the permissions fitted where they have to go. Items marked ★ are things you may forget; I add them so you do not have to remember.
 
 | Part | Title | What it will contain |
 |---|---|---|
-| **C** | The old Mac, last day | final Time Machine backup; ★ **OpenClaw**: `openclaw gateway stop` then `openclaw backup create --verify` (B7.6; the archive holds credentials: not in `~/macOS`); `maintain-mac.sh --run`; push the repo; run `ml export`; ★ write down the Keychain secret names; ★ make sure the Google Authenticator accounts (Bankinter!) are on your phone, not only on the Mac; ★ copy the KeePassXC database *and* its key file to the external drive; ★ export Raycast settings; ★ note the Syncthing device list; ★ decide about the Ollama models (about 50 GB: download again or copy `~/.ollama/models`; `qwen3.8:27b` looks unused); ★ decide about `.config/btop`, `.claude`... (finding 11); ★ Time Machine target (finding 6) |
-| **D** | The new Mac, first boot | language and region, Apple ID, ★ FileVault *on* (it is OFF today), ★ software update, ★ a clear computer name (today it is `macOS`), you sign in to GitHub in the browser |
-| **E** | Xcode Command Line Tools | `xcode-select --install` (gives `git`); Check: `git --version` |
-| **F** | Homebrew | the official installer (needs your password and the network); the two lines that put brew in your PATH; Check: `brew doctor` |
-| **G** | The Brewfile and what it cannot hold | `brew bundle --file=Brewfile`; then `bash migration/after-brew.sh --run` (B7.5), which covers: `uv tool install mflux`, OpenClaw's own installer, `ChatGPT` (cask), App Store apps (GarageBand, iMovie, Keynote/Numbers/Pages) by hand; ★ the Docker Desktop/Ghostty first-run dialogs; Check: `brew bundle check` |
-| **H** | The repository | `git clone` over HTTPS **first** (no key exists yet), into `~/macOS`; later the remote is switched to SSH |
+| **C** | The old Mac, last day | **WRITTEN: see Part C above** |
+| **D** | The new Mac, first boot | **WRITTEN: see Part D above** |
+| **E** | Xcode Command Line Tools | **WRITTEN: see Part E above** |
+| **F** | Homebrew | **WRITTEN: see Part F above** |
+| **G** | The repository (the clone) | **WRITTEN: see Part G above** |
+| **H** | The Brewfile | **WRITTEN: see Part H above** |
 | **I** | Stow, safely | `stow --no-folding` (only files are linked, never whole folders, so an app that writes into `~/.config` never writes into your public repo); **conflicts**: a script moves the Mac's default files (`~/.zshrc`, `~/.gitconfig`...) to a dated backup folder **instead of deleting them**, then dry run (`stow -n`), then the real run. Never `stow --adopt` (it overwrites your repo with the new Mac's files) |
 | **J** | Oh My Zsh | installed with `RUNZSH=no KEEP_ZSHRC=yes` so its installer does **not** overwrite the `.zshrc` you just linked |
 | **K** | The new SSH key | `ssh-keygen -t ed25519`, `ssh-add --apple-use-keychain`, add the public key to GitHub, `ssh -T git@github.com`, switch the repo remote to SSH, then delete the old key in GitHub |
@@ -1015,6 +1417,8 @@ I will write each part with the *What / Why / Do / Check / If it goes wrong / Un
 * `~/macOS/scripts` is the single place of the scripts.
 * The Ollama agent keeps listening on `0.0.0.0:11434` (your decision; keep in mind that any device on your network can use it; Tailscale's private network is a safer alternative if you ever want to change it).
 * `~/macOS` is also a Syncthing folder; `claude/` and `KeePassXC/` are not in git and travel by Syncthing.
+* **2026-12-02:** the clone (Part G) comes **before** the Brewfile (Part H): the Brewfile is inside the repository. The new Mac ignores `.git` in its own `.stignore` (G3) and keeps its own clone; the old Mac is frozen before Syncthing starts there.
+* **2026-12-02:** your Obsidian vault is `~/macOS/docs` (Syncthing); Deskflow is a client of `192.168.1.12` with TLS off; the personal folders (about 330 MB) are copied to `_migration/home-files` on the external drive (C11).
 
 ### A note on what I could not verify
 I cannot run anything on a Mac. The inventory and the `.gitignore` were tested with a scratch copy of your repository on Linux (bash and git behave the same for these commands). Not tested: `brew`, `mas`, `defaults`, `launchctl`, Syncthing's real config. If the inventory prints something odd, send me the section: it helps me fix it.

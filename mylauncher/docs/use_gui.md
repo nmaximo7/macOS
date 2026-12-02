@@ -1,6 +1,6 @@
 # use_gui.md — using mylauncher from its window (the launcher)
 
-Written for a novice. This page is about the **window** that you open with **Command+D**. The same functions in a terminal are in `use_cli.md`; every setting is in `settings.md`. Version of this text: mylauncher 0.19.34.
+Written for a novice. This page is about the **window** that you open with **Command+D**. The same functions in a terminal are in `use_cli.md`; every setting is in `settings.md`. Version of this text: mylauncher 0.19.36.
 
 Contents: 1 Start and keys · 2 Reading the window · 3 All the launcher words (table) · 4 Each word with examples · 5 Behaviours that surprise people · 6 Notifications · 7 If something does not work
 

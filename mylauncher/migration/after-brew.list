@@ -30,4 +30,4 @@ uv-tool  mflux
 #   ollama   qwen3.8:27b   18
 
 # OpenClaw has its own installer and is REBUILT, not restored: see docs/migration.md, step B7.6
-manual   OpenClaw: install it with its own installer, then rebuild the skills (docs/migration.md, step B7.6)
+manual   OpenClaw: brew bundle installs it (Brewfile line npm "openclaw"); then rebuild the skills with migration/openclaw-rebuild.sh (docs/migration.md, Part B10)

@@ -345,7 +345,7 @@ class GuideStaysTrue(unittest.TestCase):
     def test_part_b9_documents_the_profile_incident_and_has_a_check_everywhere(self):
         steps = re.findall(r"^### (B9\.\d+b?)\.", self.doc, flags=re.M)
         self.assertEqual(steps, ["B9.0", "B9.1", "B9.1b", "B9.2", "B9.3", "B9.4", "B9.5"])
-        b9 = self.doc.split("## Part B9")[1].split("## Part C to O")[0]
+        b9 = self.doc.split("## Part B9")[1].split("## Part B10")[0]
         for block in re.split(r"^### ", b9, flags=re.M)[1:]:
             if "**Do" in block:
                 self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
@@ -369,12 +369,53 @@ class GuideStaysTrue(unittest.TestCase):
     def test_part_b10_documents_the_openclaw_rebuild_kit(self):
         steps = re.findall(r"^### (B10\.\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"B10.{i}" for i in range(1, 5)])
-        b10 = self.doc.split("## Part B10")[1].split("## Part C to O")[0]
+        b10 = self.doc.split("## Part B10")[1].split("## Part C —")[0]
         for block in re.split(r"^### ", b10, flags=re.M)[1:]:
             self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
         for phrase in ("openclaw-rebuild.sh", "openclaw-skills.list", "feedparser==6.0.14", "--run", "BY HAND"):
             self.assertIn(phrase, b10)
         self.assertTrue((ROOT / "migration" / "openclaw-rebuild.sh").is_file())
+
+    def test_parts_c_to_f_are_written_with_a_check_in_every_step(self):
+        for letter, count in (("C", 14), ("D", 9), ("E", 1), ("F", 5)):
+            steps = re.findall(rf"^### ({letter}\d+)\.", self.doc, flags=re.M)
+            self.assertEqual(steps, [f"{letter}{i}" for i in range(1, count + 1)], letter)
+        nxt = {"C": "## Part D —", "D": "## Part E —", "E": "## Part F —", "F": "## Part G —"}
+        for letter in "CDEF":
+            part = self.doc.split(f"## Part {letter} —")[1].split(nxt[letter])[0]
+            for block in re.split(r"^### ", part, flags=re.M)[1:]:
+                self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+
+    def test_parts_c_to_f_keep_the_decisions_and_the_safety_rules(self):
+        c_to_f = self.doc.split("## Part C —")[1].split("## Part G —")[0]
+        for phrase in ("Account name", "exactly `nmaximo7`", "Not Now", "Create a recovery key", "fdesetup status", "macOS-new",
+                       "xcode-select --install", "less ~/brew-install.sh", "brew shellenv", "brew doctor", "passwords.kdbx", "shasum -a 256",
+                       "justtothepoint-toolkit", "Bankinter", "check-before-push.sh", "Backups/openclaw"):
+            self.assertIn(phrase, c_to_f)
+        self.assertNotIn("| bash", c_to_f.replace("never piping", ""))
+        self.assertNotIn("stow --adopt", c_to_f.replace("never", ""))
+        self.assertNotIn("git reset --hard", c_to_f)
+
+    def test_parts_g_and_h_clone_first_then_brewfile_and_record_the_git_decision(self):
+        for letter, count in (("G", 4), ("H", 5)):
+            steps = re.findall(rf"^### ({letter}\d+)\.", self.doc, flags=re.M)
+            self.assertEqual(steps, [f"{letter}{i}" for i in range(1, count + 1)], letter)
+        g = self.doc.split("## Part G —")[1].split("## Part H —")[0]
+        h = self.doc.split("## Part H —")[1].split("## Part I to O")[0]
+        for part in (g, h):
+            for block in re.split(r"^### ", part, flags=re.M)[1:]:
+                self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+        self.assertLess(self.doc.index("## Part G —"), self.doc.index("## Part H —"))
+        for phrase in ("git clone https://github.com/nmaximo7/macOS.git ~/macOS", "stignore.template", "OWN .git", ".git\\n'", "**own** `.git`", "Order fix"):
+            self.assertIn(phrase, g)
+        for phrase in ("brew bundle install --file=~/macOS/Brewfile", "after-brew.sh --run", "macOS-new", "TLS", "cleanup --force"):
+            self.assertIn(phrase, h)
+
+    def test_c8_corrects_the_keepassxc_claim(self):
+        c8 = self.doc.split("### C8.")[1].split("### C9.")[0]
+        self.assertIn("Correction of 2026-12-02", c8)
+        self.assertIn("cp -pL", c8)
+        self.assertNotIn("(it travels by hand)", self.doc)
 
     def test_part_b8_steps_have_a_check_and_record_the_decisions(self):
         steps = re.findall(r"^### (B8\.\d+)\.", self.doc, flags=re.M)

@@ -1,6 +1,6 @@
 # 06 — Glossary, and how to read a traceback and a log
 
-Written for a novice. Version of this text: mylauncher 0.19.34 (Step 20.31). The guided tour (`03-implementation.md`) explains each idea **where it is used**; this page is the quick dictionary, with the file where you can see it. Words in *italics* are other entries.
+Written for a novice. Version of this text: mylauncher 0.19.36 (Step 20.33). The guided tour (`03-implementation.md`) explains each idea **where it is used**; this page is the quick dictionary, with the file where you can see it. Words in *italics* are other entries.
 
 ## Part 1 — the words
 
