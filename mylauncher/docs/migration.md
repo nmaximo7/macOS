@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.37 (Step 20.34). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
+Version of this text: mylauncher 0.19.38 (Step 20.35). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
@@ -1415,7 +1415,7 @@ bash ~/macOS/mylauncher/migration/after-brew.sh --run
 ```
 bash ~/macOS/mylauncher/migration/stow-prepare.sh
 ```
-**Check:** the SUMMARY says about `already linked 14` (the exact number depends on your files), `to move 0`, `needs you (MANUAL) 0`, and the last block prints the `stow` commands to run next. **If it says** `MOVE ...` or `MANUAL ...` for a file you thought was linked, send me the lines: either the script or your links need fixing, and it is much better to know now.
+**Check:** the SUMMARY says `already linked 15` (your result of 2026-12-03 after the fix of Step 20.35; the exact number depends on your files), `to move 0`, `needs you (MANUAL) 0`, and the last block prints the `stow` commands to run next. **Why this step exists, on the record:** the very first version of this rehearsal (2026-12-03) said `to move 2` for `.config/ghostty/config` and `.config/aerospace/aerospace.toml`. That was a bug of mine: on your old Mac `~/.config/ghostty` and `~/.config/aerospace` are **folder links** into the repository (an earlier stow without `--no-folding`), so those files only *look* real. Run for real, the old script would have moved the repository's own files into a backup. The script now counts such links as linked and **refuses to move anything whose real place is inside the repository**. This is why the dry run on the old Mac comes first, and why **`--run` is never used on the old Mac**. **If it says** `MOVE ...` or `MANUAL ...` for a file you thought was linked, send me the lines: either the script or your links need fixing, and it is much better to know now.
 **Undo:** nothing to undo (dry run).
 
 ### I2. Why KeePassXC is different

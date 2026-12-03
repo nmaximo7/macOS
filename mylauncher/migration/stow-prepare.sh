@@ -99,6 +99,13 @@ link_points_to() {  # $1 = a symlink, $2 = the repo path it should point to -> 0
 
 move_away() {     # $1 = relative path under home, $2 = reason
   local rel="$1" why="$2"
+  # SAFETY NET: a real file whose true location is INSIDE the repository (reached through a folder link)
+  # is the repository's own file: moving it would take it out of the repository. Never.
+  if [ ! -L "$HOME_DIR/$rel" ]; then
+    case "$(realpath_of "$HOME_DIR/$rel")" in
+      "$REPO"/*) say "    MANUAL $rel   (this is the repository's own file, reached through a folder link: never moved)"; N_MANUAL=$((N_MANUAL+1)); return 1 ;;
+    esac
+  fi
   say "    MOVE   $rel   ($why)"
   N_MOVE=$((N_MOVE+1))
   [ "$RUN" = 1 ] || return 0
@@ -108,14 +115,14 @@ move_away() {     # $1 = relative path under home, $2 = reason
 }
 
 check_target() {  # $1 = relative path, $2 = repo path it should link to, $3 = file|dir
-  local rel="$1" src="$2" kind="$3" t="$HOME_DIR/$1" anc a
+  local rel="$1" src="$2" kind="$3" t="$HOME_DIR/$1" anc a folded=0
   # a parent folder that is a FILE or a link to somewhere else would break stow (or write through)
   anc="$(dirname "$rel")"
   while [ "$anc" != "." ] && [ "$anc" != "/" ]; do
     a="$HOME_DIR/$anc"
     if [ -L "$a" ]; then
       case "$(realpath_of "$a")" in
-        "$REPO"/*) ;;   # a folder link into the repository (made by an earlier stow): fine
+        "$REPO"/*) folded=1 ;;   # a folder link into the repository (made by an earlier stow): the file is reached through it
         *) say "    MANUAL $rel   (the folder ~/$anc is a link to somewhere else: stow would write THROUGH it; look at it by hand)"; N_MANUAL=$((N_MANUAL+1)); return ;;
       esac
     elif [ -e "$a" ] && [ ! -d "$a" ]; then
@@ -123,6 +130,10 @@ check_target() {  # $1 = relative path, $2 = repo path it should link to, $3 = f
     fi
     anc="$(dirname "$anc")"
   done
+  if [ "$folded" = 1 ]; then
+    if [ "$(realpath_of "$t")" = "$(realpath_of "$src")" ]; then N_OK=$((N_OK+1)); return; fi
+    say "    MANUAL $rel   (a folder link into the repository leads to a DIFFERENT file than $src: look at it by hand)"; N_MANUAL=$((N_MANUAL+1)); return
+  fi
   if [ -L "$t" ]; then
     if link_points_to "$t" "$src"; then N_OK=$((N_OK+1)); return; fi
     move_away "$rel" "a link that points somewhere else"

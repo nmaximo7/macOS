@@ -424,7 +424,7 @@ class GuideStaysTrue(unittest.TestCase):
         for block in re.split(r"^### ", part, flags=re.M)[1:]:
             self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
         for phrase in ("stow-prepare.sh", "--no-folding", "stow -D", "Never `stow --adopt`", "**Never** answer a conflict with `--adopt`",
-                       "--fold-packages", "MOVED.txt", "drwx------", "/bin/ls -l", "Oh My Zsh is not installed yet"):
+                       "--fold-packages", "MOVED.txt", "drwx------", "/bin/ls -l", "Oh My Zsh is not installed yet", "folder links", "is never used on the old Mac"):
             self.assertIn(phrase, part)
         self.assertTrue((ROOT / "migration" / "stow-prepare.sh").is_file())
 
@@ -784,6 +784,30 @@ class StowPrepare(unittest.TestCase):
                              "--backup-dir", str(self.root / "bk3")], capture_output=True, text=True)
         self.assertIn("already linked 1", r2.stdout)
         self.assertNotIn("MOVE", r2.stdout)
+
+    def test_a_folder_link_into_the_repository_counts_as_linked_and_the_repo_file_is_never_moved(self):
+        # The real incident (2026-12-03): ~/.config/ghostty is a folder link into the repository, so
+        # ~/.config/ghostty/config LOOKS like a real file. Moving it would move the repository's own file.
+        self.put(self.repo / "ghostty" / ".config" / "ghostty" / "config", "theme = x\n")
+        (self.home / ".config").mkdir()
+        os.symlink(self.repo / "ghostty" / ".config" / "ghostty", self.home / ".config" / "ghostty")
+        for extra in ("--run", ):
+            r = self.run_it(extra, packages="ghostty")
+            self.assertEqual(r.returncode, 0, r.stdout)
+            self.assertIn("already linked 1", r.stdout)
+            self.assertNotIn("MOVE", r.stdout)
+        self.assertEqual((self.repo / "ghostty" / ".config" / "ghostty" / "config").read_text(), "theme = x\n")
+        self.assertFalse(self.bk.exists())
+
+    def test_a_folder_link_that_leads_to_another_file_is_manual_and_nothing_moves(self):
+        self.put(self.repo / "ghostty" / ".config" / "ghostty" / "config", "theme = x\n")
+        self.put(self.repo / "other" / "dir" / "config", "other\n")
+        (self.home / ".config").mkdir()
+        os.symlink(self.repo / "other" / "dir", self.home / ".config" / "ghostty")
+        r = self.run_it("--run", packages="ghostty")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("MANUAL", r.stdout)
+        self.assertTrue((self.repo / "other" / "dir" / "config").exists())
 
     def test_stow_local_ignore_is_honoured(self):
         self.put(self.repo / "zsh" / ".stow-local-ignore", "^/ignored\\.txt\nREADME.*\n")
