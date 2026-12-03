@@ -1,6 +1,6 @@
 # use_cli.md — using mylauncher from a terminal (`ml`)
 
-Written for a novice. `ml` is the **command line** of mylauncher: the same engine that the window uses, but you type commands in a terminal (Ghostty). The window is described in `use_gui.md`; settings in `settings.md`. Version of this text: mylauncher 0.19.36.
+Written for a novice. `ml` is the **command line** of mylauncher: the same engine that the window uses, but you type commands in a terminal (Ghostty). The window is described in `use_gui.md`; settings in `settings.md`. Version of this text: mylauncher 0.19.37.
 
 Contents: 1 The idea · 2 Options every command has · 3 The basic commands · 4 Every command by topic (with examples) · 5 Exit codes and scripts · 6 Quoting, a beginner's trap
 

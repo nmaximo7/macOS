@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.36 (Step 20.33). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
+Version of this text: mylauncher 0.19.37 (Step 20.34). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
@@ -947,6 +947,23 @@ bash ~/macOS/mylauncher/migration/inventory.sh
 ### B9.5. One leftover from B6.3
 `launchagents/Library/LaunchAgents/com.federicoterzi.espanso.plist` is still tracked although you do not want Espanso. `git rm launchagents/Library/LaunchAgents/com.federicoterzi.espanso.plist` (it also removes the file on disk; it is only the agent of the Espanso *app*, which you do not use; the `~/macOS/Espanso` folder stays). **Check:** `git status --short` shows `D  launchagents/.../com.federicoterzi.espanso.plist`.
 
+
+### B9.6. OpenClaw.app in the Brewfile (so the new Mac installs it the same way)
+**What:** the menu-bar app has an official Homebrew cask (token `openclaw`, formerly `clawdbot`; source: formulae.brew.sh/cask/openclaw, checked 2026-12-03). **Why:** you do not remember how you installed it; with the cask line, the new Mac gets it from the Brewfile like the other apps. The npm line `npm "openclaw"` (B9.2) stays: that is the command-line program the Gateway runs.
+**Do** (old Mac):
+```
+brew info --cask openclaw
+brew install --cask --adopt openclaw
+```
+`--adopt` tells Homebrew "this app is already here, take it over" without reinstalling. **If it refuses** (for example because the app updated itself to another version), do **not** add `--force`; just go on: the new Mac will install it fresh.
+Then add the line and check:
+```
+echo 'cask "openclaw"' >> ~/macOS/Brewfile
+brew bundle check --verbose --file=~/macOS/Brewfile
+```
+**Check:** after a successful adopt, "dependencies are satisfied". If the adopt was refused, the check lists `openclaw` as the only missing cask: expected on this Mac, you can ignore that single line.
+**Undo:** delete the line from the Brewfile (and `brew uninstall --cask --force openclaw` would remove the app: do **not** run it).
+
 ---
 
 ## Part B10 — The OpenClaw rebuild kit (Step 20.31)
@@ -1370,10 +1387,10 @@ The apps open with dialogs asking for permissions. Say *Allow* only to what make
 | **Docker Desktop** | accept the license, skip the sign-in; wait until the whale says "running" |
 | **Tailscale** | log in, and approve the VPN configuration / system extension; *this is a new device in your tailnet* |
 | **Syncthing** | only start it in **Part L**, after you read G3 |
-| **Deskflow** | client of `192.168.1.12`; **Enable TLS encryption: off** (as on the old Mac). The server lists screens **by name**: the new Mac is called `macOS-new` (D5), so either add that screen on the server or set the client's screen name to the same one the old Mac used. **Never run both Macs against the same screen name at the same time.** Security note: with TLS off the keyboard and mouse traffic (including typed passwords) crosses your network unencrypted; if the server supports TLS, turning it on is safer |
+| **Deskflow** | client of `192.168.1.12`; **Enable TLS encryption: off** (your choice, as on the old Mac: it is more reliable for you). The server lists screens **by name**: the new Mac is called `macOS-new` (D5), so either add that screen on the server or set the client's screen name to the same one the old Mac used. **Never run both Macs against the same screen name at the same time** |
 | **Ollama** | starts in the menu bar; **no models yet** (the models are documented, not copied: `ollama pull qwen3.8:27b`, later) |
 | **ChatGPT, Obsidian, Chrome, Zen, LocalSend, Transmission, VLC, VS Code** | log in when you need them; Obsidian opens the folder `~/macOS/docs` as its vault **after Part L** |
-| **OpenClaw.app** (the menu-bar app) | **a question for you:** it is not in the Brewfile and I do not know how you installed it. Do you use it, or only the `openclaw` command? Tell me and I find the official way |
+| **OpenClaw.app** (the menu-bar app) | installed by the Brewfile line `cask "openclaw"` (the official Homebrew cask: it installs `/Applications/OpenClaw.app`, auto-updates, needs macOS 26 or later; see B9.6). **After its first start, run `type -a openclaw` again:** the app writes its own launcher into `~/.openclaw/bin` and may add that folder to your `PATH` in `~/.zprofile`, the problem of B9.2; the fix is the same `sed` line |
 
 **Check:** no app is stuck on a dialog.
 
@@ -1388,7 +1405,76 @@ bash ~/macOS/mylauncher/migration/after-brew.sh --run
 
 ---
 
-## Part I to O — The outline (DRAFT, in the order that is fixed)
+## Part I — Stow, safely
+
+*Stow turns the files of `~/macOS` into **links** in your home folder: `~/.zshrc` becomes a link to `~/macOS/zsh/.zshrc`, and so on. The rules, all on the record: `--no-folding` (only **files** are linked, never whole folders, so an app that writes into `~/.config` never writes into your public repository); conflicts are **moved** to a dated backup, never deleted; Never `stow --adopt` (it pulls the new Mac's file INTO your repository and overwrites yours). One package is the exception, `KeePassXC`, which is linked as a whole **folder** (I2).*
+
+### I1. A rehearsal on the OLD Mac (recommended; it changes nothing)
+**What:** run the new script in dry-run mode on the Mac where everything is already linked. **Why:** it must say "all linked, nothing to move"; if it says anything else, you find the problem **before** the big day, with the old Mac still working.
+**Do:**
+```
+bash ~/macOS/mylauncher/migration/stow-prepare.sh
+```
+**Check:** the SUMMARY says about `already linked 14` (the exact number depends on your files), `to move 0`, `needs you (MANUAL) 0`, and the last block prints the `stow` commands to run next. **If it says** `MOVE ...` or `MANUAL ...` for a file you thought was linked, send me the lines: either the script or your links need fixing, and it is much better to know now.
+**Undo:** nothing to undo (dry run).
+
+### I2. Why KeePassXC is different
+**What:** `~/Documents/Passwords` is linked as a whole **folder** (stow's normal "folding"), not file by file. **Why:** KeePassXC saves "safely": it writes a new temporary file next to the database and renames it over the old one. If the database were a link to one file, the first save would replace the link by a real file, and the copy in your repository (the one Syncthing carries) would silently stop being updated. With a **folder** link the temporary file and the rename happen inside the repository folder. (Source: KeePassXC's own documentation of safe saves.) The script handles this with `--fold-packages KeePassXC` (the default).
+**Check:** on the old Mac, `readlink ~/Documents/Passwords` prints a path into `~/macOS/KeePassXC/...` (you sent me the commands to check this; if it prints nothing, tell me).
+
+### I3. On the NEW Mac: dry run
+**What:** see what is in the way, changing nothing. **Needs:** Part G (the clone) and Part H (stow is installed by the Brewfile: `which stow` prints `/opt/homebrew/bin/stow`).
+**Do:**
+```
+bash ~/macOS/mylauncher/migration/stow-prepare.sh
+```
+**Check:** you read every line. `[KeePassXC] ... not a folder in the repository yet: skipped` is **normal** now: that folder arrives with Syncthing (Part L), and you repeat I3 to I6 for it then. A new Mac usually has few conflicts (maybe a `~/.zshrc` or `~/.gitconfig` created by an installer). `MANUAL` lines mean something needs you: send them to me.
+**Undo:** nothing (dry run).
+
+### I4. Move the conflicts away (nothing is deleted)
+**Do:**
+```
+bash ~/macOS/mylauncher/migration/stow-prepare.sh --run
+```
+**What it does:** moves each conflicting file to `~/stow-backup-DATE/` with its folders, writes the list to `~/stow-backup-DATE/MOVED.txt`, and makes `~/.ssh` with mode 700 (ssh refuses looser permissions).
+**Check:** `MANUAL 0`; `ls ~/stow-backup-*` shows the moved files (or does not exist if nothing was in the way); `ls -ld ~/.ssh` starts with `drwx------`.
+**Undo:** put one file back with `mv ~/stow-backup-DATE/PATH ~/PATH`.
+
+### I5. Stow itself, first as a rehearsal
+**What:** the `-n` flag means "pretend": stow prints what it would do and changes nothing. **Why:** if stow still sees a conflict, you learn it here.
+**Do** (the script printed these two lines; copy them from its output, they carry your exact paths):
+```
+stow --no-folding -nv -d ~/macOS -t ~ ssh zsh git ghostty aerospace btop code continue launchagents
+stow -nv -d ~/macOS -t ~ KeePassXC
+```
+(the second one only once the `KeePassXC` folder exists).
+**Check:** the lines are `LINK: ...` and no line says `CONFLICT`, `WARNING!` or `ERROR`.
+**If it goes wrong:** copy the whole output to me. **Never** answer a conflict with `--adopt`.
+
+### I6. Stow for real
+**Do:** the same commands without `-n`:
+```
+stow --no-folding -v -d ~/macOS -t ~ ssh zsh git ghostty aerospace btop code continue launchagents
+```
+**Check:**
+```
+/bin/ls -l ~/.zshrc ~/.gitconfig ~/.ssh/config
+bash ~/macOS/mylauncher/migration/stow-prepare.sh
+```
+(`/bin/ls` shows the `->` of links; your `ls` alias hides it.) The three files show `->` into `macOS/...`, and the script says `already linked N`, `to move 0`, `MANUAL 0`.
+**Undo:** `stow -D -d ~/macOS -t ~ PACKAGE` removes only the links of that package. Then put back the files of `~/stow-backup-DATE` if you want the Mac's own versions.
+
+### I7. What stow does NOT do (so you are not surprised)
+* **Oh My Zsh is not installed yet** (Part J). Your `.zshrc` expects it, so a new terminal prints one or two errors about it until Part J: **expected, harmless**.
+* **`~/.zprofile`** (the `brew shellenv` line of F3) is a local file, not in the repository: leave it.
+* **Launch agents:** stow puts the `.plist` in `~/Library/LaunchAgents`, but that does **not** start the job (Part M does).
+* **Ghostty, AeroSpace, btop** read their configuration the next time they start.
+* **`Espanso/`, `mylauncher/`, `scripts/`, `docs/`, `claude/`, `tools/`** are not stow packages; they are used from `~/macOS` directly.
+**Check:** you read the five lines.
+
+---
+
+## Part J to O — The outline (DRAFT, in the order that is fixed)
 
 The order cannot change, each step needs the previous one: **Xcode Command Line Tools → Homebrew → Brewfile → repository → stow → Oh My Zsh → checks**, with the SSH key, Syncthing, the secrets and the permissions fitted where they have to go. Items marked ★ are things you may forget; I add them so you do not have to remember.
 
@@ -1400,7 +1486,7 @@ The order cannot change, each step needs the previous one: **Xcode Command Line 
 | **F** | Homebrew | **WRITTEN: see Part F above** |
 | **G** | The repository (the clone) | **WRITTEN: see Part G above** |
 | **H** | The Brewfile | **WRITTEN: see Part H above** |
-| **I** | Stow, safely | `stow --no-folding` (only files are linked, never whole folders, so an app that writes into `~/.config` never writes into your public repo); **conflicts**: a script moves the Mac's default files (`~/.zshrc`, `~/.gitconfig`...) to a dated backup folder **instead of deleting them**, then dry run (`stow -n`), then the real run. Never `stow --adopt` (it overwrites your repo with the new Mac's files) |
+| **I** | Stow, safely | **WRITTEN: see Part I above** |
 | **J** | Oh My Zsh | installed with `RUNZSH=no KEEP_ZSHRC=yes` so its installer does **not** overwrite the `.zshrc` you just linked |
 | **K** | The new SSH key | `ssh-keygen -t ed25519`, `ssh-add --apple-use-keychain`, add the public key to GitHub, `ssh -T git@github.com`, switch the repo remote to SSH, then delete the old key in GitHub |
 | **L** | Syncthing and the app logins | the new Mac is a *new device*: accept it on the old Mac; share `macOS` **with a `.stignore`** (`.venv`, caches) and the folders of `MacDatosMaster`; log in to Zen, Raycast, Tailscale, KeePassXC (open the database), Obsidian; the ★ privacy permissions (Accessibility, Input Monitoring, Screen Recording, Automation) for Ghostty, Raycast, AeroSpace, Espanso, mylauncher; ★ Login Items |
@@ -1418,6 +1504,7 @@ I will write each part with the *What / Why / Do / Check / If it goes wrong / Un
 * The Ollama agent keeps listening on `0.0.0.0:11434` (your decision; keep in mind that any device on your network can use it; Tailscale's private network is a safer alternative if you ever want to change it).
 * `~/macOS` is also a Syncthing folder; `claude/` and `KeePassXC/` are not in git and travel by Syncthing.
 * **2026-12-02:** the clone (Part G) comes **before** the Brewfile (Part H): the Brewfile is inside the repository. The new Mac ignores `.git` in its own `.stignore` (G3) and keeps its own clone; the old Mac is frozen before Syncthing starts there.
+* **2026-12-03:** the new Mac ignores `.git` (accepted); OpenClaw.app is used and comes from the Homebrew cask (B9.6); Deskflow stays with TLS off (your choice, not to be raised again); `KeePassXC` is stowed as a folder link (Part I2).
 * **2026-12-02:** your Obsidian vault is `~/macOS/docs` (Syncthing); Deskflow is a client of `192.168.1.12` with TLS off; the personal folders (about 330 MB) are copied to `_migration/home-files` on the external drive (C11).
 
 ### A note on what I could not verify

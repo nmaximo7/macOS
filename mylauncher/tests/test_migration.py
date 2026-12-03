@@ -344,7 +344,7 @@ class GuideStaysTrue(unittest.TestCase):
 
     def test_part_b9_documents_the_profile_incident_and_has_a_check_everywhere(self):
         steps = re.findall(r"^### (B9\.\d+b?)\.", self.doc, flags=re.M)
-        self.assertEqual(steps, ["B9.0", "B9.1", "B9.1b", "B9.2", "B9.3", "B9.4", "B9.5"])
+        self.assertEqual(steps, ["B9.0", "B9.1", "B9.1b", "B9.2", "B9.3", "B9.4", "B9.5", "B9.6"])
         b9 = self.doc.split("## Part B9")[1].split("## Part B10")[0]
         for block in re.split(r"^### ", b9, flags=re.M)[1:]:
             if "**Do" in block:
@@ -401,7 +401,7 @@ class GuideStaysTrue(unittest.TestCase):
             steps = re.findall(rf"^### ({letter}\d+)\.", self.doc, flags=re.M)
             self.assertEqual(steps, [f"{letter}{i}" for i in range(1, count + 1)], letter)
         g = self.doc.split("## Part G —")[1].split("## Part H —")[0]
-        h = self.doc.split("## Part H —")[1].split("## Part I to O")[0]
+        h = self.doc.split("## Part H —")[1].split("## Part I —")[0]
         for part in (g, h):
             for block in re.split(r"^### ", part, flags=re.M)[1:]:
                 self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
@@ -416,6 +416,22 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertIn("Correction of 2026-12-02", c8)
         self.assertIn("cp -pL", c8)
         self.assertNotIn("(it travels by hand)", self.doc)
+
+    def test_part_i_documents_stow_with_the_safety_rules(self):
+        steps = re.findall(r"^### (I\d+)\.", self.doc, flags=re.M)
+        self.assertEqual(steps, [f"I{i}" for i in range(1, 8)])
+        part = self.doc.split("## Part I —")[1].split("## Part J to O")[0]
+        for block in re.split(r"^### ", part, flags=re.M)[1:]:
+            self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+        for phrase in ("stow-prepare.sh", "--no-folding", "stow -D", "Never `stow --adopt`", "**Never** answer a conflict with `--adopt`",
+                       "--fold-packages", "MOVED.txt", "drwx------", "/bin/ls -l", "Oh My Zsh is not installed yet"):
+            self.assertIn(phrase, part)
+        self.assertTrue((ROOT / "migration" / "stow-prepare.sh").is_file())
+
+    def test_b9_6_openclaw_app_cask_without_force(self):
+        b96 = self.doc.split("### B9.6.")[1].split("---")[0]
+        for phrase in ("brew install --cask --adopt openclaw", 'cask "openclaw"', "do **not** add `--force`", "**Check"):
+            self.assertIn(phrase, b96)
 
     def test_part_b8_steps_have_a_check_and_record_the_decisions(self):
         steps = re.findall(r"^### (B8\.\d+)\.", self.doc, flags=re.M)
@@ -659,3 +675,130 @@ class OpenClawRebuild(unittest.TestCase):
         text = SKILLS_LIST.read_text(encoding="utf-8")
         for needed in ("pip    daily-gospel", "pip    openclaw-feeds", "feedparser==6.0.14", "req    finance", "req    mac-setup-expert", "npm    local-search", "3.13", "3.15"):
             self.assertIn(needed, text)
+
+
+PREPARE = ROOT / "migration" / "stow-prepare.sh"
+
+
+@unittest.skipUnless(HAVE_BASH, "bash needed")
+class StowPrepare(unittest.TestCase):
+    """Step 20.34: the script that moves conflicting files away (never deletes) before stow."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.repo = self.root / "macOS"
+        self.home = self.root / "home"
+        self.bk = self.root / "bk"
+        self.home.mkdir()
+        self.put(self.repo / "zsh" / ".zshrc", "from repo\n")
+        self.put(self.repo / "ssh" / ".ssh" / "config", "Host x\n")
+        self.put(self.repo / "code" / "Library" / "Application Support" / "Code" / "User" / "settings.json", "{}\n")
+        self.put(self.repo / "KeePassXC" / "Documents" / "Passwords" / "passwords.kdbx", "db\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    @staticmethod
+    def put(path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def run_it(self, *args, packages="zsh ssh code ghost"):
+        return subprocess.run(["bash", str(PREPARE), "--repo", str(self.repo), "--home", str(self.home), "--packages", packages,
+                               "--backup-dir", str(self.bk), *args], capture_output=True, text=True)
+
+    def test_syntax_and_help(self):
+        self.assertEqual(subprocess.run(["bash", "-n", str(PREPARE)]).returncode, 0)
+        r = subprocess.run(["bash", str(PREPARE), "--help"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("never deleted", r.stdout)
+
+    def test_dry_run_changes_nothing_and_says_what_it_would_do(self):
+        self.put(self.home / ".zshrc", "from the mac\n")
+        r = self.run_it()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("MOVE   .zshrc", r.stdout)
+        self.assertIn("DIFFERENT", r.stdout)
+        self.assertEqual((self.home / ".zshrc").read_text(), "from the mac\n")
+        self.assertFalse(self.bk.exists())
+        self.assertFalse((self.home / ".ssh").exists())
+        self.assertIn("not a folder in the repository: skipped", r.stdout)
+        self.assertNotIn("ghost", r.stdout.split("NEXT")[1])   # a skipped package is not offered to stow
+
+    def test_run_moves_to_the_backup_keeps_content_and_is_idempotent(self):
+        self.put(self.home / ".zshrc", "from the mac\n")
+        self.put(self.home / "Library" / "Application Support" / "Code" / "User" / "settings.json", "mine\n")
+        r = self.run_it("--run")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertFalse((self.home / ".zshrc").exists())
+        self.assertEqual((self.bk / ".zshrc").read_text(), "from the mac\n")
+        self.assertEqual((self.bk / "Library" / "Application Support" / "Code" / "User" / "settings.json").read_text(), "mine\n")
+        moved = (self.bk / "MOVED.txt").read_text().splitlines()
+        self.assertIn(".zshrc", moved)
+        self.assertEqual(oct(os.stat(self.home / ".ssh").st_mode & 0o777), "0o700")
+        r2 = subprocess.run(["bash", str(PREPARE), "--repo", str(self.repo), "--home", str(self.home), "--packages", "zsh ssh code",
+                             "--backup-dir", str(self.root / "bk2"), "--run"], capture_output=True, text=True)
+        self.assertEqual(r2.returncode, 0)
+        self.assertIn("moved 0", r2.stdout)
+        self.assertFalse((self.root / "bk2").exists())
+
+    def test_a_link_into_the_repository_is_left_alone_and_a_link_elsewhere_is_moved(self):
+        os.symlink(self.repo / "zsh" / ".zshrc", self.home / ".zshrc")
+        r = self.run_it("--run", packages="zsh")
+        self.assertIn("already linked 1", r.stdout)
+        self.assertTrue((self.home / ".zshrc").is_symlink())
+        other = self.root / "elsewhere"
+        other.write_text("x")
+        (self.home / ".zshrc").unlink()
+        os.symlink(other, self.home / ".zshrc")
+        r = self.run_it("--run", packages="zsh")
+        self.assertIn("a link that points somewhere else", r.stdout)
+        self.assertTrue(other.exists())   # the target of the link is never touched
+        self.assertTrue((self.bk / ".zshrc").is_symlink())
+
+    def test_a_folder_in_the_way_of_a_file_is_manual_and_exit_1(self):
+        (self.home / ".zshrc").mkdir()
+        (self.home / ".zshrc" / "keep").write_text("x")
+        r = self.run_it("--run", packages="zsh")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("MANUAL", r.stdout)
+        self.assertTrue((self.home / ".zshrc" / "keep").exists())
+        self.assertNotIn("NEXT", r.stdout)
+
+    def test_a_file_where_a_parent_folder_is_needed_is_manual(self):
+        (self.home / ".ssh").write_text("i am a file")
+        r = self.run_it("--run", packages="ssh")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("is a FILE", r.stdout)
+        self.assertEqual((self.home / ".ssh").read_text(), "i am a file")
+
+    def test_fold_package_moves_a_real_folder_and_accepts_a_folder_link(self):
+        self.put(self.home / "Documents" / "Passwords" / "passwords.kdbx", "old\n")
+        r = self.run_it("--run", packages="")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual((self.bk / "Documents" / "Passwords" / "passwords.kdbx").read_text(), "old\n")
+        self.assertFalse((self.home / "Documents" / "Passwords").exists())
+        os.symlink(self.repo / "KeePassXC" / "Documents" / "Passwords", self.home / "Documents" / "Passwords")
+        r2 = subprocess.run(["bash", str(PREPARE), "--repo", str(self.repo), "--home", str(self.home), "--packages", "",
+                             "--backup-dir", str(self.root / "bk3")], capture_output=True, text=True)
+        self.assertIn("already linked 1", r2.stdout)
+        self.assertNotIn("MOVE", r2.stdout)
+
+    def test_stow_local_ignore_is_honoured(self):
+        self.put(self.repo / "zsh" / ".stow-local-ignore", "^/ignored\\.txt\nREADME.*\n")
+        self.put(self.repo / "zsh" / "ignored.txt", "x")
+        self.put(self.repo / "zsh" / "README.md", "x")
+        self.put(self.home / "ignored.txt", "mine")
+        self.put(self.home / "README.md", "mine")
+        r = self.run_it("--run", packages="zsh")
+        self.assertEqual((self.home / "ignored.txt").read_text(), "mine")
+        self.assertEqual((self.home / "README.md").read_text(), "mine")
+        self.assertNotIn("ignored.txt", r.stdout)
+
+    def test_script_never_deletes_and_never_runs_stow(self):
+        code = "\n".join(l for l in PREPARE.read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
+        for bad in ("sudo", "rm ", "rm -", "unlink", "--adopt", "curl", "wget", "git add", "git commit", "git push"):
+            self.assertNotIn(bad, code)
+        for line in code.splitlines():
+            self.assertFalse(line.lstrip().startswith("stow "), line)
