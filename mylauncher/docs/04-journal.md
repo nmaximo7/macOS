@@ -517,3 +517,8 @@ You ran J1 on the old Mac by mistake of mine: Part J did not say "new Mac only".
 
 **New:** Part L (L1 to L9). The new Mac accepts `macOS dotfiles` as **Receive Only** (it cannot send changes during the overlap; the button *Revert Local Changes* is never clicked because it deletes), pointing at the existing clone; the old Mac only adds a device (no file edited). KeePassXC is linked with stow after the folder arrives and checked with `shasum`. The folders of `MacDatosMaster` are **not shared yet** (decision: the drive is one object; Part O). Permissions and Login Items listed. The outline now starts at Part M.
 **Untested here:** all Syncthing screens are described from its documentation, not from your Mac; wording of buttons may differ slightly.
+
+## Step 20.39 — 2026-12-04 — Part M (mylauncher, secrets, login agents)
+
+You ran L1 on the **old** Mac (you have no second Mac yet): the result is right for the old Mac (it has `claude`, `docs`... and the template's `.git` line is commented, the mirror decision). Parts D to M are for migration day; nothing has to be done on the old Mac for them.
+**New:** Part M (M1 to M7): Python check, `setup.sh`, the permission, the eight secrets typed again with a hidden prompt (never on the command line), `ml doctor`, the login agents read first and started one by one (the exact `launchctl` lines need the labels inside your `.plist` files: M6 asks for the list), a restart check. The outline now holds N and O.

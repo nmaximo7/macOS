@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.41 (Step 20.38). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) and Parts C to L are complete. Parts M to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
+Version of this text: mylauncher 0.19.42 (Step 20.39). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) and Parts C to M are complete. Parts N and O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
@@ -1721,7 +1721,82 @@ Then **General → Login Items & Extensions:** the apps that start at login on t
 
 ---
 
-## Part M to O — The outline (DRAFT, in the order that is fixed)
+## Part M — mylauncher, the secrets and the login agents
+
+**Only on the NEW Mac, after Part L.** mylauncher is already on the new Mac: it came with the clone (Part G), so there is nothing to unzip or import. What does **not** travel (see `portability.md` section 2) is rebuilt here: its Python environment (`.venv`, built for one Mac), its start-at-login agent, its privacy permissions and its secrets.
+
+### M1. Python 3.13 with tkinter must be there
+**What:** the launcher window needs Python 3.13 and `tkinter`. **Why:** `setup.sh` stops with a clear message if they are missing; checking first saves a failed run.
+**Do:**
+```
+ls /opt/homebrew/bin/python3.13
+/opt/homebrew/bin/python3.13 -c "import tkinter; print('tkinter ok')"
+```
+**Check:** the first prints the path; the second prints `tkinter ok`.
+**If it goes wrong:** `brew install python@3.13 python-tk@3.13`, then repeat. (They should come from the Brewfile; if not, tell me and I add the lines.)
+**Undo:** nothing.
+
+### M2. Build mylauncher: one command
+**What:** `setup.sh` deletes and recreates **mylauncher's own** `.venv` (inside `~/macOS/mylauncher`, nothing else), installs its libraries, makes the scripts executable, installs the start-at-login agent and runs `ml doctor`. **Why one command:** it is the way the project is meant to be rebuilt (read its first lines if you want to see each step).
+**Do:**
+```
+bash ~/macOS/mylauncher/setup.sh
+```
+**Check:** the six titles `1/6` to `6/6` appear and the end is the **doctor** list (lines with ✔ and, for now, some `!` lines about permissions or secrets: expected). It opens two System Settings panes (Accessibility and Input Monitoring) and puts a path in your clipboard.
+**If it goes wrong:** a line starting with `STOP:` says what is missing (Python, tkinter, internet): fix that and run it again; it is safe to repeat.
+**Undo:** `bash ~/macOS/mylauncher/app/mylauncher-autostart uninstall`.
+
+### M3. The one permission macOS needs
+**What:** add the Python program that `setup.sh` printed to **Accessibility** and **Input Monitoring**. **Why:** without them the hotkey (Command+D) does nothing, and that looks like a bug.
+**Do:** in the two panes: **+** → press **Cmd+Shift+G** → paste (Cmd+V; the path is already in the clipboard) → **Open** → switch it on. Then:
+```
+bash ~/macOS/mylauncher/app/mylauncher-autostart restart
+```
+**Check:** press **Command+D**: the launcher window opens.
+**If it goes wrong:** no window → `bash ~/macOS/mylauncher/app/mylauncher-autostart status` and `docs/05-troubleshooting.md`. After a Homebrew upgrade of Python the path changes: run `setup.sh` again and add the new path.
+**Undo:** switch the two permissions off.
+
+### M4. The secrets (typed again, never copied)
+**What:** put the eight values back in the Keychain: `keypasswd google amazon personal facebook basic bankinterUsername bankinterPassword`. **Why:** the Keychain does not travel (C7). **Where the values are:** in KeePassXC (you made sure of that in C7).
+**Do (for each name, one at a time):**
+```
+ml secret-set google
+```
+It asks for the value and **hides** what you type. In KeePassXC select the entry, press **Cmd+C** on the password field (it copies the value to the clipboard for a few seconds), then in the terminal paste with **Cmd+V** and Enter. **Never** write the value in the command line (`ml secret-set google myvalue`): it would stay in your shell history.
+**Check:** `ml secret` lists the **names** (never the values). All eight are there. If you want a value test, use one you can verify safely (for example launch the command that uses it), not by printing it.
+**If it goes wrong:** *not a good name* → letters, digits, `_ . -` only. A wrong value → run `ml secret-set NAME` again: the old value is replaced.
+**Undo:** Keychain Access → search `justtothepoint-toolkit` → delete that one entry.
+
+### M5. Doctor
+**Do:**
+```
+ml doctor
+```
+**Check:** every line is ✔. Remaining `!` lines are about **paths** (Part 1 of `portability.md`): the username is the same (`nmaximo7`), so `/Users/nmaximo7/macOS/...` are valid; a `!` for something that arrives later (Ollama, Docker) is expected until it runs.
+**If it goes wrong:** copy me the `!` lines.
+
+### M6. The other login agents (read first, then start)
+**What:** the stow package `launchagents` put `.plist` files in `~/Library/LaunchAgents`; **stow does not start them** (I7). **Why read first:** a login agent runs a program on its own; you should know which ones.
+**Do:**
+```
+ls ~/Library/LaunchAgents
+launchctl list | grep -v com.apple | head -30
+```
+**Check:** you recognise every file (your own, e.g. the Ollama one that keeps `0.0.0.0:11434`, Syncthing or mylauncher). Send me the list: I will give you the exact `launchctl bootstrap` line for each, because the label is inside each file.
+**Do (one agent, after we agree):**
+```
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/FILE.plist
+launchctl print gui/$(id -u)/LABEL | head -8
+```
+**Check:** `state = running` (or `waiting`, for scheduled jobs).
+**If it goes wrong:** `Bootstrap failed: 5` usually means it is already loaded: `launchctl print` it. **Undo:** `launchctl bootout gui/$(id -u)/LABEL`.
+
+### M7. Final check of the day
+**Do:** restart the Mac once. **Check:** after login the launcher answers to Command+D, Syncthing runs, AeroSpace tiles windows. If one fails, it is the one whose permission or agent step you skipped.
+
+---
+
+## Part N to O — The outline (DRAFT, in the order that is fixed)
 
 The order cannot change, each step needs the previous one: **Xcode Command Line Tools → Homebrew → Brewfile → repository → stow → Oh My Zsh → checks**, with the SSH key, Syncthing, the secrets and the permissions fitted where they have to go. Items marked ★ are things you may forget; I add them so you do not have to remember.
 
@@ -1737,7 +1812,7 @@ The order cannot change, each step needs the previous one: **Xcode Command Line 
 | **J** | Oh My Zsh | **WRITTEN: see Part J above** |
 | **K** | The new SSH key | **WRITTEN: see Part K above** |
 | **L** | Syncthing, the database and the app logins | **WRITTEN: see Part L above** |
-| **M** | Secrets and mylauncher | `ml import`/`setup.sh`; `ml secret-set` for each name; `ml doctor` |
+| **M** | mylauncher, the secrets and the login agents | **WRITTEN: see Part M above** |
 | **N** | The rehearsal | the whole thing first in a free macOS virtual machine (Tart) or a fresh Mac user, to find mistakes before the real day |
 | **O** | Verification and the two weeks | compare inventories (old/new), a checklist of "does it work" (hotkey, Espanso, AeroSpace, docker searx, bankinter, youtube...), what to do before you wipe the old Mac |
 

@@ -428,10 +428,22 @@ class GuideStaysTrue(unittest.TestCase):
             self.assertIn(phrase, part)
         self.assertTrue((ROOT / "migration" / "stow-prepare.sh").is_file())
 
+    def test_part_m_secrets_are_never_typed_on_the_command_line(self):
+        steps = re.findall(r"^### (M\d+)\.", self.doc, flags=re.M)
+        self.assertEqual(steps, [f"M{i}" for i in range(1, 8)])
+        part = self.doc.split("## Part M —")[1].split("## Part N to O")[0]
+        for block in re.split(r"^### ", part, flags=re.M)[1:]:
+            self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+        for phrase in ("bash ~/macOS/mylauncher/setup.sh", "ml secret-set google", "**hides**", "shell history", "ml doctor",
+                       "launchctl bootstrap", "launchctl bootout", "Only on the NEW Mac", "keypasswd", "bankinterPassword"):
+            self.assertIn(phrase, part)
+        self.assertNotIn("secret-set google myvalue\n", part.replace("`ml secret-set google myvalue`", ""))
+        self.assertNotIn("rm -rf", part)
+
     def test_part_l_syncthing_is_receive_only_and_never_reverts(self):
         steps = re.findall(r"^### (L\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"L{i}" for i in range(1, 10)])
-        part = self.doc.split("## Part L —")[1].split("## Part M to O")[0]
+        part = self.doc.split("## Part L —")[1].split("## Part M —")[0]
         for block in re.split(r"^### ", part, flags=re.M)[1:]:
             self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
         for phrase in ("Receive Only", "**Never click it.**", "/Users/nmaximo7/macOS", "Introducer", "stow -v -d ~/macOS -t ~ KeePassXC",

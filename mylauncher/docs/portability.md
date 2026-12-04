@@ -1,6 +1,6 @@
 # portability.md — can I copy mylauncher to another Mac? (self-contained audit)
 
-Written for a novice. Version of this text: mylauncher 0.19.41 (Step 20.38). Your wish (Step 20.22): *"a package fully contained (source, conf, docs...) that I can transfer between systems; whenever possible everything lives inside the mylauncher folder; if something cannot, tell me."* This page is that audit. **Rule from now on:** new work goes inside the folder; whatever cannot is listed here.
+Written for a novice. Version of this text: mylauncher 0.19.42 (Step 20.39). Your wish (Step 20.22): *"a package fully contained (source, conf, docs...) that I can transfer between systems; whenever possible everything lives inside the mylauncher folder; if something cannot, tell me."* This page is that audit. **Rule from now on:** new work goes inside the folder; whatever cannot is listed here.
 
 ## 1. What is already self-contained (everything in the folder)
 Source (`cli/`, `app/`, `tools/`), settings (`conf/`, `defaults/`), docs (`docs/`), tests (`tests/`), the Tor compose file (`docker/tor/compose.yaml`), the fixed copies of your scripts (`extras/`), `setup.sh`, `merge_conf.py`. Zip the folder (without `.venv/` and `__pycache__/`) and it is complete.

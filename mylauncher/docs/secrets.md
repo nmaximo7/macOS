@@ -1,6 +1,6 @@
 # secrets.md — passwords and keys in the macOS Keychain
 
-Written for a novice. Version of this text: mylauncher 0.19.41 (Step 20.38). Code: `cli/mysecret.py` (read its first lines: they explain the same).
+Written for a novice. Version of this text: mylauncher 0.19.42 (Step 20.39). Code: `cli/mysecret.py` (read its first lines: they explain the same).
 
 ## 1. The one rule
 **Every pair (name, value) lives in the macOS Keychain, and only there.** Example: name `google`, value `password_of_google`. The Keychain is the encrypted store of macOS (the app "Keychain Access" shows it). The launcher uses the program `security` that comes with every Mac.
