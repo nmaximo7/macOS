@@ -428,10 +428,22 @@ class GuideStaysTrue(unittest.TestCase):
             self.assertIn(phrase, part)
         self.assertTrue((ROOT / "migration" / "stow-prepare.sh").is_file())
 
+    def test_part_l_syncthing_is_receive_only_and_never_reverts(self):
+        steps = re.findall(r"^### (L\d+)\.", self.doc, flags=re.M)
+        self.assertEqual(steps, [f"L{i}" for i in range(1, 10)])
+        part = self.doc.split("## Part L —")[1].split("## Part M to O")[0]
+        for block in re.split(r"^### ", part, flags=re.M)[1:]:
+            self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+        for phrase in ("Receive Only", "**Never click it.**", "/Users/nmaximo7/macOS", "Introducer", "stow -v -d ~/macOS -t ~ KeePassXC",
+                       "shasum -a 256", "Only on the NEW Mac", "MacDatosMaster", "Accessibility", "Login Items"):
+            self.assertIn(phrase, part)
+        self.assertNotIn("--adopt ", part.replace("Never** use `--adopt`", ""))
+        self.assertNotIn("rm -rf", part)
+
     def test_part_k_new_ssh_key_never_copies_the_old_one(self):
         steps = re.findall(r"^### (K\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"K{i}" for i in range(1, 8)])
-        part = self.doc.split("## Part K —")[1].split("## Part L to O")[0]
+        part = self.doc.split("## Part K —")[1].split("## Part L —")[0]
         for block in re.split(r"^### ", part, flags=re.M)[1:]:
             self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
         for phrase in ("ssh-keygen -t ed25519", "ssh-add --apple-use-keychain", "pbcopy < ~/.ssh/id_ed25519.pub", "ssh -T git@github.com",

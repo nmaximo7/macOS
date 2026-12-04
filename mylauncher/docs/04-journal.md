@@ -512,3 +512,8 @@ Also: `docs/01-installation.md` got a troubleshooting bullet. The old test that 
 ## Step 20.37 — 2026-12-04 — Part K (the new SSH key)
 
 You ran J1 on the old Mac by mistake of mine: Part J did not say "new Mac only". Now Parts J and K start with **Only on the NEW Mac**. **New:** Part K (K1 to K7): new ed25519 key with passphrase, Keychain, public key to GitHub, remote switched to SSH, old key retired only in Part O. The old private key is never copied. The outline now starts at Part L.
+
+## Step 20.38 — 2026-12-04 — Part L (Syncthing, the database, the app logins)
+
+**New:** Part L (L1 to L9). The new Mac accepts `macOS dotfiles` as **Receive Only** (it cannot send changes during the overlap; the button *Revert Local Changes* is never clicked because it deletes), pointing at the existing clone; the old Mac only adds a device (no file edited). KeePassXC is linked with stow after the folder arrives and checked with `shasum`. The folders of `MacDatosMaster` are **not shared yet** (decision: the drive is one object; Part O). Permissions and Login Items listed. The outline now starts at Part M.
+**Untested here:** all Syncthing screens are described from its documentation, not from your Mac; wording of buttons may differ slightly.

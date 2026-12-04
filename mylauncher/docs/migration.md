@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.40 (Step 20.37). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) and Parts C to K are complete. Parts L to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
+Version of this text: mylauncher 0.19.41 (Step 20.38). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) and Parts C to L are complete. Parts M to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
@@ -1622,7 +1622,106 @@ git push
 
 ---
 
-## Part L to O — The outline (DRAFT, in the order that is fixed)
+## Part L — Syncthing, the database and the app logins
+
+**Only on the NEW Mac, after Part K** (the old Mac only gets two clicks in L3). This is the part with most clicking; each step is small. **Rules that hold for the whole part:** the old Mac is **frozen** (C14: nothing is edited there); you never click **Revert Local Changes** in Syncthing (see L4); and you do not hurry: Syncthing may need hours for the 3 GB `tools` folder, and that is fine.
+
+### L1. Before you start Syncthing: two checks
+**What:** confirm the two things that make this part safe. **Why:** Syncthing is a *copy machine*: with a wrong ignore list it copies junk, with an unfrozen old Mac it copies two different versions of a file against each other.
+**Do:**
+```
+tail -4 ~/macOS/.stignore
+ls -a ~/macOS | head -30
+```
+**Check:** the last lines of `.stignore` show the comment and `.git` (G3). The list shows the **repository** folders (`Espanso scripts mylauncher myPython zsh ssh ...`) and does **not** yet show `claude`, `docs`, `KeePassXC` or `tools`: those arrive in L5. You also know that the old Mac is frozen (C14).
+**If it goes wrong:** no `.git` line → repeat G3 before anything else.
+**Undo:** nothing (read only).
+
+### L2. Start Syncthing and write down this Mac's ID
+**What:** start the app, set a GUI password, remove the sample folder, copy the Device ID. **Why:** the **Device ID** is how the old Mac recognises this Mac; the sample folder `Default Folder` (in `~/Sync`) would just stay there empty; the password stops another program on this Mac from changing your Syncthing.
+**Do:** start the Syncthing app (the one the Brewfile installed; Spotlight → *Syncthing*), then menu bar icon → **Open** (it opens `http://127.0.0.1:8384`).
+1. **Actions → Settings → GUI:** set *GUI Authentication User* and a *Password* (store it in KeePassXC), **Save**.
+2. **Default Folder** → **Edit → Remove** (it is empty; nothing of yours is in it).
+3. **Actions → Show ID:** the long text is the Device ID; click it to copy. Send it to yourself (e.g. LocalSend or paste it in a note on the **old** Mac): an ID is not a secret key, but it identifies this Mac, so it does not go to public places.
+**Check:** the page shows **no** folder and **no** remote device. This Mac's name (top right, *This Device*) is `macOS-new`.
+**If it goes wrong:** the page does not open → the app is not running: start it again; check that nothing else uses port 8384.
+**Undo:** Actions → Shut down.
+
+### L3. On the OLD Mac: add the new Mac (two clicks, no file is edited)
+**What:** tell the old Mac that this new device exists and may receive **one** folder. **Why:** Syncthing never shares anything without a mutual agreement; adding a device only changes Syncthing's own settings, not your files, so the freeze of C14 is not broken.
+**Do (old Mac, `http://127.0.0.1:8384`):** **Add Remote Device** → paste the Device ID → name `macOS-new` → leave *Introducer* **off** → tab **Sharing**: tick **only** the folder `macOS dotfiles` → **Save**.
+**Do NOT:** share any folder of `MacDatosMaster` (L7 explains why), and do not tick *Auto Accept*.
+**Check:** the old Mac shows `macOS-new` in the device list ("Disconnected" or "Connected").
+**If it goes wrong:** remove the device (Edit → Remove) and repeat; nothing was copied yet.
+**Undo:** on the old Mac: device → Edit → **Remove**.
+
+### L4. On the new Mac: accept the folder, as Receive Only
+**What:** accept `macOS dotfiles`, pointing it at the clone you already have in `~/macOS`, and make this Mac **only receive**. **Why:** during the overlap (G4) the new Mac must not be able to send changes to the old one; *Receive Only* guarantees it. The clone and the old Mac's files are identical, so Syncthing sees them as the same and only downloads what is missing.
+**Do (new Mac):** a banner asks *macOS-old wants to share folder "macOS dotfiles"* (or the old Mac asks to add a device first: accept both) → **Add** → fill:
+* **Folder Path:** `/Users/nmaximo7/macOS` (**exactly this**, the existing folder);
+* tab **Ignore Patterns:** you already see the text of your `.stignore` (G3); do not change it;
+* tab **Advanced → Folder Type:** **Receive Only**;
+* **Save**.
+**Check:** the folder appears as *Scanning*, then *Syncing*, finally **Up to Date**. Folder Type shows *Receive Only*.
+**The trap (read it once):** a Receive Only folder shows a button **Revert Local Changes**. It makes the folder equal to the old Mac by **deleting** what only this Mac has. **Never click it.** If the folder says *Locally Changed Items*, tell me which files and wait; they are most likely harmless (a file Oh My Zsh, stow or an app created in `~/macOS`).
+**If it goes wrong:** *Folder path is not accessible* or *Folder marker missing* → the path has a typo: Edit → fix the path. **Undo:** folder → **Edit → Remove** (removes only Syncthing's entry; no file is deleted).
+
+### L5. Wait, and check what arrived
+**What:** the private folders come now: `claude/`, `docs/` (your Obsidian vault), `KeePassXC/`, `tools/` (3 GB). **Do:** nothing, wait until the folder says **Up to Date** (the old Mac must stay on and awake, so Syncthing can send).
+**Check:**
+```
+ls ~/macOS
+du -sh ~/macOS/claude ~/macOS/docs ~/macOS/KeePassXC ~/macOS/tools
+git -C ~/macOS status -sb | head -3
+```
+The four folders exist with sizes near the old Mac (`claude` ~ 280 MB, `docs` ~ 110 MB, `KeePassXC` ~ 4 MB, `tools` ~ 3 GB); `git status` prints only `## main...origin/main` (the four folders are not in git: the `.gitignore` of Part A guarantees it).
+**If it goes wrong:** *Out of Sync Items* that do not go down in an hour → copy me the list. **Never** use `--adopt`, `rm` or *Revert* to "tidy up".
+**Undo:** nothing (only copies arrived).
+
+### L6. KeePassXC: link the database and open it
+**What:** the database arrived in `~/macOS/KeePassXC` (L5); now the folder link of Part I (I2) is made for it. **Why:** KeePassXC saves by replacing the file, so `~/Documents/Passwords` must be a link to the **folder** (I2).
+**Do:**
+```
+bash ~/macOS/mylauncher/migration/stow-prepare.sh
+stow -nv -d ~/macOS -t ~ KeePassXC
+```
+The first must say `already linked ...`, `to move 0`, `MANUAL 0` (if it wants to move something, read the line: that is the purpose of the script, nothing is moved without `--run`). In the second, no `CONFLICT`. Then the real one:
+```
+stow -v -d ~/macOS -t ~ KeePassXC
+/bin/ls -ld ~/Documents/Passwords
+shasum -a 256 ~/Documents/Passwords/passwords.kdbx /Volumes/MacDatosMaster/_migration/passwords.kdbx
+```
+**Check:** `/bin/ls -ld` shows `~/Documents/Passwords -> ../macOS/KeePassXC/Documents/Passwords`; the two `shasum` lines print **the same** 64-character code (the database equals the copy of C8; if the drive is not plugged in, skip the second path and say so). Open **KeePassXC → Open existing database** → `~/Documents/Passwords/passwords.kdbx` → your master password (and key file, if you use one).
+**If it goes wrong:** different `shasum` → **do not save anything in KeePassXC**; tell me. **Undo:** `stow -D -d ~/macOS -t ~ KeePassXC`.
+
+### L7. The folders of `MacDatosMaster`: not now (decision)
+**What:** `justtothepoint`, `myNewPython`, `nixosDotfiles`, `myArchDotfiles`, `Redemption Church` stay **as they are** during the overlap. **Why:** their data lives **on the drive**, and the drive is one object: if you plug it into the new Mac while the old Mac is still syncing it, two Macs would both guard the same files for the mirrors. That is the kind of double ownership this guide avoids. **When:** Part O, when the old Mac is retired: plug the drive in, share those folders from the new Mac to the mirrors, with the same folder IDs, so nothing is copied twice.
+**Check:** you did not share them in L3. **Undo:** nothing.
+
+### L8. Obsidian, Zen/Chrome, Tailscale, Deskflow
+Do one at a time; each has a Check.
+* **Obsidian:** *Open folder as vault* → `~/macOS/docs` (wait until L5 says Up to Date). **Check:** your notes (Agenda, ComplexAnalysis...) are listed. Plugins may ask *Trust author and enable*: answer only for plugins you know you use.
+* **Zen and Chrome:** log in to the browser account; **Check:** bookmarks and extensions arrive (a login ends with sync switched on, which you verified in C12).
+* **Tailscale:** log in; approve the VPN configuration. **Check:** `tailscale status` (or the menu) lists `macOS-new` and your other devices.
+* **Deskflow:** client of `192.168.1.12`, TLS off, screen name as in H4. **Check:** the mouse crosses to the other screen.
+**If it goes wrong:** copy me the message; none of these changes a file of `~/macOS`.
+
+### L9. Permissions and Login Items (★ the things people forget)
+**What:** macOS asks, per app, for permission to control the Mac. **Why:** a hotkey app without it silently does nothing, and that looks like a bug.
+**Do:** System Settings → Privacy & Security, and tick the apps **only when they are listed or asked**:
+| App | Permission |
+|---|---|
+| AeroSpace, KeyClu | **Accessibility** |
+| Deskflow | **Accessibility** (and **Input Monitoring** if it asks) |
+| Ghostty | none by default; only if a feature asks |
+| mylauncher | Part M tells you |
+Then **General → Login Items & Extensions:** the apps that start at login on the old Mac (compare with its list: on the old Mac, open the same page and write the names down; this is read only) are switched on here too, Syncthing included.
+**Check:** after a restart, AeroSpace tiles windows and Syncthing is running without you starting it.
+**If it goes wrong:** an app is listed but does not work → switch its permission off and on again, then restart the app. **Undo:** switch the permission off.
+
+---
+
+## Part M to O — The outline (DRAFT, in the order that is fixed)
 
 The order cannot change, each step needs the previous one: **Xcode Command Line Tools → Homebrew → Brewfile → repository → stow → Oh My Zsh → checks**, with the SSH key, Syncthing, the secrets and the permissions fitted where they have to go. Items marked ★ are things you may forget; I add them so you do not have to remember.
 
@@ -1637,7 +1736,7 @@ The order cannot change, each step needs the previous one: **Xcode Command Line 
 | **I** | Stow, safely | **WRITTEN: see Part I above** |
 | **J** | Oh My Zsh | **WRITTEN: see Part J above** |
 | **K** | The new SSH key | **WRITTEN: see Part K above** |
-| **L** | Syncthing and the app logins | the new Mac is a *new device*: accept it on the old Mac; share `macOS` **with a `.stignore`** (`.venv`, caches) and the folders of `MacDatosMaster`; log in to Zen, Raycast, Tailscale, KeePassXC (open the database), Obsidian; the ★ privacy permissions (Accessibility, Input Monitoring, Screen Recording, Automation) for Ghostty, Raycast, AeroSpace, Espanso, mylauncher; ★ Login Items |
+| **L** | Syncthing, the database and the app logins | **WRITTEN: see Part L above** |
 | **M** | Secrets and mylauncher | `ml import`/`setup.sh`; `ml secret-set` for each name; `ml doctor` |
 | **N** | The rehearsal | the whole thing first in a free macOS virtual machine (Tart) or a fresh Mac user, to find mistakes before the real day |
 | **O** | Verification and the two weeks | compare inventories (old/new), a checklist of "does it work" (hotkey, Espanso, AeroSpace, docker searx, bankinter, youtube...), what to do before you wipe the old Mac |
