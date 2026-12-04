@@ -420,13 +420,38 @@ class GuideStaysTrue(unittest.TestCase):
     def test_part_i_documents_stow_with_the_safety_rules(self):
         steps = re.findall(r"^### (I\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"I{i}" for i in range(1, 8)])
-        part = self.doc.split("## Part I —")[1].split("## Part J to O")[0]
+        part = self.doc.split("## Part I —")[1].split("## Part J —")[0]
         for block in re.split(r"^### ", part, flags=re.M)[1:]:
             self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
         for phrase in ("stow-prepare.sh", "--no-folding", "stow -D", "Never `stow --adopt`", "**Never** answer a conflict with `--adopt`",
-                       "--fold-packages", "MOVED.txt", "drwx------", "/bin/ls -l", "Oh My Zsh is not installed yet", "folder links", "is never used on the old Mac"):
+                       "--fold-packages", "MOVED.txt", "drwx------", "/bin/ls -l", "Oh My Zsh is not installed yet", "no error", "folder links", "is never used on the old Mac"):
             self.assertIn(phrase, part)
         self.assertTrue((ROOT / "migration" / "stow-prepare.sh").is_file())
+
+    def test_part_k_new_ssh_key_never_copies_the_old_one(self):
+        steps = re.findall(r"^### (K\d+)\.", self.doc, flags=re.M)
+        self.assertEqual(steps, [f"K{i}" for i in range(1, 8)])
+        part = self.doc.split("## Part K —")[1].split("## Part L to O")[0]
+        for block in re.split(r"^### ", part, flags=re.M)[1:]:
+            self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+        for phrase in ("ssh-keygen -t ed25519", "ssh-add --apple-use-keychain", "pbcopy < ~/.ssh/id_ed25519.pub", "ssh -T git@github.com",
+                       "git remote set-url origin git@github.com:nmaximo7/macOS.git", "never copied", "-rw-------", "Only on the NEW Mac"):
+            self.assertIn(phrase, part)
+        self.assertNotIn("pbcopy < ~/.ssh/id_ed25519 ", part)
+        self.assertNotIn("cat ~/.ssh/id_ed25519\n", part)
+        self.assertIn("Only on the NEW Mac", self.doc.split("## Part J —")[1].split("## Part K —")[0])
+
+    def test_part_j_oh_my_zsh_keeps_the_zshrc(self):
+        steps = re.findall(r"^### (J\d+)\.", self.doc, flags=re.M)
+        self.assertEqual(steps, [f"J{i}" for i in range(1, 6)])
+        part = self.doc.split("## Part J —")[1].split("## Part K —")[0]
+        for block in re.split(r"^### ", part, flags=re.M)[1:]:
+            self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+        for phrase in ("KEEP_ZSHRC=yes RUNZSH=no CHSH=no sh ~/omz-install.sh", "-o ~/omz-install.sh", ".zshrc.pre-oh-my-zsh",
+                       "type -a openclaw", "Do **not** run `omz update`", "/bin/ls -l ~/.zshrc"):
+            self.assertIn(phrase, part)
+        self.assertNotIn("| sh", part)
+        self.assertNotIn("rm -rf", part)
 
     def test_b9_6_openclaw_app_cask_without_force(self):
         b96 = self.doc.split("### B9.6.")[1].split("---")[0]

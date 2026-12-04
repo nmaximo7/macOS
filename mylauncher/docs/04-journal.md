@@ -501,3 +501,14 @@ Also: `docs/01-installation.md` got a troubleshooting bullet. The old test that 
 **Bug (mine):** on your old Mac `~/.config/ghostty` and `~/.config/aerospace` are FOLDER links into the repository, so the files inside look like real files. The script classified them as "real file, identical" and, with `--run`, would have moved them through the link, i.e. moved the repository's own files into a backup. Caught by the dry run, nothing was changed.
 **Fix:** a folder link into the repository now counts as "already linked" (and if it leads to a different file it is MANUAL); `move_away` refuses any non-link whose real path is inside the repository (second, independent protection). Two regression tests reproduce the exact situation. The guide (I1) records the incident and says `--run` is never used on the old Mac.
 **Lesson for the next scripts:** every script that moves files gets a dry-run rehearsal on a Mac whose real state I have seen.
+
+## Step 20.36 — 2026-12-04 — the `.zshrc` OpenClaw line, and Part J
+
+**Problem found in your pasted `.zshrc`:** OpenClaw had written `export PATH=".../.openclaw/bin:$PATH"` as line 1 of `~/macOS/zsh/.zshrc` (so also in the repository), putting its own launcher ahead of the npm `openclaw` the Gateway runs. **Fix:** line removed; `/opt/homebrew/bin` and `/opt/homebrew/sbin` are listed before `$path`, so Homebrew wins even if OpenClaw adds the line again. Verified by you: `type -a openclaw` lists `/opt/homebrew/bin/openclaw` first, no errors, repository already committed.
+**Correction (mine):** Part I7 said that Oh My Zsh errors appear until Part J. Wrong: the `.zshrc` loads it only if the folder exists; only the plugin aliases are missing. Fixed.
+**New:** Part J (J1 to J5), Oh My Zsh with `KEEP_ZSHRC=yes RUNZSH=no CHSH=no`, installer downloaded and read first. The outline now starts at Part K.
+**Untested here:** zsh syntax and the installer run (no zsh and no Mac in my container); that is why J1 to J5 each have a Check.
+
+## Step 20.37 — 2026-12-04 — Part K (the new SSH key)
+
+You ran J1 on the old Mac by mistake of mine: Part J did not say "new Mac only". Now Parts J and K start with **Only on the NEW Mac**. **New:** Part K (K1 to K7): new ed25519 key with passphrase, Keychain, public key to GitHub, remote switched to SSH, old key retired only in Part O. The old private key is never copied. The outline now starts at Part L.

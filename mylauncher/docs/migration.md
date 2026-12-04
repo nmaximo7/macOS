@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.38 (Step 20.35). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) are complete. Parts C to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
+Version of this text: mylauncher 0.19.40 (Step 20.37). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) and Parts C to K are complete. Parts L to O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
@@ -1465,7 +1465,7 @@ bash ~/macOS/mylauncher/migration/stow-prepare.sh
 **Undo:** `stow -D -d ~/macOS -t ~ PACKAGE` removes only the links of that package. Then put back the files of `~/stow-backup-DATE` if you want the Mac's own versions.
 
 ### I7. What stow does NOT do (so you are not surprised)
-* **Oh My Zsh is not installed yet** (Part J). Your `.zshrc` expects it, so a new terminal prints one or two errors about it until Part J: **expected, harmless**.
+* **Oh My Zsh is not installed yet** (Part J). Your `.zshrc` only loads it if the folder exists, so a new terminal prints **no error**; you just miss the plugin aliases (`gst`, `ga`...) until Part J. The Starship prompt, fzf and zoxide come from the Brewfile and work already.
 * **`~/.zprofile`** (the `brew shellenv` line of F3) is a local file, not in the repository: leave it.
 * **Launch agents:** stow puts the `.plist` in `~/Library/LaunchAgents`, but that does **not** start the job (Part M does).
 * **Ghostty, AeroSpace, btop** read their configuration the next time they start.
@@ -1474,7 +1474,155 @@ bash ~/macOS/mylauncher/migration/stow-prepare.sh
 
 ---
 
-## Part J to O — The outline (DRAFT, in the order that is fixed)
+## Part J — Oh My Zsh
+
+**Only on the NEW Mac, after Part I.** The old Mac already has Oh My Zsh: do nothing here on it.
+
+Oh My Zsh is a folder of zsh helpers (`~/.oh-my-zsh`) that your `.zshrc` loads. Your `.zshrc` uses its plugins `git brew macos python pip sudo extract web-search` and an empty theme (the prompt comes from Starship). Nothing in it is personal: it is downloaded fresh, never copied from the old Mac. **Where we are:** Part I is done, so `~/.zshrc` is a stow link into `~/macOS/zsh/.zshrc`.
+
+**The danger of this part:** Oh My Zsh's own installer, if you run it with its defaults, **moves your `.zshrc` away** (to `.zshrc.pre-oh-my-zsh`) and writes its own template, and it may run `chsh` (which asks for your password). Three variables tell it not to. I read the official installer to be sure of them (2026-12-04): `KEEP_ZSHRC=yes` keeps your `.zshrc`, `RUNZSH=no` does not open a new shell in the middle of the install, `CHSH=no` does not change your login shell (it is already zsh on a Mac).
+
+### J1. Check that it is not there yet
+**What:** make sure `~/.oh-my-zsh` does not exist. **Why:** the installer aborts if it exists (that is a safety, not a bug), so we know where we stand.
+**Do:**
+```
+ls -d ~/.oh-my-zsh
+/bin/ls -l ~/.zshrc
+```
+**Check:** the first command says `No such file or directory`; the second shows `~/.zshrc -> macOS/zsh/.zshrc` (a link).
+**If it goes wrong:** if `~/.oh-my-zsh` exists, **stop** and tell me: do not delete it, we decide together.
+**Undo:** nothing (read only).
+
+### J2. Download the installer and read it
+**What:** save the installer as a file first, do not pipe it into `sh`. **Why:** you can read what will run, and a half-finished download cannot run by accident.
+**Do:**
+```
+curl -fsSL -o ~/omz-install.sh https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh
+wc -l ~/omz-install.sh
+grep -n "KEEP_ZSHRC\|RUNZSH\|CHSH" ~/omz-install.sh | head -20
+```
+**Check:** `wc -l` prints a few hundred lines (not 0) and `grep` shows the three variables.
+**If it goes wrong:** no file or 0 lines: check the network and repeat. Do not run an empty or strange file.
+**Undo:** `rm ~/omz-install.sh` (a file you created, safe).
+
+### J3. Run it with the three protections
+**Do:**
+```
+KEEP_ZSHRC=yes RUNZSH=no CHSH=no sh ~/omz-install.sh
+```
+**What happens:** it clones Oh My Zsh into `~/.oh-my-zsh` and stops. It does not touch your `.zshrc`. It must **not** ask for a password.
+**Check:**
+```
+ls ~/.oh-my-zsh | head -5
+/bin/ls -l ~/.zshrc
+ls ~/.zshrc.pre-oh-my-zsh
+```
+The folder has files (`oh-my-zsh.sh`, `plugins`...), `~/.zshrc` is **still** the link, and the last command says `No such file or directory` (the installer did not move your file).
+**If it goes wrong:** if `.zshrc.pre-oh-my-zsh` exists, the protection failed: copy the output to me; your file is in that backup and the repository copy `~/macOS/zsh/.zshrc` is untouched, so `git -C ~/macOS status` tells us at once.
+**Undo:** `mv ~/.oh-my-zsh ~/.oh-my-zsh.removed` (moves it away; nothing is deleted).
+
+### J4. Open a new terminal and check
+**Do:** open a new Ghostty window (or `exec zsh -l`), then:
+```
+echo $ZSH
+type -a openclaw
+git status -sb | head -1
+```
+**Check:** `echo $ZSH` prints `/Users/nmaximo7/.oh-my-zsh`; `type -a openclaw` still lists `/opt/homebrew/bin/openclaw` **first** (the fix of 2026-12-04 in your `.zshrc`); the prompt is Starship; no error lines. The plugins `git brew macos python pip sudo extract web-search` come with Oh My Zsh itself: there is nothing to install.
+**If it goes wrong:** copy the error lines to me. Until now, with no Oh My Zsh, only the plugin aliases were missing, nothing broke.
+**Undo:** as J3.
+
+### J5. Clean up and leave it alone
+**Do:**
+```
+rm ~/omz-install.sh
+git -C ~/macOS status -sb | head -3
+```
+**Check:** git shows no changes (Oh My Zsh lives outside the repository, in `~/.oh-my-zsh`, and is not committed). Do **not** run `omz update` during the migration: updating can wait until the new Mac is verified (Part O).
+**Undo:** nothing.
+
+---
+
+## Part K — The new SSH key
+
+**Only on the NEW Mac, after Part J.** On the old Mac you do nothing here. **Decision on record:** the old private key (`~/.ssh/id_ed25519`) is **never copied**. A private key that travels is a key that can leak; a new Mac gets a new key, and GitHub can know several keys at once, so the two Macs work side by side during the two weeks.
+
+**Where we are:** Part I made `~/.ssh` (mode 700) and linked `~/.ssh/config` from the repository. That file has settings only (it uses the Keychain), **no key**. The clone of Part G used HTTPS, which needs no key because the repository is public; **pushing** needs the key, and that is what this part adds.
+
+### K1. Check that there is no key yet
+**What:** look before creating. **Why:** `ssh-keygen` asks before overwriting, but we avoid the question altogether.
+**Do:**
+```
+ls -l ~/.ssh
+```
+**Check:** you see `config` (a link, `->` with `/bin/ls -l ~/.ssh/config`) and maybe `known_hosts`; **no** `id_ed25519`.
+**If it goes wrong:** if `id_ed25519` is already there, **stop** and tell me; do not overwrite it.
+**Undo:** nothing (read only).
+
+### K2. Create the key
+**What:** make an *ed25519* key pair: a **private** file (`id_ed25519`, never leaves this Mac) and a **public** file (`id_ed25519.pub`, safe to share, it is what GitHub gets). **Why a passphrase:** if someone ever copies the private file, the passphrase still protects it; the Keychain remembers it for you (K3), so you type it once.
+**Do** (one line; the text after `-C` is only a label):
+```
+ssh-keygen -t ed25519 -C "nmaximo7 new Mac 2026" -f ~/.ssh/id_ed25519
+```
+It asks for a passphrase twice. Use a **new** one (you may store it in KeePassXC). Nothing is shown while you type: that is normal.
+**Check:**
+```
+ls -l ~/.ssh/id_ed25519 ~/.ssh/id_ed25519.pub
+```
+The private file starts with `-rw-------` (only you can read it), the public one is `-rw-r--r--`.
+**If it goes wrong:** if `ssh-keygen` says the file exists, stop (see K1). Never paste the **private** file anywhere, not even to me.
+**Undo:** `mv ~/.ssh/id_ed25519 ~/.ssh/id_ed25519.removed; mv ~/.ssh/id_ed25519.pub ~/.ssh/id_ed25519.pub.removed` (moves, deletes nothing).
+
+### K3. Give the key to the macOS Keychain
+**What:** store the passphrase in the Keychain and load the key into the agent. **Why:** without this, every `git push` asks for the passphrase.
+**Do:**
+```
+ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+ssh-add -l
+```
+**Check:** the first asks the passphrase once and says `Identity added`; `ssh-add -l` lists one line ending with `(ED25519)`.
+**If it goes wrong:** `Could not open a connection to your authentication agent` → open a new Ghostty window (macOS starts the agent for you) and repeat.
+**Undo:** `ssh-add -d ~/.ssh/id_ed25519`.
+
+### K4. Give the PUBLIC key to GitHub
+**Do:**
+```
+pbcopy < ~/.ssh/id_ed25519.pub
+```
+Then in the browser: GitHub → your picture → **Settings → SSH and GPG keys → New SSH key**; Title `New Mac 2026`; Key type *Authentication Key*; paste with Cmd+V; **Add SSH key** (password or Touch ID).
+**Check:** the list shows **two** keys: the old one and `New Mac 2026`. The text you pasted starts with `ssh-ed25519 ` and is one line.
+**If it goes wrong:** if the paste starts with `-----BEGIN`, you copied the private file: **stop**, clear the clipboard (copy any other text) and tell me.
+**Undo:** in the same GitHub page, **Delete** next to `New Mac 2026`.
+
+### K5. Test the connection
+**Do:**
+```
+ssh -T git@github.com
+```
+The first time it asks `Are you sure you want to continue connecting`: compare the fingerprint with the one in https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints and, if equal, type `yes`.
+**Check:** `Hi nmaximo7! You've successfully authenticated, but GitHub does not provide shell access.` (GitHub never gives a shell: that sentence is the success message). A warning about the terminal type `xterm-ghostty` is harmless.
+**If it goes wrong:** `Permission denied (publickey)` → repeat K4 (wrong paste) and K3. `ssh -vT git@github.com` prints what ssh tries; send me the last 15 lines.
+**Undo:** nothing.
+
+### K6. Switch the repository to SSH and test a push
+**Do:**
+```
+cd ~/macOS
+git remote set-url origin git@github.com:nmaximo7/macOS.git
+git remote -v
+git push
+```
+**Check:** both `remote -v` lines show `git@github.com:nmaximo7/macOS.git`; `git push` says `Everything up-to-date` (nothing new yet). From now on `maintain-mac.sh --run --only git` works as on the old Mac, and its safety checker (`check-before-push.sh`) runs before every commit.
+**If it goes wrong:** `git remote set-url origin https://github.com/nmaximo7/macOS.git` goes back (read-only use works; pushing will not).
+**Undo:** same line as above.
+
+### K7. Later (Part O, not now): retire the old key
+**What:** when the new Mac has worked for two weeks and the old Mac is retired, delete the **old** key in GitHub (**Settings → SSH and GPG keys → Delete**). **Why:** a key of a Mac you no longer own is a door nobody watches. **Check:** the list shows only `New Mac 2026`.
+
+---
+
+## Part L to O — The outline (DRAFT, in the order that is fixed)
 
 The order cannot change, each step needs the previous one: **Xcode Command Line Tools → Homebrew → Brewfile → repository → stow → Oh My Zsh → checks**, with the SSH key, Syncthing, the secrets and the permissions fitted where they have to go. Items marked ★ are things you may forget; I add them so you do not have to remember.
 
@@ -1487,8 +1635,8 @@ The order cannot change, each step needs the previous one: **Xcode Command Line 
 | **G** | The repository (the clone) | **WRITTEN: see Part G above** |
 | **H** | The Brewfile | **WRITTEN: see Part H above** |
 | **I** | Stow, safely | **WRITTEN: see Part I above** |
-| **J** | Oh My Zsh | installed with `RUNZSH=no KEEP_ZSHRC=yes` so its installer does **not** overwrite the `.zshrc` you just linked |
-| **K** | The new SSH key | `ssh-keygen -t ed25519`, `ssh-add --apple-use-keychain`, add the public key to GitHub, `ssh -T git@github.com`, switch the repo remote to SSH, then delete the old key in GitHub |
+| **J** | Oh My Zsh | **WRITTEN: see Part J above** |
+| **K** | The new SSH key | **WRITTEN: see Part K above** |
 | **L** | Syncthing and the app logins | the new Mac is a *new device*: accept it on the old Mac; share `macOS` **with a `.stignore`** (`.venv`, caches) and the folders of `MacDatosMaster`; log in to Zen, Raycast, Tailscale, KeePassXC (open the database), Obsidian; the ★ privacy permissions (Accessibility, Input Monitoring, Screen Recording, Automation) for Ghostty, Raycast, AeroSpace, Espanso, mylauncher; ★ Login Items |
 | **M** | Secrets and mylauncher | `ml import`/`setup.sh`; `ml secret-set` for each name; `ml doctor` |
 | **N** | The rehearsal | the whole thing first in a free macOS virtual machine (Tart) or a fresh Mac user, to find mistakes before the real day |
