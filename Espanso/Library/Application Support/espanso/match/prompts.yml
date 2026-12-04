@@ -9,6 +9,12 @@ matches:
   - trigger: ";psummarize"
     replace: "Please summarize the following text into its key points, using short bullet points, without losing any critical detail: $|$"
 
+  - trigger: ";prephrase"
+    replace: "Rephrase the following paragraph in 5 different ways, to avoid repetition, while keeping its meaning: [sentence to rephrase]"
+
+  - trigger: ";pproofreader"
+    replace: "Please proofread the following paragraph for spelling, grammar, and punctuation errors.  Make sure every sentence is clear and concise, and suggest improvements if you notice unclear phrasing. Retain the original tone and meaning: [sentence to proofread]"
+
   - trigger: ";pexpand"
     replace: "Please take the following short note and expand it into full, well-structured paragraphs, keeping the original meaning intact: $|$"
 
@@ -41,25 +47,5 @@ matches:
   - trigger: ";pcritique"
     replace: "Please give an honest, constructive critique of the following, pointing out both strengths and weaknesses, and concrete suggestions to improve it: $|$"
 
-  # --- Study & work ---
-  - trigger: ";pquiz"
-    replace: "Please turn the following notes into a short self-test quiz (question and answer format) so I can check my understanding: $|$"
-
-  - trigger: ";pstudyplan"
-    replace: "Please build a study plan for learning $|$ within the following timeframe, broken into daily or weekly milestones: "
-
-  - trigger: ";pmeeting"
-    replace: "Please turn the following rough meeting notes into a clean summary with a clear list of action items and owners if mentioned: $|$"
-
   - trigger: ";palttext"
     replace: "Please write concise, accessible alt-text for an image showing: $|$"
-
-  # --- Image generation ---
-  - trigger: ";pimgplayground"
-    replace: "Could you draw this character (leave it as it is) in a vibrant playground setting. The scene should be framed in a 16:9 aspect ratio, ensuring that the character is the focal point while still capturing the lively atmosphere of the playground. Include elements such as swings, slides, and other playground equipment to enhance the environment in 16:9 format, cartoon mode."
-
-  - trigger: ";pimgportrait"
-    replace: "Could you draw this character (leave it as it is) as a portrait in $|$ style, framed in a 1:1 aspect ratio, with the character as the sole focal point against a simple, complementary background."
-
-  - trigger: ";pimgscene"
-    replace: "Could you draw this character (leave it as it is) in a $|$ setting. Frame the scene in 16:9 aspect ratio, keeping the character as the focal point while capturing the atmosphere and key details of the environment, in cartoon mode."

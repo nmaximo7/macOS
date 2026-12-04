@@ -428,10 +428,36 @@ class GuideStaysTrue(unittest.TestCase):
             self.assertIn(phrase, part)
         self.assertTrue((ROOT / "migration" / "stow-prepare.sh").is_file())
 
+    def test_part_o_verifies_and_retires_safely(self):
+        steps = re.findall(r"^### (O\d+)\.", self.doc, flags=re.M)
+        self.assertEqual(steps, [f"O{i}" for i in range(1, 8)])
+        part = self.doc.split("## Part O —")[1].split("## The map of the parts")[0]
+        for block in re.split(r"^### ", part, flags=re.M)[1:]:
+            self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+        for phrase in ("inventory.sh", "Send & Receive", "**Pause**", "Edit → Remove", "Erase All Content and Settings", "Backups.backupdb",
+                       "Stop at the first failure", "Do NOT run** `ml daily-gospel-all`", "ml daily-gospel-all", "delete the old Mac's key", "Find My Mac"):
+            self.assertIn(phrase, part)
+        self.assertIn("The whole guide is written", self.doc)
+        self.assertIn("OPTIONAL and was NOT done", self.doc)
+        self.assertNotIn("rm -rf", part)
+        self.assertNotIn("sudo", part)
+
+    def test_part_n_rehearsal_has_safety_rules_and_cleanup(self):
+        steps = re.findall(r"^### (N\d+)\.", self.doc, flags=re.M)
+        self.assertEqual(steps, [f"N{i}" for i in range(1, 9)])
+        part = self.doc.split("## Part N —")[1].split("## Part O —")[0]
+        for block in re.split(r"^### ", part, flags=re.M)[1:]:
+            self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
+        for phrase in ("tart clone", "rehearsal-clean", "tart delete rehearsal", "Never run Syncthing in the VM", "Never push from the VM",
+                       "VM rehearsal", "admin", "FileVault", "Apple-silicon", "brew search tart", "df -h"):
+            self.assertIn(phrase, part.replace("**Never** push", "Never push").replace("**Never run Syncthing in the VM**", "Never run Syncthing in the VM"))
+        self.assertNotIn("curl", part)
+        self.assertNotIn("sudo", part)
+
     def test_part_m_secrets_are_never_typed_on_the_command_line(self):
         steps = re.findall(r"^### (M\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"M{i}" for i in range(1, 8)])
-        part = self.doc.split("## Part M —")[1].split("## Part N to O")[0]
+        part = self.doc.split("## Part M —")[1].split("## Part N —")[0]
         for block in re.split(r"^### ", part, flags=re.M)[1:]:
             self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
         for phrase in ("bash ~/macOS/mylauncher/setup.sh", "ml secret-set google", "**hides**", "shell history", "ml doctor",

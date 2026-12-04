@@ -522,3 +522,11 @@ You ran J1 on the old Mac by mistake of mine: Part J did not say "new Mac only".
 
 You ran L1 on the **old** Mac (you have no second Mac yet): the result is right for the old Mac (it has `claude`, `docs`... and the template's `.git` line is commented, the mirror decision). Parts D to M are for migration day; nothing has to be done on the old Mac for them.
 **New:** Part M (M1 to M7): Python check, `setup.sh`, the permission, the eight secrets typed again with a hidden prompt (never on the command line), `ml doctor`, the login agents read first and started one by one (the exact `launchctl` lines need the labels inside your `.plist` files: M6 asks for the list), a restart check. The outline now holds N and O.
+
+## Step 20.40 — 2026-12-04 — Part N (the rehearsal in a macOS virtual machine)
+
+Your `ls ~/Library/LaunchAgent` failed only because of a missing final **s** (`LaunchAgents`); nothing was wrong. **New:** Part N (N1 to N8): Tart VM from a clean image, a spare clone, the guide followed inside it, five safety rules (no real logins, no Syncthing, no real secrets, no push, user is `admin`), notes brought out, VM and test key deleted, and an honest list of what a VM cannot prove. **Untested:** Tart commands come from two web articles (2026-12-04), not from a run; the tap/image names may differ today, hence the "check first" lines. The outline now holds only Part O.
+
+## Step 20.41 — 2026-12-04 — Part O; the guide is complete; the rehearsal is dropped
+
+**Decision (yours):** no rehearsal. `brew info cirruslabs/cli/tart` said the tap was not added (not that it is deprecated); you judged it not worth it. Part N stays as optional text, marked NOT done. **New:** Part O (O1 to O7): four rules for a first run without rehearsal, inventory comparison, "does it work" checklist, switch Syncthing from Receive Only to Send & Receive (old Mac paused first), mirrors and `MacDatosMaster` folders handed to the new Mac, the two weeks, what to do before the old Mac is erased, loose ends. The outline became a map of all parts. **Untested:** everything in D to O is written without a second Mac.

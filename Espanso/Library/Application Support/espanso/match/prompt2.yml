@@ -49,6 +49,6 @@ matches:
         Provide the final output inside a clean code block so it is easy to copy and paste. Do not include conversational fluff before the prompt.
     - trigger: ";pthumbnail"
       replace: |
-        Create an eye-catching YouTube thumbnail using the image I uploaded as the base. \
+        Create an eye-catching YouTube thumbnail using the image I uploaded as the base.
         Add the title ‘Talk to Me’ in large, bold, easy-to-read text.
         Make sure the text stands out clearly and the design is clean and engaging, while keeping the main subject of the original image visible.

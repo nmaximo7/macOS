@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.42 (Step 20.39). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) and Parts C to M are complete. Parts N and O are an outline (marked DRAFT) that I will expand after you have run the inventory (Part B).** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why the big move is rehearsed first (Part N).
+Version of this text: mylauncher 0.19.44 (Step 20.41). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) and Parts C to O are complete. The whole guide is written.** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why Part O adds rules for a first run without a rehearsal (the optional rehearsal of Part N was not done).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
@@ -1796,27 +1796,210 @@ launchctl print gui/$(id -u)/LABEL | head -8
 
 ---
 
-## Part N to O — The outline (DRAFT, in the order that is fixed)
+## Part N — The rehearsal (a throw-away macOS virtual machine)
 
-The order cannot change, each step needs the previous one: **Xcode Command Line Tools → Homebrew → Brewfile → repository → stow → Oh My Zsh → checks**, with the SSH key, Syncthing, the secrets and the permissions fitted where they have to go. Items marked ★ are things you may forget; I add them so you do not have to remember.
+**Decision of 2026-12-04: this part is OPTIONAL and was NOT done.** On your Mac `brew info cirruslabs/cli/tart` answered *No available formula... requires the tap* (that only means the tap was not added yet, nothing is deprecated), and you judged the rehearsal not worth the time. It stays here for the day you change your mind; Part O has four compensating rules for a first run without rehearsal.
 
-| Part | Title | What it will contain |
+**Why this part exists:** you have **no second Mac**, and I cannot run anything on a Mac. A virtual machine (VM) is a *pretend Mac inside your real Mac*: you follow Parts E to K and M in it, **before** the real day, and every mistake of this guide (a wrong command, a missing line in the Brewfile, an unclear step) shows up where it costs nothing. You throw the VM away at the end.
+**Tool:** **Tart** (free for you: its licence, FSL-1.1, allows any use except selling a competing product). It needs an **Apple-silicon** Mac (yours is). **Sources I read (2026-12-04):** a [Tart how-to by osxdaily](https://osxdaily.com/2025/10/06/create-a-macos-tahoe-vm-with-tart/) and a [Tart guide by Starry Hope](https://www.starryhope.com/mac/tart-macos-linux-vms/). **Honest warning:** image names and the Homebrew tap of Tart have changed over time (the second source says the tap moved to `openai/tools`); that is why N2 and N3 tell you how to **check** before running, instead of trusting my line.
+
+**The five safety rules of the rehearsal (read once):**
+1. **Never sign in to your real accounts in the VM** (Apple ID, GitHub in the browser with your real password, Google, Tailscale, Syncthing). The VM is for commands, not for logins.
+2. **Never run Syncthing in the VM** (it would offer your real folders to a fake machine). Part L is **not** rehearsed.
+3. **No real secrets:** in M4 use a dummy such as `ml secret-set rehearsal-test` with a made-up value.
+4. **Never push from the VM** (G4). Reading and cloning are fine.
+5. The VM's user is **`admin`** (password `admin`), not `nmaximo7`: some paths in `conf/` say `/Users/nmaximo7`, so `ml doctor` will show `!` lines about paths: **expected**, and a good test of what the real day does *not* have.
+
+### N1. Is your Mac ready?
+**What:** check chip and free disk. **Why:** a macOS image is about 30 GB and grows when you install the Brewfile; you have 172 GB free, which is enough.
+**Do:**
+```
+uname -m
+df -h ~ | tail -1
+```
+**Check:** `arm64`; the free space is **at least 80 GB**.
+**If it goes wrong:** `x86_64` → Tart cannot run here: tell me and we rehearse differently. Less than 80 GB → free space first (`maintain-mac.sh` helps).
+**Undo:** nothing (read only).
+
+### N2. Install Tart (check before you run)
+**What:** install the VM tool with Homebrew. **Why check first:** as said above, the tap name can change.
+**Do:**
+```
+brew search tart
+brew info cirruslabs/cli/tart | head -5
+```
+Read the lines. If `cirruslabs/cli/tart` is shown with a version, install it:
+```
+brew install cirruslabs/cli/tart
+tart --version
+```
+If that tap says *No available formula* or is outdated, use the one that `brew search` shows (for example `openai/tools/tart`; Homebrew may ask you to run `brew trust` for a new tap: read what it says first).
+**Check:** `tart --version` prints a version number.
+**If it goes wrong:** copy me the error.
+**Undo:** `brew uninstall tart`.
+
+### N3. Create the rehearsal VM
+**What:** download a clean macOS image ("vanilla": no Homebrew, no developer tools: like a new Mac), make a VM from it, and keep a **clean spare copy**. **Why a spare:** a clone is instant and costs almost no disk (it shares the unchanged data), so if the rehearsal goes wrong you start again from the spare in seconds.
+**Do:** check the image name on the project's page (search the web for *cirruslabs macos-image-templates*; the *vanilla* images are listed there), then:
+```
+tart clone ghcr.io/cirruslabs/macos-tahoe-vanilla:latest rehearsal
+tart set rehearsal --cpu 4 --memory 8192 --disk-size 100
+tart clone rehearsal rehearsal-clean
+tart list
+```
+(Replace `tahoe` by the macOS name the page shows if it is newer.) The first command downloads about 30 GB: it can take a long time; do not interrupt it.
+**Check:** `tart list` shows `rehearsal` and `rehearsal-clean`.
+**If it goes wrong:** *403 DENIED* or *404* → the image name is wrong or moved: try the `macos-tahoe-base` image of the first source, or send me the message. A *disk full* error → N1.
+**Undo:** `tart delete rehearsal` and `tart delete rehearsal-clean`.
+
+### N4. Start it
+**Do:**
+```
+tart run rehearsal
+```
+A window opens with macOS. If the Setup Assistant appears, finish it quickly (user `admin`, password `admin`; skip Apple ID, Siri, analytics). Open **Terminal** in the VM.
+**Check:** in the VM's Terminal, `whoami` prints `admin`.
+**If it goes wrong:** the window stays black for a minute on the first start: wait. To stop: close the window or run `tart stop rehearsal` in a **Terminal of your real Mac**.
+**Undo:** `tart stop rehearsal`.
+
+### N5. Follow the guide inside the VM
+**What:** do **Parts E, F, G, H, I, J, K, M** in the VM, in that order, **exactly as written**, and write down every place where you hesitated or a command failed. **Why:** the point is to test the *text*, not you.
+**Differences you must expect (not mistakes):**
+* **Part D** (Setup Assistant, FileVault, computer name): skip; the VM has none of it.
+* **Part G** (clone): the clone is of the public repository, so it works; it has no `claude`, `docs`, `KeePassXC`, `tools` folders (those come from Part L, not rehearsed), so a few `ml doctor` lines say *missing*: expected.
+* **Part H:** big downloads (Docker Desktop, Ollama...). If it is too slow, rehearse `brew bundle check` and a **smaller Brewfile** (copy it, remove the heavy casks) and say so.
+* **Part I:** run the **dry run first**, as written; `stow-prepare.sh --run` is allowed here (it is exactly what the new Mac will do). KeePassXC is "not a folder yet: skipped": expected.
+* **Part K:** you may create the key and add it to GitHub with the title **`VM rehearsal`**; then **delete that key in GitHub** in N7. Do not push.
+* **Part M:** secrets only with a dummy value (rule 3).
+**Check:** at the end of each part you ran its **Check** lines and they matched. Keep a plain text file `~/rehearsal-notes.txt` in the VM with one line per problem: *part and step, what the text said, what happened, the error*.
+**If it goes wrong:** stop at the first failure and copy me the command and the whole output; do not "fix and continue" blindly, because then the real day inherits the problem. To start again from zero: `tart stop rehearsal`, `tart delete rehearsal`, `tart clone rehearsal-clean rehearsal`.
+**Undo:** the VM is the undo.
+
+### N6. Bring the notes out
+**What:** the notes file is the product of the rehearsal. **Do:** in the VM, `cat ~/rehearsal-notes.txt`, select and copy it (Cmd+C works between VM and Mac, or use `tart run --dir` / AirDrop-free alternatives I can explain). Send it to me.
+**Check:** I turn every line into a fix of the guide or a new Check, and I send you the corrected zip. A rehearsal with no notes is suspicious: tell me what went smoothly too.
+
+### N7. Throw the VM away (and the key)
+**Do:**
+```
+tart stop rehearsal
+tart delete rehearsal
+tart list
+```
+Keep `rehearsal-clean` only if you will rehearse again; otherwise `tart delete rehearsal-clean`. Then in GitHub: **Settings → SSH and GPG keys →** delete the key titled `VM rehearsal`.
+**Check:** `tart list` shows what you meant to keep; GitHub shows only your real keys.
+**If it goes wrong:** `tart prune --older-than=7` removes old downloaded images (read what it lists first).
+
+### N8. What a VM cannot prove (so you are not falsely reassured)
+* **FileVault, Touch ID, the Apple ID and iCloud**, anything about the Secure Enclave.
+* **Real hardware:** AeroSpace and Deskflow on real screens, sound, the Ollama speed and GPU, Time Machine to the external drive.
+* **Syncthing and the data folders (Part L), KeePassXC with your database, the real secrets (M4):** deliberately not rehearsed.
+* **Two Macs side by side:** the overlap of G4 and the freeze of C14 are routines of *you*, not of the VM.
+* **The Mac's own age:** the real new Mac may ship with a different macOS version than the VM image: its Setup Assistant screens can differ from Part D.
+**Check:** you read the list. What the VM **does** prove: the order of the parts, every command, the Brewfile, stow on a fresh home, Oh My Zsh with your `.zshrc`, the SSH key and `maintain-mac.sh` safety checks.
+
+---
+
+## Part O — Verification and the two weeks
+
+**On the NEW Mac, except O5 and O7 (old Mac).** **Decision of 2026-12-04:** the rehearsal of Part N is **not** done (the Tart tap was not installed on your Mac and you judged it not worth it; Part N stays as an optional reference). So this part is also where we **compensate**: the real day is the first run, therefore it has four extra rules.
+1. **Spread it over several days** (for example: D to F one day; G to J the next; K to M the third). Nothing in the guide needs to be done in one sitting, and the old Mac stays frozen meanwhile.
+2. **Stop at the first failure.** Copy me the command and the whole output; do not fix and continue.
+3. **Dry runs first, always** (`stow -n`, `stow-prepare.sh` without `--run`, `brew bundle check`): they change nothing.
+4. **Write down** every hesitation; I fix the text afterwards.
+
+### O1. Compare the two inventories
+**What:** run the read-only inventory on the new Mac and compare it with the old Mac's (saved in C4). **Why:** it is the objective answer to "did everything arrive?"; a missing program or an unlinked config shows up as a difference.
+**Do (new Mac):**
+```
+bash ~/macOS/mylauncher/migration/inventory.sh
+ls -t ~/mac-inventory-*.txt | head -2
+```
+**Check:** two files, the new one and (copied from the drive, `/Volumes/MacDatosMaster/_migration/`) the old one. **Send me both**: I read them side by side. Differences that are **expected**: computer name, dates, IP addresses, disk sizes, Ollama models (not copied), Docker images, OpenClaw state. Differences that are **bugs**: a program in the old list missing in the new one, a stow package not linked, a login agent missing.
+**If it goes wrong:** the script prints something odd → send me that section.
+**Undo:** nothing (read only).
+
+### O2. The "does it work" checklist
+**What:** use each thing once. **Why:** an app can be installed and still not work (a missing permission, a missing login). Tick each line; a failed line is a note for me, not a catastrophe.
+| Thing | How to test | You should see |
 |---|---|---|
-| **C** | The old Mac, last day | **WRITTEN: see Part C above** |
-| **D** | The new Mac, first boot | **WRITTEN: see Part D above** |
-| **E** | Xcode Command Line Tools | **WRITTEN: see Part E above** |
-| **F** | Homebrew | **WRITTEN: see Part F above** |
-| **G** | The repository (the clone) | **WRITTEN: see Part G above** |
-| **H** | The Brewfile | **WRITTEN: see Part H above** |
-| **I** | Stow, safely | **WRITTEN: see Part I above** |
-| **J** | Oh My Zsh | **WRITTEN: see Part J above** |
-| **K** | The new SSH key | **WRITTEN: see Part K above** |
-| **L** | Syncthing, the database and the app logins | **WRITTEN: see Part L above** |
-| **M** | mylauncher, the secrets and the login agents | **WRITTEN: see Part M above** |
-| **N** | The rehearsal | the whole thing first in a free macOS virtual machine (Tart) or a fresh Mac user, to find mistakes before the real day |
-| **O** | Verification and the two weeks | compare inventories (old/new), a checklist of "does it work" (hotkey, Espanso, AeroSpace, docker searx, bankinter, youtube...), what to do before you wipe the old Mac |
+| Terminal | open Ghostty | Starship prompt, no error lines; `type -a openclaw` lists `/opt/homebrew/bin/openclaw` first |
+| mylauncher | Command+D | the window opens; `ml doctor` all ✔ |
+| Secrets | `ml secret` | the 8 names |
+| AeroSpace | open two windows | they tile; the shortcuts you use work |
+| KeePassXC | open the database | your entries; the link `~/Documents/Passwords` is a folder link (L6) |
+| Syncthing | its web page | every folder *Up to Date* |
+| Git | `git -C ~/macOS status -sb` | `## main...origin/main`, clean |
+| Git push (only after O3) | `~/macOS/scripts/maintain-mac.sh --run --only git` | `check-before-push.sh: OK`, push OK |
+| Docker + SearXNG | start Docker Desktop, then `searx.sh` as you usually do | the search page answers (images download the first time) |
+| bankinter, youtube | the launcher commands you use | they run; a login in the browser is asked once |
+| OpenClaw | `openclaw --version`, `openclaw gateway status --deep`, then `bash ~/macOS/mylauncher/migration/openclaw-rebuild.sh` (dry run) | version as on the old Mac; Gateway running (after `openclaw onboard` and your logins); the rebuild list `ok` |
+| Ollama | `ollama pull qwen3.8:27b`, then `curl -s http://127.0.0.1:11434` | the model downloads; `Ollama is running` |
+| Tailscale, Deskflow, Obsidian | use them | as on the old Mac |
+| Time Machine | System Settings → General → Time Machine: choose `MacDatosMaster` | the first backup starts (FileVault is on, D3) |
+**Do NOT run** `ml daily-gospel-all` as a test: it is not a check, and you asked me never to run it.
+**Check:** you ticked every row, or wrote a note for each failure. **Send me the notes.**
 
-I will write each part with the *What / Why / Do / Check / If it goes wrong / Undo* format of Part A. Tell me which part you want first after the inventory; my suggestion is to go in the alphabetical order.
+### O3. Make the new Mac the working one
+**What:** only now, and only when O1 and O2 are good, stop being "receive only". **Why:** until now the new Mac could not send anything to the old one (L4, G4); from now on it is the Mac you work on.
+**Do (in this order):**
+1. **Old Mac:** Syncthing → folder `macOS dotfiles` → **Pause**. (Pausing deletes nothing: it freezes that Mac as your untouched backup, and it stops receiving what you do on the new one.)
+2. **New Mac:** Syncthing → folder `macOS dotfiles` → **Edit → Advanced → Folder Type: Send & Receive** → Save. The `.git` line stays in `.stignore`.
+**Check:** the folder is *Up to Date*; on the new Mac, `~/macOS/scripts/maintain-mac.sh --run --only git` works (O2 row). The overlap rule G4 is over: you may commit and push from the new Mac.
+**If it goes wrong:** switch the type back to *Receive Only* and send me what Syncthing says. **Undo:** the same setting.
+
+### O4. Give the Windows mirror (and Arch) their new source
+**What:** the mirrors `MyWindows` and `archlinux` get `macOS dotfiles` from the **new** Mac; the data folders of `MacDatosMaster` too. **Why:** otherwise the mirrors stay with the old Mac's last state.
+**Do:** on the new Mac, Syncthing → **Add Remote Device** for each mirror (their Device IDs are in the old Mac's Syncthing page → Edit device; they are not secret keys) → in the folder `macOS dotfiles` → **Edit → Sharing:** tick the mirrors. On **each mirror**, in its own Syncthing page: accept the new device `macOS-new`, then folder `macOS dotfiles` → **Edit → Sharing:** tick `macOS-new` (the folder already exists there, with the **same folder ID**, so Syncthing merges them: identical files are not copied again).
+**For the five folders of `MacDatosMaster`** (`justtothepoint`, `myNewPython`, `nixosDotfiles`, `myArchDotfiles`, `Redemption Church`): **first** on the old Mac, for each, **Edit → Remove** (it only removes Syncthing's entry, not a file) and eject the drive; plug the drive into the new Mac; add the folders there with the **same folder IDs (copy them from the C10 screenshot)** and the same paths under `/Volumes/MacDatosMaster/`; share them with the mirrors. **Never** have both Macs guarding the same drive at the same time (L7).
+**Check:** every folder is *Up to Date* on the three computers; no *Out of Sync* items that grow.
+**If it goes wrong:** stop and send me a screenshot. Do not delete anything to "clean up". **Undo:** *Remove* the folder entries on the new Mac (no file is deleted); re-add the old Mac's entries.
+
+### O5. The two weeks (on the old Mac: only read)
+**What:** use the new Mac for everything; keep the old one **off** or untouched. **Why:** it is your backup. If you miss something, you can still reach it.
+**Do:** every time you need something from the old Mac, write it in `~/missing-from-old-mac.txt` and tell me; I add it to the guide's lists.
+**Check:** after 14 days the list is empty or fully handled. **Rule:** do not wipe, sell or give away the old Mac before that (Part 0).
+
+### O6. What to do on the old Mac before it is erased
+**Do** (one by one; each has a Check):
+* **Last backup:** one more Time Machine backup, and the archive `_migration` on the drive is complete (C13). **Check:** the drive shows both. Do **not** copy `Backups.backupdb` anywhere.
+* **Nothing unpushed:** `git -C ~/macOS status -sb` and `git -C ~/macOS log origin/main..HEAD` show nothing (C3). **Check:** both empty.
+* **Two-factor codes** work on the new Mac and the phone (C9). **Check:** you logged in once to your three most important accounts.
+* **Sign out:** System Settings → your name → **Sign Out** (iCloud), switch **Find My Mac** off, sign out of the App Store and Messages. **Check:** the Mac no longer appears under your devices on iCloud.
+* **Erase:** System Settings → General → **Transfer or Reset → Erase All Content and Settings**. **Check:** it restarts at the Hello screen.
+**If it goes wrong:** do not erase until every Check above is green. There is no undo for the erase: that is why it is the **last** step.
+
+### O7. Close the loose ends
+**Do:**
+1. GitHub → Settings → SSH and GPG keys → **delete the old Mac's key** (K7). **Check:** only the new key is listed.
+2. In Syncthing on the mirrors, **Remove** the old Mac as a device; in Tailscale remove the old device from the admin page. **Check:** the lists show only current devices.
+3. Rename the new Mac to the name you want (System Settings → General → About → Name; D5), then restart Syncthing and Tailscale and check the names.
+4. Tell me: I mark the guide **finished** and store the final inventories as the new reference.
+**Undo:** keys and devices can be re-added at any time.
+
+---
+
+## The map of the parts (all written)
+
+The order cannot change, each step needs the previous one: **Xcode Command Line Tools → Homebrew → repository → Brewfile → stow → Oh My Zsh → checks**, with the SSH key, Syncthing, the secrets and the permissions fitted where they have to go. Items marked ★ are things you may forget; they are in the steps so you do not have to remember them.
+
+| Part | Title |
+|---|---|
+| **C** | The old Mac, last day |
+| **D** | The new Mac, first boot |
+| **E** | Xcode Command Line Tools |
+| **F** | Homebrew |
+| **G** | The repository (the clone) |
+| **H** | The Brewfile |
+| **I** | Stow, safely |
+| **J** | Oh My Zsh |
+| **K** | The new SSH key |
+| **L** | Syncthing, the database and the app logins |
+| **M** | mylauncher, the secrets and the login agents |
+| **N** | The rehearsal (optional; **not done**, decision of 2026-12-04) |
+| **O** | Verification and the two weeks |
+
+Every part uses the *What / Why / Do / Check / If it goes wrong / Undo* format of Part A.
 
 ### Decisions already taken (so they are on record)
 * Same username (`nmaximo7`) on the new Mac.
@@ -1827,6 +2010,7 @@ I will write each part with the *What / Why / Do / Check / If it goes wrong / Un
 * `~/macOS` is also a Syncthing folder; `claude/` and `KeePassXC/` are not in git and travel by Syncthing.
 * **2026-12-02:** the clone (Part G) comes **before** the Brewfile (Part H): the Brewfile is inside the repository. The new Mac ignores `.git` in its own `.stignore` (G3) and keeps its own clone; the old Mac is frozen before Syncthing starts there.
 * **2026-12-03:** the new Mac ignores `.git` (accepted); OpenClaw.app is used and comes from the Homebrew cask (B9.6); Deskflow stays with TLS off (your choice, not to be raised again); `KeePassXC` is stowed as a folder link (Part I2).
+* **2026-12-04:** the rehearsal (Part N) is **not** done; Part O adds four compensating rules. The `MacDatosMaster` Syncthing folders are shared from the new Mac only in Part O (O4).
 * **2026-12-02:** your Obsidian vault is `~/macOS/docs` (Syncthing); Deskflow is a client of `192.168.1.12` with TLS off; the personal folders (about 330 MB) are copied to `_migration/home-files` on the external drive (C11).
 
 ### A note on what I could not verify
