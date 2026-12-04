@@ -1,4 +1,3 @@
-export PATH="/Users/nmaximo7/.openclaw/bin:$PATH"
 # =============================================================================
 # ~/.zshrc  (stow package: zsh/.zshrc)   macOS, Apple Silicon, Ghostty, Starship
 #
@@ -40,7 +39,10 @@ if [[ -z $HOMEBREW_PREFIX ]]; then
 fi
 
 # Your own scripts first. This is a good place to put aliases and functions.
-path=("$HOME/bin" "$HOME/macOS/scripts" "$HOME/macOS/mylauncher/cli" "$HOME/.local/bin" $path)
+# /opt/homebrew/bin is listed BEFORE $path on purpose (2026-12-03): the OpenClaw app/installer keeps adding
+# ~/.openclaw/bin to PATH (it even wrote a line at the top of this file), and that launcher would hide the
+# npm `openclaw` that the Gateway runs. `typeset -U path` keeps only the FIRST copy of each folder.
+path=("$HOME/bin" "$HOME/macOS/scripts" "$HOME/macOS/mylauncher/cli" "$HOME/.local/bin" /opt/homebrew/bin /opt/homebrew/sbin $path)
 
 
 # =============================================================================
