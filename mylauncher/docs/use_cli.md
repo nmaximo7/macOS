@@ -52,6 +52,7 @@ ml secret                      every name = value (as it is)
 ml secret google               prints only the value:  password_of_google
 ml unlock keepassxc            opens passwords.kdbx with the Keychain secret of unlock.apps (also: ml unlock Passwords)
 ml tor start|stop|monitoring   Tor in Docker (see docker.md 11); `monitoring` checks your public IP and tor.monitor_urls through Tor
+ml container start|stop NAME   throw-away containers kasm, tor-browser, gimp, ubuntu, hollywood; stop always REMOVES them (see docker.md 12)
 ml adopt-scripts [--from DIR] [--force]  copy your *.sh/*.conf into scripts/ inside the folder and use them from there (portability.md)
 ml export [FILE] [--without-conf]  one zip of the whole folder + PORTABLE-CHECKLIST.md (secret NAMES only)
 ml import FILE [--to DIR] [--force]  unpack such a zip safely (no overwrite, no path tricks)

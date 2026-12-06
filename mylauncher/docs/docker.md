@@ -1,6 +1,6 @@
 # docker.md — Docker Desktop and SearXNG, from the launcher
 
-Written for a novice. Version of this text: mylauncher 0.19.44 (Step 20.41). Code: `cli/mysearxsearch.py` (the search), `conf/docker.json` (the list), `scripts/searx.sh` and `extras/mysearx.py` (copies for your own folders). Related: `use_gui.md` 4.6c, `05-troubleshooting.md` (the two Docker sections), `settings.md` (sections `docker` and `searx`), `secrets.md` (a different topic that lives next door).
+Written for a novice. Version of this text: mylauncher 0.19.45 (Step 20.42). Code: `cli/mysearxsearch.py` (the search), `conf/docker.json` (the list), `scripts/searx.sh` and `extras/mysearx.py` (copies for your own folders). Related: `use_gui.md` 4.6c, `05-troubleshooting.md` (the two Docker sections), `settings.md` (sections `docker` and `searx`), `secrets.md` (a different topic that lives next door).
 
 ## 1. What this page is about, in one minute
 **Docker Desktop** is an app that runs small, sealed programs called **containers**. You use it for one thing: a container with **SearXNG**, a private search engine. SearXNG asks Google, Brave, DuckDuckGo... for you and gives back the merged answer without trackers. It listens **only on your Mac**, at `http://localhost:8080/`.
@@ -16,6 +16,7 @@ The problem: Docker Desktop is heavy (it runs a whole virtual machine) and your 
 | `docker searx status` | is Docker up? is SearXNG up? does a JSON search work? |
 | `docker search_searx properties of groups` | **one polite search** in your SearXNG, printed in a terminal window (see 4) |
 | `docker tor start` / `docker tor stop` / `docker tor monitoring` | Tor proxy in Docker, your public IP and your website through it (section 11) |
+| `docker kasm start` / `stop`, `docker tor-browser start` / `stop`, `docker gimp start` / `stop`, `docker ubuntu start` / `stop`, `docker hollywood start` / `stop` | throw-away containers, always **removed** when stopped (section 12) |
 | `docker quit` | stops every container and quits Docker Desktop, without SearXNG |
 | `docker open` | opens the Docker Desktop app (typing `docker` alone shows the list, not the app) |
 
@@ -129,3 +130,19 @@ Websites (requested through Tor)
 3. **Honest limit:** the request leaves from a Tor exit node, and many sites (Cloudflare, banks) refuse those. A `403`, `429` or `503` may not mean your site is down; the report says so. For a trustworthy "is my site up?" also check from outside Tor.
 Settings: section `tor` (`port`, `monitor_urls`, `ip_check_url`, `timeout`, `start_wait`, `docker_wait`, `compose_file`) in `settings.md`.
 **Not tested on a real Mac:** Docker, the real image, the real Tor network (only fakes, and `compose.yaml` is checked for the local-only port).
+
+## 12. Throw-away containers (`docker kasm start`, ..., Step 20.42)
+Five containers you start and stop by name. **Every one is started with `--rm` and a fixed name (`ml-kasm`...), and `stop` removes it** (`docker stop`, then `docker rm -f`, then a check that it is gone), so a stopped one uses no memory, CPU or disk. Only the downloaded **image** stays (next start is fast; `docker image prune` frees the disk).
+
+| You type | Image | How it runs |
+|---|---|---|
+| `docker kasm start` / `stop` | `kasmweb/desktop:1.18.0` | background, `https://localhost:6901`, user `kasm_user`, password `password`; **a notification shows the address, user and password** |
+| `docker tor-browser start` / `stop` | `kasmweb/tor-browser:1.19.0` | same, port **6902** |
+| `docker gimp start` / `stop` | `kasmweb/gimp:1.19.0` | same, port **6903** |
+| `docker ubuntu start` / `stop` | `ubuntu:26.10` | an Ubuntu `bash` **in the terminal window** (`exit` closes it and removes the container); `stop` closes it from another window |
+| `docker hollywood start` / `stop` | `bcbcarl/hollywood` | the Hollywood screen in the terminal window (Ctrl+C closes it); `stop` from another window |
+
+**Two differences from the commands you gave me, and why:**
+1. The Kasm ones run in the **background** (`-d`) instead of `-it`: a desktop for the browser has no terminal to type in, and the window would stay busy.
+2. The port is published as **`127.0.0.1:6901:6901`** (only this Mac), not `6901:6901`. With the plain form anyone on your Wi-Fi could try the password `password` on a desktop that has a shell inside. The three web containers have their own ports (6901, 6902, 6903) so they can run together.
+The browser warns once about the certificate (Kasm makes its own): **Advanced > Continue**. The first start downloads the image (hundreds of MB to a few GB): be patient. **Not tested on a real Mac:** the images (I could not check that each one has an Apple-silicon version; if Docker says *no matching manifest*, tell me which), the notification (it uses your `notifications.method`; `ml notify-test` checks it). In a terminal: `ml container start kasm`, `ml container stop kasm`.

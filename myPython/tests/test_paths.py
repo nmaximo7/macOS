@@ -75,8 +75,13 @@ class MainExitCodes(unittest.TestCase):
         self.assertEqual(CC._counted(3, "link"), (CC.PROBLEMS, "3 link problem(s)"))
 
     def test_status_needs_attention(self):
-        flags = {s: CC.StepResult("k", "K", s).needs_attention for s in (CC.OK, CC.PROPOSAL, CC.PROBLEMS, CC.UNCHECKED, CC.ERROR)}
-        self.assertEqual(flags, {CC.OK: False, CC.PROPOSAL: False, CC.PROBLEMS: True, CC.UNCHECKED: True, CC.ERROR: True})
+        flags = {
+            s: CC.StepResult("k", "K", s).needs_attention
+            for s in (CC.OK, CC.PROPOSAL, CC.PROBLEMS, CC.UNCHECKED, CC.ERROR)
+        }
+        self.assertEqual(
+            flags, {CC.OK: False, CC.PROPOSAL: False, CC.PROBLEMS: True, CC.UNCHECKED: True, CC.ERROR: True}
+        )
 
     def test_crashing_step_does_not_stop_the_others(self):
         def boom(page, show_ok):
@@ -248,8 +253,10 @@ class NoPageGiven(unittest.TestCase):
     def run_quiet(self, settings, *args, **kwargs):
         """Run CC.main with these settings; return (exit code, everything it printed)."""
         printed = []
-        with mock.patch("myconfig.get_settings", return_value=settings), \
-                mock.patch.object(CC.console, "print", side_effect=lambda *a, **k: printed.append(str(a[0]) if a else "")):
+        with (
+            mock.patch("myconfig.get_settings", return_value=settings),
+            mock.patch.object(CC.console, "print", side_effect=lambda *a, **k: printed.append(str(a[0]) if a else "")),
+        ):
             code = CC.main(*args, **kwargs)
         return code, "\n".join(printed)
 
@@ -302,7 +309,9 @@ class NoPageGiven(unittest.TestCase):
         with mock.patch.object(CC, "main", return_value=0) as main:
             CC.cli(["p.md", "--provider", "ollama", "--model", "m", "--copy", "--no-save", "--include-index"])
         kw = main.call_args.kwargs
-        self.assertEqual(kw["expand_options"], {"provider": "ollama", "model": "m", "temperature": None, "copy": True, "save": False})
+        self.assertEqual(
+            kw["expand_options"], {"provider": "ollama", "model": "m", "temperature": None, "copy": True, "save": False}
+        )
         self.assertTrue(kw["include_index"])
 
     def test_cli_rejects_an_unknown_provider(self):
@@ -313,8 +322,8 @@ class NoPageGiven(unittest.TestCase):
 class ExpandStep(unittest.TestCase):
     def test_expand_is_the_last_step_and_can_be_selected(self):
         self.assertEqual(CC.STEP_KEYS[-1], "expand")
-        self.assertEqual(len(CC.STEP_KEYS), 8)
-        self.assertEqual(CC.STEP_KEYS[-2], "searx")  # the research must come BEFORE the rewrite that uses it
+        self.assertEqual(len(CC.STEP_KEYS), 7)
+        self.assertNotIn("searx", CC.STEP_KEYS)  # the research must come BEFORE the rewrite that uses it
 
     def test_provider_names_match_the_configuration(self):
         import myconfig
@@ -324,7 +333,15 @@ class ExpandStep(unittest.TestCase):
     def result(self, **kw):
         import content_expand as E
 
-        base = dict(text="t", provider="openrouter", model="m", words_before=10, words_after=30, seconds=1.0, saved_to=Path("/x/y.md"))
+        base = dict(
+            text="t",
+            provider="openrouter",
+            model="m",
+            words_before=10,
+            words_after=30,
+            seconds=1.0,
+            saved_to=Path("/x/y.md"),
+        )
         base.update(kw)
         return E.Expansion(**base)
 
@@ -336,8 +353,10 @@ class ExpandStep(unittest.TestCase):
         self.assertIn("/x/y.md", detail)
 
     def test_rewrite_with_warnings_is_a_problem(self):
-        with mock.patch("content_expand.expand_article", return_value=self.result(warnings=["placeholder"])), \
-                contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch("content_expand.expand_article", return_value=self.result(warnings=["placeholder"])),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             status, detail = CC._step_expand(Path("p.md"), True)
         self.assertEqual(status, CC.PROBLEMS)
         self.assertIn("1 issue", detail)
@@ -345,8 +364,12 @@ class ExpandStep(unittest.TestCase):
     def test_no_api_key_means_could_not_run(self):
         import content_expand as E
 
-        with mock.patch("content_expand.expand_article", side_effect=E.ExpandError("No OpenRouter API key found.\n(more)")), \
-                contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch(
+                "content_expand.expand_article", side_effect=E.ExpandError("No OpenRouter API key found.\n(more)")
+            ),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             status, detail = CC._step_expand(Path("p.md"), True)
         self.assertEqual(status, CC.UNCHECKED)
         self.assertEqual(detail, "No OpenRouter API key found.")
@@ -358,8 +381,12 @@ class ExpandStep(unittest.TestCase):
             calls.append(kwargs)
             return self.result()
 
-        with mock.patch("content_expand.expand_article", fake), mock.patch.object(CC, "find_page", return_value=(Path("p.md"), [])), \
-                mock.patch.object(CC, "STEPS", [("expand", "Expanded text", CC._step_expand)]), contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch("content_expand.expand_article", fake),
+            mock.patch.object(CC, "find_page", return_value=(Path("p.md"), [])),
+            mock.patch.object(CC, "STEPS", [("expand", "Expanded text", CC._step_expand)]),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             CC.main("p.md", expand_options={"provider": "ollama", "copy": True})
             CC.main("p.md")
         self.assertEqual(calls[0]["provider"], "ollama")
@@ -378,24 +405,15 @@ class HowToFix(unittest.TestCase):
         self.assertEqual(CC.how_to_fix(self._r("searx", CC.OK, "")), [])
         self.assertEqual(CC.how_to_fix(self._r("searx", CC.PROPOSAL, "8 result(s)")), [])
 
-    def test_searx_not_running_points_to_the_script(self):
-        text = "\n".join(CC.how_to_fix(self._r("searx", CC.UNCHECKED, "SearXNG is not running at http://127.0.0.1:8080")))
-        self.assertIn("searx.sh start", text)
-        self.assertIn("--skip searx", text)
-
-    def test_searx_specific_errors(self):
-        self.assertIn("json", "\n".join(CC.how_to_fix(self._r("searx", CC.UNCHECKED, "HTTP 403"))).lower())
-        self.assertIn("limiter", "\n".join(CC.how_to_fix(self._r("searx", CC.UNCHECKED, "HTTP 429"))))
-        self.assertIn("docker rm -f searxng", "\n".join(CC.how_to_fix(self._r("searx", CC.UNCHECKED, "RWLayer of container x is unexpectedly nil"))))
-        self.assertIn("--search", "\n".join(CC.how_to_fix(self._r("searx", CC.UNCHECKED, "no results for 'x'"))))
-
     def test_expand_key_and_ollama(self):
-        self.assertIn("--set-key", "\n".join(CC.how_to_fix(self._r("expand", CC.UNCHECKED, "No OpenRouter API key found"))))
+        self.assertIn(
+            "--set-key", "\n".join(CC.how_to_fix(self._r("expand", CC.UNCHECKED, "No OpenRouter API key found")))
+        )
         self.assertIn("ai-on", "\n".join(CC.how_to_fix(self._r("expand", CC.UNCHECKED, "Ollama connection refused"))))
 
     def test_every_step_has_a_fallback_or_specific_hint(self):
         for key in CC.STEP_KEYS:
-            if key == "searx" or key in CC._FIXES:
+            if key in CC._FIXES:
                 self.assertTrue(CC._FIXES[key], key)
         self.assertTrue(CC.how_to_fix(self._r("links", CC.UNCHECKED, "could not be checked")))
 

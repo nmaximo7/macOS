@@ -59,5 +59,65 @@
     "emoji": "🔍",
     "command": "bash {mylauncher}/cli/ml tor monitoring",
     "terminal": true
+  },
+  {
+    "description": "kasm start, start Kasm Desktop in the background (https://localhost:6901, user kasm_user, password password) and show a notification with the access data",
+    "emoji": "🖥️",
+    "command": "bash {mylauncher}/cli/ml container start kasm",
+    "terminal": true
+  },
+  {
+    "description": "kasm stop, stop Kasm Desktop and REMOVE the container (nothing keeps running; the image stays)",
+    "emoji": "🛑",
+    "command": "bash {mylauncher}/cli/ml container stop kasm",
+    "terminal": true
+  },
+  {
+    "description": "tor-browser start, start Kasm Tor Browser in the background (https://localhost:6902, user kasm_user, password password) and show a notification with the access data",
+    "emoji": "🧅",
+    "command": "bash {mylauncher}/cli/ml container start tor-browser",
+    "terminal": true
+  },
+  {
+    "description": "tor-browser stop, stop Kasm Tor Browser and REMOVE the container (nothing keeps running; the image stays)",
+    "emoji": "🛑",
+    "command": "bash {mylauncher}/cli/ml container stop tor-browser",
+    "terminal": true
+  },
+  {
+    "description": "gimp start, start Kasm GIMP in the background (https://localhost:6903, user kasm_user, password password) and show a notification with the access data",
+    "emoji": "🎨",
+    "command": "bash {mylauncher}/cli/ml container start gimp",
+    "terminal": true
+  },
+  {
+    "description": "gimp stop, stop Kasm GIMP and REMOVE the container (nothing keeps running; the image stays)",
+    "emoji": "🛑",
+    "command": "bash {mylauncher}/cli/ml container stop gimp",
+    "terminal": true
+  },
+  {
+    "description": "ubuntu start, open an Ubuntu 26.10 shell in this terminal (docker run --rm -it ubuntu:26.10 bash); `exit` closes and removes it",
+    "emoji": "🐧",
+    "command": "bash {mylauncher}/cli/ml container start ubuntu",
+    "terminal": true
+  },
+  {
+    "description": "ubuntu stop, stop the Ubuntu container from another window and REMOVE it",
+    "emoji": "🛑",
+    "command": "bash {mylauncher}/cli/ml container stop ubuntu",
+    "terminal": true
+  },
+  {
+    "description": "hollywood start, run the Hollywood hacker screen in this terminal (docker run --rm -it bcbcarl/hollywood); Ctrl+C closes and removes it",
+    "emoji": "🎬",
+    "command": "bash {mylauncher}/cli/ml container start hollywood",
+    "terminal": true
+  },
+  {
+    "description": "hollywood stop, stop the Hollywood container from another window and REMOVE it",
+    "emoji": "🛑",
+    "command": "bash {mylauncher}/cli/ml container stop hollywood",
+    "terminal": true
   }
 ]

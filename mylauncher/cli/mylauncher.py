@@ -85,6 +85,7 @@ from myexecute import build_docker_items, build_search_searx_item, build_execute
 import myunlock
 import mysearxsearch
 import mytor
+import mycontainers
 import mypackage
 import mysecret
 from mysecret import add_name, scrub_names, keychain_get, set_notes, build_secret_items, edit_item, file_problems, read_secrets, table as secret_table
@@ -1148,6 +1149,19 @@ def cmd_tor(args, config: Config, runner=default_runner, **_) -> int:
     return code
 
 
+def cmd_container(args, config: Config, runner=default_runner, **_) -> int:
+    """ml container start|stop NAME (Step 20.42, see mycontainers.py): kasm, tor-browser, gimp, ubuntu, hollywood. Exit 0 fine, 1 a problem, 2 usage."""
+    def notify(title: str, text: str) -> None:
+        send_notification(runner, config.notify_method, "mylauncher", title, text)
+
+    code, text = mycontainers.main_action(args.action, args.name, notify=notify)
+    if getattr(args, "json", False):
+        print(json.dumps({"action": args.action, "name": args.name, "ok": code == 0, "text": text}, ensure_ascii=False))
+    else:
+        print(text, file=sys.stdout if code == 0 else sys.stderr)
+    return code
+
+
 def cmd_copy_secrets(args, config: Config, runner=default_runner, **_) -> int:
     """ml copy-secrets [--sep ;] NAME NAME...: read these Keychain secrets, join the VALUES with the separator and put them in the clipboard
     (Step 20.22, the favorite `bankinter`). Only names are ever printed. The clipboard is emptied after --clear-after seconds if still unchanged."""
@@ -2086,6 +2100,10 @@ def make_parser() -> argparse.ArgumentParser:
     tor_p.add_argument("action", choices=["start", "stop", "monitoring"], help="what to do")
     tor_p.add_argument("urls", nargs="*", help="monitoring only: the addresses to check (default: tor.monitor_urls)")
     tor_p.set_defaults(func=cmd_tor)
+    container_p = sub.add_parser("container", parents=[common], help="throw-away Docker containers: ml container start|stop kasm|tor-browser|gimp|ubuntu|hollywood (always removed when stopped)")
+    container_p.add_argument("action", choices=["start", "stop"], help="what to do")
+    container_p.add_argument("name", choices=list(mycontainers.SPECS), help="which container")
+    container_p.set_defaults(func=cmd_container)
     copy_p = sub.add_parser("copy-secrets", parents=[common], help="put Keychain secrets in the clipboard joined by a separator: ml copy-secrets --sep ';' userName password")
     copy_p.add_argument("--sep", default=";", help="what goes between the values (default ;)")
     copy_p.add_argument("--clear-after", type=int, default=30, help="seconds until the clipboard is emptied if unchanged (0 = never)")
