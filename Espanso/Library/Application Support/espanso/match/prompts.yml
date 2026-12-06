@@ -1,51 +1,62 @@
 matches:
   # --- Writing & editing ---
   - trigger: ";pclarify"
-    replace: "Could you please clarify, proofread, explain, and expand the explanation as much as possible to make it more comprehensive and accessible. Please be precise, verbose, avoid hallucinations, and do not worry about time, but precision. Thank you very much for your aid and support, I do appreciate it."
+    replace: "Could you please clarify, proofread, explain, and expand the explanation as much as possible to make it more comprehensive and accessible? Please be precise and thorough, avoid hallucinations, and prioritize accuracy over speed. Thank you—I appreciate your help."
 
   - trigger: ";pexplain"
-    replace: "Please explain the following concept as simply as possible, as if to someone with no background in the topic, then add a second, more technical explanation for someone with intermediate knowledge: $|$"
+    replace: "Please explain the following concept as simply as possible, as if to someone with no background in the topic. Then add a second, more technical explanation for someone with intermediate knowledge:\n\n$|$"
 
   - trigger: ";psummarize"
-    replace: "Please summarize the following text into its key points, using short bullet points, without losing any critical detail: $|$"
+    replace: "Please summarize the following text into its key points using short bullet points, without losing any critical detail:\n\n$|$"
 
   - trigger: ";prephrase"
-    replace: "Rephrase the following paragraph in 5 different ways, to avoid repetition, while keeping its meaning: [sentence to rephrase]"
+    replace: "Please rephrase the following paragraph in five different ways to avoid repetition while keeping its meaning:\n\n$|$"
 
   - trigger: ";pproofreader"
-    replace: "Please proofread the following paragraph for spelling, grammar, and punctuation errors.  Make sure every sentence is clear and concise, and suggest improvements if you notice unclear phrasing. Retain the original tone and meaning: [sentence to proofread]"
+    replace: "Please proofread the following paragraph for spelling, grammar, and punctuation errors. Make sure every sentence is clear and concise, and suggest improvements for any unclear phrasing. Retain the original tone and meaning:\n\n$|$"
 
   - trigger: ";pexpand"
-    replace: "Please take the following short note and expand it into full, well-structured paragraphs, keeping the original meaning intact: $|$"
+    replace: "Please take the following short note and expand it into full, well-structured paragraphs, keeping the original meaning intact:\n\n$|$"
 
+  # Tip: duplicate this trigger for ;pformal, ;pcasual, ;ppersuasive, etc.
   - trigger: ";prewrite"
-    replace: "Please rewrite the following text in a $|$ tone (e.g. formal, casual, persuasive, academic), keeping the same meaning and length roughly the same:\n\n"
+    replace: "Please rewrite the following text in a formal, casual, persuasive, or academic tone—whichever best fits the context—while keeping the meaning and approximate length:\n\n$|$"
 
   - trigger: ";pemail"
     replace: "Please draft a clear, polite, and professional email based on these bullet points. Keep it concise and easy to read:\n\n$|$"
 
   - trigger: ";ptranslate"
-    replace: "Please translate the following text into $|$, and briefly note any nuance, idiom, or tone that doesn't translate directly:\n\n"
+    replace: "Please translate the following text into the target language I specify. Briefly note any nuance, idiom, or tone that does not translate directly.\n\nTarget language: [language]\n\nText:\n\n$|$"
 
   # --- Coding help ---
   - trigger: ";pcode"
     replace: "Please review the following code for bugs, readability, and efficiency. Explain each suggested change and why it improves the code:\n\n$|$"
 
   - trigger: ";pdebug"
-    replace: "I'm getting the following error. Please explain the likely cause step by step, then suggest a fix:\n\n$|$"
+    replace: "I am getting the following error. Please explain the likely cause step by step, then suggest a fix:\n\n$|$"
 
   - trigger: ";pcomment"
     replace: "Please add clear comments and docstrings to the following code, explaining what each part does, without changing its behavior:\n\n$|$"
 
+  - trigger: ";pinterpreter"
+    replace: "I want you to act like a Python interpreter. I will give you Python code, and you will execute it. Do not provide any explanations. Do not respond with anything except the output of the code. The first code is: `print('hello world!')`"
+
   # --- Thinking & decisions ---
   - trigger: ";pbrainstorm"
-    replace: "Please brainstorm as many distinct approaches or angles as possible for the following problem, briefly explaining each one: $|$"
+    replace: "Please brainstorm as many distinct approaches or angles as possible for the following problem, briefly explaining each one:\n\n$|$"
 
   - trigger: ";pproscons"
-    replace: "Please give a structured pros and cons list for the following decision, then a brief recommendation at the end: $|$"
+    replace: "Please give a structured pros and cons list for the following decision, then a brief recommendation at the end:\n\n$|$"
 
   - trigger: ";pcritique"
-    replace: "Please give an honest, constructive critique of the following, pointing out both strengths and weaknesses, and concrete suggestions to improve it: $|$"
+    replace: "Please give an honest, constructive critique of the following, pointing out both strengths and weaknesses, and concrete suggestions to improve it:\n\n$|$"
 
   - trigger: ";palttext"
-    replace: "Please write concise, accessible alt-text for an image showing: $|$"
+    replace: "Please write concise, accessible alt text for an image showing:\n\n$|$"
+
+  # --- Various ---
+  - trigger: ";pimage"
+    replace: "Please write a detailed, high-quality image-generation prompt for:\n\n$|$"
+
+  - trigger: ";pasciiart"
+    replace: "I want you to act as an ASCII artist. I will provide objects in double quotes, and you will return only the ASCII art in a code block. Do not explain the object. My first object is: \"$|$\""
