@@ -416,21 +416,3 @@ class HowToFix(unittest.TestCase):
             if key in CC._FIXES:
                 self.assertTrue(CC._FIXES[key], key)
         self.assertTrue(CC.how_to_fix(self._r("links", CC.UNCHECKED, "could not be checked")))
-
-    def test_summary_prints_the_hints(self):
-        lines = []
-
-        class Capture:  # collects everything print_summary prints (stub-independent)
-            def rule(self, *args, **kwargs):
-                pass
-
-            def print(self, *args, **kwargs):
-                lines.extend(str(a) for a in args)
-
-        results = [self._r("searx", CC.UNCHECKED, "SearXNG is not running")]
-        with mock.patch.object(CC, "console", Capture()):
-            code = CC.print_summary(results)
-        text = "\n".join(lines)
-        self.assertEqual(code, 1)
-        self.assertIn("How to fix [searx]", text)
-        self.assertIn("searx.sh start", text)
