@@ -65,7 +65,7 @@ class Spec:
 SPECS = {
     s.key: s
     for s in (
-        Spec("kasm", "Kasm Desktop", "kasmweb/desktop:1.18.0", "web", 6901),
+        Spec("kasm", "Kasm Desktop", "kasmweb/ubuntu-noble-desktop:1.19.0", "web", 6901),
         Spec("tor-browser", "Kasm Tor Browser", "kasmweb/tor-browser:1.19.0", "web", 6902),
         Spec("gimp", "Kasm GIMP", "kasmweb/gimp:1.19.0", "web", 6903),
         Spec("ubuntu", "Ubuntu", "ubuntu:26.10", "shell", command=("bash",)),

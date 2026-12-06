@@ -23,6 +23,8 @@ cffi==2.1.1
     # via curl-cffi
 charset-normalizer==3.5.3
     # via requests
+click==8.5.1
+    # via huggingface-hub
 colorama==0.4.6
     # via -r requirements.in
 curl-cffi==0.17.0
@@ -31,14 +33,24 @@ feedparser==6.0.14
     # via -r requirements.in
 feedparser-sgmllib==2.1.0
     # via feedparser
+filelock==4.3.3
+    # via huggingface-hub
+fsspec==2026.9.0
+    # via huggingface-hub
 greenlet==3.5.6
     # via playwright
 h11==0.16.0
     # via httpcore
+hf-xet==1.8.0
+    # via huggingface-hub
 httpcore==1.0.9
     # via httpx
 httpx==0.29.0
-    # via ollama
+    # via
+    #   huggingface-hub
+    #   ollama
+huggingface-hub==1.33.0
+    # via -r requirements.in
 idna==3.21
     # via
     #   anyio
@@ -68,6 +80,8 @@ numpy==2.5.5
     #   yfinance
 ollama==0.6.5
     # via -r requirements.in
+packaging==26.4
+    # via huggingface-hub
 pandas==3.1.2
     # via yfinance
 peewee==4.5.3
@@ -92,6 +106,8 @@ python-dotenv==1.2.4
     # via -r requirements.in
 pytz==2026.6
     # via yfinance
+pyyaml==6.0.4
+    # via huggingface-hub
 quotes-library==1.0.1
     # via -r requirements.in
 requests==2.34.2
@@ -103,9 +119,12 @@ rich==15.0.0
     # via -r requirements.in
 soupsieve==4.1.4
     # via beautifulsoup4
+tqdm==4.70.1
+    # via huggingface-hub
 typing-extensions==4.16.0
     # via
     #   beautifulsoup4
+    #   huggingface-hub
     #   pydantic
     #   pydantic-core
     #   typing-inspection

@@ -64,7 +64,7 @@ class Commands(unittest.TestCase):
 
     def test_the_images_you_asked_for(self):
         images = {k: s.image for k, s in mycontainers.SPECS.items()}
-        self.assertEqual(images, {"kasm": "kasmweb/desktop:1.18.0", "tor-browser": "kasmweb/tor-browser:1.19.0", "gimp": "kasmweb/gimp:1.19.0",
+        self.assertEqual(images, {"kasm": "kasmweb/ubuntu-noble-desktop:1.19.0", "tor-browser": "kasmweb/tor-browser:1.19.0", "gimp": "kasmweb/gimp:1.19.0",
                                   "ubuntu": "ubuntu:26.10", "hollywood": "bcbcarl/hollywood"})
 
     def test_web_desktops_only_listen_on_this_mac_with_their_own_port(self):

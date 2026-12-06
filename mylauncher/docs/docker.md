@@ -1,6 +1,6 @@
 # docker.md — Docker Desktop and SearXNG, from the launcher
 
-Written for a novice. Version of this text: mylauncher 0.19.45 (Step 20.42). Code: `cli/mysearxsearch.py` (the search), `conf/docker.json` (the list), `scripts/searx.sh` and `extras/mysearx.py` (copies for your own folders). Related: `use_gui.md` 4.6c, `05-troubleshooting.md` (the two Docker sections), `settings.md` (sections `docker` and `searx`), `secrets.md` (a different topic that lives next door).
+Written for a novice. Version of this text: mylauncher 0.19.46 (Step 20.43). Code: `cli/mysearxsearch.py` (the search), `conf/docker.json` (the list), `scripts/searx.sh` and `extras/mysearx.py` (copies for your own folders). Related: `use_gui.md` 4.6c, `05-troubleshooting.md` (the two Docker sections), `settings.md` (sections `docker` and `searx`), `secrets.md` (a different topic that lives next door).
 
 ## 1. What this page is about, in one minute
 **Docker Desktop** is an app that runs small, sealed programs called **containers**. You use it for one thing: a container with **SearXNG**, a private search engine. SearXNG asks Google, Brave, DuckDuckGo... for you and gives back the merged answer without trackers. It listens **only on your Mac**, at `http://localhost:8080/`.
@@ -136,11 +136,13 @@ Five containers you start and stop by name. **Every one is started with `--rm` a
 
 | You type | Image | How it runs |
 |---|---|---|
-| `docker kasm start` / `stop` | `kasmweb/desktop:1.18.0` | background, `https://localhost:6901`, user `kasm_user`, password `password`; **a notification shows the address, user and password** |
+| `docker kasm start` / `stop` | `kasmweb/ubuntu-noble-desktop:1.19.0` | background, `https://localhost:6901`, user `kasm_user`, password `password`; **a notification shows the address, user and password** |
 | `docker tor-browser start` / `stop` | `kasmweb/tor-browser:1.19.0` | same, port **6902** |
 | `docker gimp start` / `stop` | `kasmweb/gimp:1.19.0` | same, port **6903** |
 | `docker ubuntu start` / `stop` | `ubuntu:26.10` | an Ubuntu `bash` **in the terminal window** (`exit` closes it and removes the container); `stop` closes it from another window |
 | `docker hollywood start` / `stop` | `bcbcarl/hollywood` | the Hollywood screen in the terminal window (Ctrl+C closes it); `stop` from another window |
+
+**Image fix (2026-12-06):** `kasmweb/desktop:1.18.0` has no Apple-silicon build (Docker said *no matching manifest for linux/arm64*). `kasm` now uses **`kasmweb/ubuntu-noble-desktop:1.19.0`**, the Ubuntu desktop that Kasm's own list marks as ARM64 (as are `tor-browser:1.19.0` and `gimp:1.19.0`). It is the same kind of desktop with the same user and password.
 
 **Two differences from the commands you gave me, and why:**
 1. The Kasm ones run in the **background** (`-d`) instead of `-it`: a desktop for the browser has no terminal to type in, and the window would stay busy.

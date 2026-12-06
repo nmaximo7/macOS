@@ -27,3 +27,4 @@ yfinance          # stock prices
 
 # --- OpenRouter (openrouter.py)
 keyring           # API key in the system keychain
+huggingface-hub>=1.1.6,<2.0

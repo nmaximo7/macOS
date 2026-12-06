@@ -1,6 +1,6 @@
 # migration.md — moving your whole Mac to a brand-new Mac, step by step
 
-Version of this text: mylauncher 0.19.45 (Step 20.42). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) and Parts C to O are complete. The whole guide is written.** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why Part O adds rules for a first run without a rehearsal (the optional rehearsal of Part N was not done).
+Version of this text: mylauncher 0.19.46 (Step 20.43). **Status: Parts 0, 1, A, B (with the analysis of YOUR inventory, B5, and the follow-up steps B6, B7 and B8) and Parts C to O are complete. The whole guide is written.** Nothing in this guide has been run on a real Mac by me: I can only test the scripts with fake folders. That is why every step has a **Check** (how you know it worked) and an **If it goes wrong** (what to do), and why Part O adds rules for a first run without a rehearsal (the optional rehearsal of Part N was not done).
 
 You said you are in no hurry and want the safest road. So the rules of this guide are:
 
