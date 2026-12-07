@@ -1,6 +1,6 @@
 # docker.md — Docker Desktop and SearXNG, from the launcher
 
-Written for a novice. Version of this text: mylauncher 0.19.46 (Step 20.43). Code: `cli/mysearxsearch.py` (the search), `conf/docker.json` (the list), `scripts/searx.sh` and `extras/mysearx.py` (copies for your own folders). Related: `use_gui.md` 4.6c, `05-troubleshooting.md` (the two Docker sections), `settings.md` (sections `docker` and `searx`), `secrets.md` (a different topic that lives next door).
+Written for a novice. Version of this text: mylauncher 0.19.47 (Step 20.44). Code: `cli/mysearxsearch.py` (the search), `conf/docker.json` (the list), `scripts/searx.sh` and `extras/mysearx.py` (copies for your own folders). Related: `use_gui.md` 4.6c, `05-troubleshooting.md` (the two Docker sections), `settings.md` (sections `docker` and `searx`), `secrets.md` (a different topic that lives next door).
 
 ## 1. What this page is about, in one minute
 **Docker Desktop** is an app that runs small, sealed programs called **containers**. You use it for one thing: a container with **SearXNG**, a private search engine. SearXNG asks Google, Brave, DuckDuckGo... for you and gives back the merged answer without trackers. It listens **only on your Mac**, at `http://localhost:8080/`.
@@ -17,6 +17,7 @@ The problem: Docker Desktop is heavy (it runs a whole virtual machine) and your 
 | `docker search_searx properties of groups` | **one polite search** in your SearXNG, printed in a terminal window (see 4) |
 | `docker tor start` / `docker tor stop` / `docker tor monitoring` | Tor proxy in Docker, your public IP and your website through it (section 11) |
 | `docker kasm start` / `stop`, `docker tor-browser start` / `stop`, `docker gimp start` / `stop`, `docker ubuntu start` / `stop`, `docker hollywood start` / `stop` | throw-away containers, always **removed** when stopped (section 12) |
+| `docker delete containers` | **removes every container**, running or not (section 12) |
 | `docker quit` | stops every container and quits Docker Desktop, without SearXNG |
 | `docker open` | opens the Docker Desktop app (typing `docker` alone shows the list, not the app) |
 
@@ -148,3 +149,7 @@ Five containers you start and stop by name. **Every one is started with `--rm` a
 1. The Kasm ones run in the **background** (`-d`) instead of `-it`: a desktop for the browser has no terminal to type in, and the window would stay busy.
 2. The port is published as **`127.0.0.1:6901:6901`** (only this Mac), not `6901:6901`. With the plain form anyone on your Wi-Fi could try the password `password` on a desktop that has a shell inside. The three web containers have their own ports (6901, 6902, 6903) so they can run together.
 The browser warns once about the certificate (Kasm makes its own): **Advanced > Continue**. The first start downloads the image (hundreds of MB to a few GB): be patient. **Not tested on a real Mac:** the images (I could not check that each one has an Apple-silicon version; if Docker says *no matching manifest*, tell me which), the notification (it uses your `notifications.method`; `ml notify-test` checks it). In a terminal: `ml container start kasm`, `ml container stop kasm`.
+
+**`docker delete containers`** (or `ml container delete-all`) removes **every** container of Docker, running or not: your five here, but also SearXNG and the Tor proxy (their own `docker searx start` / `docker tor start` create them again). It removes **only containers**: images, volumes and your files stay. It prints the names it removed and waits until `docker ps -a` is empty.
+**Use `https://`, not `http://`:** Kasm only answers on HTTPS (with `http://` the browser says *The connection was reset*). The notification and the terminal text say so.
+**Fix of 2026-12-06:** `stop` said *still there* because Docker deletes a `--rm` container a moment **after** it stops; it now waits up to 15 s.

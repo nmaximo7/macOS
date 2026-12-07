@@ -3,6 +3,7 @@ mycontainers.py - throw-away Docker containers you start and stop by name (Step 
 
     ml container start NAME     (launcher:  docker NAME start)
     ml container stop NAME      (launcher:  docker NAME stop)
+    ml container delete-all     (launcher:  docker delete containers)   remove EVERY container, running or not
 
     NAME        what it is                                    how it runs
     kasm        a Linux desktop in your browser (Kasm)        in the background, https://localhost:6901
@@ -129,7 +130,7 @@ def start(spec: Spec, *, run=default_run, interactive=None, sleep=time.sleep, sa
 
 
 def access_text(spec: Spec) -> str:
-    return f"Open {spec.url}   user: {USER}   password: {PASSWORD}"
+    return f"Open {spec.url}  (https, NOT http)   user: {USER}   password: {PASSWORD}"
 
 
 def already_up(spec: Spec, notify, fresh: bool = False) -> str:
@@ -139,21 +140,66 @@ def already_up(spec: Spec, notify, fresh: bool = False) -> str:
     return f"{spec.title} {'is ready' if fresh else 'was already running'}.\n{text}\n(the browser warns about the certificate once: Advanced > Continue)  Stop and remove it with:  docker {spec.key} stop"
 
 
-def stop(spec: Spec, *, run=default_run) -> str:
-    """`docker stop` (a clean stop; `--rm` then deletes it) and `docker rm -f` (the net); then check that it is gone."""
+def wait_until_gone(spec: Spec, run, sleep, seconds: float = 15.0) -> bool:
+    """`--rm` containers are deleted by Docker a moment AFTER they stop, so checking at once says "still there" (it did, in the first version).
+    Look every second for up to `seconds`; True when the name is gone."""
+    waited = 0.0
+    while exists(spec, run):
+        if waited >= seconds:
+            return False
+        sleep(1)
+        waited += 1
+    return True
+
+
+def stop(spec: Spec, *, run=default_run, sleep=time.sleep) -> str:
+    """`docker stop` (a clean stop; `--rm` then deletes it) and `docker rm -f` (the net, its error "removal already in progress" is harmless);
+    then wait until the name is really gone."""
     if not mytor.docker_ready(run):
         return "Docker is not running: there is nothing to stop."
     if not exists(spec, run):
         return f"{spec.title} is not running (nothing to stop, nothing left to remove)."
     run(["docker", "stop", "-t", "10", spec.name])
     run(["docker", "rm", "-f", spec.name])
-    if exists(spec, run):
-        raise ContainerProblem(f"{spec.name} is still there. Look at:  docker ps -a   and remove it by hand:  docker rm -f {spec.name}")
+    if not wait_until_gone(spec, run, sleep):
+        raise ContainerProblem(f"{spec.name} is still there after 15 s. Look at:  docker ps -a   and remove it by hand:  docker rm -f {spec.name}")
     return f"{spec.title} stopped and removed (the downloaded image stays; `docker image prune` frees it)."
+
+
+def delete_all(*, run=default_run, sleep=time.sleep) -> str:
+    """`docker container prune`-like, but for EVERY container, running or not (SearXNG and Tor included: they are re-created by their own `start`).
+    Only containers go: images, volumes and your files stay."""
+    if not mytor.docker_ready(run):
+        return "Docker is not running: there are no containers to delete."
+    listing = run(["docker", "ps", "-a", "--format", "{{.ID}} {{.Names}}"])
+    rows = [line.split(None, 1) for line in (listing.stdout or "").splitlines() if line.strip()]
+    if listing.returncode != 0:
+        raise ContainerProblem(f"docker ps failed:\n{tail(listing)}")
+    if not rows:
+        return "There are no containers: nothing to delete."
+    run(["docker", "rm", "-f", *[row[0] for row in rows]])
+    waited = 0.0
+    while True:
+        left = run(["docker", "ps", "-a", "-q"])
+        if not (left.stdout or "").strip():
+            break
+        if waited >= 15:
+            raise ContainerProblem("some containers are still there after 15 s. Look at:  docker ps -a")
+        sleep(1)
+        waited += 1
+    names = ", ".join(row[1] if len(row) > 1 else row[0] for row in rows)
+    return f"Deleted {len(rows)} container(s): {names}. Images, volumes and your files were not touched."
 
 
 def main_action(action: str, key: str, *, say=print, **fakes) -> tuple:
     """(exit code, text). ContainerProblem becomes exit 1 with its message."""
+    if action == "delete-all":
+        try:
+            return 0, delete_all(**{k: v for k, v in fakes.items() if k in ("run", "sleep")})
+        except mytor.TorProblem as exc:
+            return 1, str(exc)
+        except ContainerProblem as exc:
+            return 1, str(exc)
     spec = SPECS.get(key)
     if spec is None:
         return 2, f"unknown container {key!r}: use " + ", ".join(SPECS)
@@ -161,7 +207,7 @@ def main_action(action: str, key: str, *, say=print, **fakes) -> tuple:
         if action == "start":
             return 0, start(spec, say=say, **fakes)
         if action == "stop":
-            return 0, stop(spec, **{k: v for k, v in fakes.items() if k == "run"})
+            return 0, stop(spec, **{k: v for k, v in fakes.items() if k in ("run", "sleep")})
     except mytor.TorProblem as exc:  # Docker Desktop missing or not starting
         return 1, str(exc)
     except ContainerProblem as exc:

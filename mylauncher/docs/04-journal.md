@@ -538,3 +538,7 @@ Your `ls ~/Library/LaunchAgent` failed only because of a missing final **s** (`L
 ## Step 20.43 — 2026-12-06 — kasm: an image with an Apple-silicon build
 
 `docker kasm start` failed with *no matching manifest for linux/arm64*: `kasmweb/desktop:1.18.0` is amd64 only. Kasm's own image list (docs.kasm.com, custom-images page) marks `kasmweb/ubuntu-noble-desktop:1.19.0`, `tor-browser:1.19.0` and `gimp:1.19.0` as ARM64, so `kasm` now uses the first. **Untested on your Mac** (the list is documentation, not a run); the other two images are the ones you gave me and are marked ARM64 there.
+
+## Step 20.44 — 2026-12-06 — `docker delete containers`, and the stop that said "still there"
+
+**Bug (mine):** `docker kasm stop` ended with *ml-kasm is still there*: Docker deletes a `--rm` container a moment after it stops and the check ran at once. Now it waits up to 15 s (test with a container that lingers). **New:** `docker delete containers` / `ml container delete-all` removes every container (running or not) and nothing else; it names what it removed. The access text now says **https, not http** (with http Zen shows *connection reset*). **Python crash dialogs (13:25 to 13:29):** four SIGSEGV reports of Homebrew Python **3.15** started by a Python in Ghostty; the launcher's `.venv` is 3.13, so it is not mylauncher; reports moved to `~/ips-moved`. Not investigated further: nothing crashes now.

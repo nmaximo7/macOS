@@ -22,8 +22,8 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-VERSION = "0.19.46"
-STEP = "Step 20.43"
+VERSION = "0.19.47"
+STEP = "Step 20.44"
 BUILT = "2026-11-26"
 
 ROOT = Path(__file__).resolve().parent.parent

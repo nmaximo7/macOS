@@ -109,6 +109,12 @@
     "terminal": true
   },
   {
+    "description": "delete containers, REMOVE every container (running or not, SearXNG and Tor too; their own start makes them again). Images, volumes and files stay",
+    "emoji": "🗑️",
+    "command": "bash {mylauncher}/cli/ml container delete-all",
+    "terminal": true
+  },
+  {
     "description": "quit, stop EVERY container and quit Docker Desktop (to free the resources of the Mac)",
     "emoji": "🚪",
     "command": "bash {paths.scripts}/searx.sh quit",

@@ -16,14 +16,20 @@ import mycontainers  # noqa: E402
 class FakeDocker:
     """Remembers which containers exist. Answers the few `docker` commands the module uses."""
 
-    def __init__(self, up=True, fail_run=False, stubborn=False):
+    def __init__(self, up=True, fail_run=False, stubborn=False, slow=0):
         self.calls, self.exist, self.running, self.up, self.fail_run, self.stubborn = [], set(), set(), up, fail_run, stubborn
+        self.slow = slow  # Docker deletes a --rm container this many checks AFTER it stopped (the bug of the first version)
+        self.lingering = set()
 
     def __call__(self, cmd, **kw):
         self.calls.append(list(cmd))
         out, code = "", 0
         if cmd[:2] == ["docker", "info"]:
             code = 0 if self.up else 1
+        elif cmd[:4] == ["docker", "ps", "-a", "--format"]:
+            out = "".join(f"id-{n} {n}\n" for n in sorted(self.exist))
+        elif cmd[:4] == ["docker", "ps", "-a", "-q"] and len(cmd) == 4:
+            out = "".join(f"id-{n}\n" for n in sorted(self.exist))
         elif cmd[:3] == ["docker", "ps", "-a"] or cmd[:2] == ["docker", "ps"]:
             name = cmd[-1].replace("name=^/", "").rstrip("$")
             pool = self.exist if "-a" in cmd else self.running
@@ -38,7 +44,9 @@ class FakeDocker:
             if not self.stubborn:  # --rm: stopping deletes it
                 self.exist.discard(cmd[-1])
         elif cmd[:3] == ["docker", "rm", "-f"] and not self.stubborn:
-            self.exist.discard(cmd[-1]), self.running.discard(cmd[-1])
+            for arg in cmd[3:]:
+                arg = arg[3:] if arg.startswith("id-") else arg
+                self.exist.discard(arg), self.running.discard(arg)
         return SimpleNamespace(returncode=code, stdout=out, stderr="")
 
 
@@ -119,6 +127,42 @@ class StartStop(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("Docker is not running", text)
 
+    def test_a_container_that_takes_a_moment_to_disappear_is_waited_for(self):
+        docker = FakeDocker()
+        go("start", "kasm", docker)
+        real_exists = mycontainers.exists
+        checks = {"n": 0}
+        def slow_exists(spec, run=None):
+            checks["n"] += 1
+            return checks["n"] <= 4 or real_exists(spec, run)  # "still there" for the first checks, as Docker does
+        old = mycontainers.exists
+        mycontainers.exists = slow_exists
+        try:
+            code, text = go("stop", "kasm", docker)
+        finally:
+            mycontainers.exists = old
+        self.assertEqual(code, 0, text)
+        self.assertIn("removed", text)
+
+    def test_delete_all_removes_every_container_and_nothing_else(self):
+        docker = FakeDocker()
+        docker.exist |= {"ml-kasm", "searxng", "mylauncher-tor"}
+        docker.running |= {"searxng"}
+        code, text = go("delete-all", "", docker)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(docker.exist, set())
+        self.assertIn("Deleted 3", text)
+        self.assertIn("searxng", text)
+        for call in docker.calls:  # only containers: never images, volumes or prune of anything else
+            self.assertNotIn("-v", call)
+            self.assertNotIn("rmi", call)
+            self.assertNotIn("volume", call)
+            self.assertNotIn("system", call)
+
+    def test_delete_all_with_nothing_or_without_docker(self):
+        self.assertIn("nothing to delete", go("delete-all", "", FakeDocker())[1])
+        self.assertIn("Docker is not running", go("delete-all", "", FakeDocker(up=False))[1])
+
     def test_a_stubborn_container_is_reported(self):
         docker = FakeDocker()
         go("start", "kasm", docker)
@@ -171,10 +215,16 @@ class Launcher(unittest.TestCase):
                     self.assertEqual(entry["command"], f"bash {{mylauncher}}/cli/ml container {action} {key}", (folder, key, action))
                     self.assertTrue(entry["terminal"])
             self.assertIn("quit", entries)  # the old rows are still there
+            self.assertEqual(entries["delete containers"]["command"], "bash {mylauncher}/cli/ml container delete-all")
 
     def test_a_row_gets_the_real_folder(self):
         done = subprocess.run([sys.executable, str(ROOT / "cli" / "mylauncher.py"), "run", "docker kasm stop", "--dry-run"], capture_output=True, text=True, cwd=str(ROOT))
         self.assertIn(f"bash {ROOT}/cli/ml container stop kasm", done.stdout)
+
+    def test_delete_all_needs_no_name_but_start_does(self):
+        done = subprocess.run([sys.executable, str(ROOT / "cli" / "mylauncher.py"), "container", "start"], capture_output=True, text=True, cwd=str(ROOT))
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("say which container", done.stderr)
 
     def test_the_cli_knows_the_command(self):
         done = subprocess.run([sys.executable, str(ROOT / "cli" / "mylauncher.py"), "container", "start", "nope"], capture_output=True, text=True, cwd=str(ROOT))

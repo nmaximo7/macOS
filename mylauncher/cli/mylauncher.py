@@ -1154,7 +1154,10 @@ def cmd_container(args, config: Config, runner=default_runner, **_) -> int:
     def notify(title: str, text: str) -> None:
         send_notification(runner, config.notify_method, "mylauncher", title, text)
 
-    code, text = mycontainers.main_action(args.action, args.name, notify=notify)
+    if args.action != "delete-all" and not args.name:
+        print(f"say which container, for example:  ml container {args.action} kasm   (kasm, tor-browser, gimp, ubuntu, hollywood)", file=sys.stderr)
+        return 2
+    code, text = mycontainers.main_action(args.action, args.name or "", notify=notify)
     if getattr(args, "json", False):
         print(json.dumps({"action": args.action, "name": args.name, "ok": code == 0, "text": text}, ensure_ascii=False))
     else:
@@ -2101,8 +2104,8 @@ def make_parser() -> argparse.ArgumentParser:
     tor_p.add_argument("urls", nargs="*", help="monitoring only: the addresses to check (default: tor.monitor_urls)")
     tor_p.set_defaults(func=cmd_tor)
     container_p = sub.add_parser("container", parents=[common], help="throw-away Docker containers: ml container start|stop kasm|tor-browser|gimp|ubuntu|hollywood (always removed when stopped)")
-    container_p.add_argument("action", choices=["start", "stop"], help="what to do")
-    container_p.add_argument("name", choices=list(mycontainers.SPECS), help="which container")
+    container_p.add_argument("action", choices=["start", "stop", "delete-all"], help="what to do (delete-all removes EVERY container)")
+    container_p.add_argument("name", nargs="?", choices=list(mycontainers.SPECS), help="which container (not needed for delete-all)")
     container_p.set_defaults(func=cmd_container)
     copy_p = sub.add_parser("copy-secrets", parents=[common], help="put Keychain secrets in the clipboard joined by a separator: ml copy-secrets --sep ';' userName password")
     copy_p.add_argument("--sep", default=";", help="what goes between the values (default ;)")
