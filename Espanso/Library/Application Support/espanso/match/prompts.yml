@@ -60,3 +60,6 @@ matches:
 
   - trigger: ";pasciiart"
     replace: "I want you to act as an ASCII artist. I will provide objects in double quotes, and you will return only the ASCII art in a code block. Do not explain the object. My first object is: \"$|$\""
+
+  - trigger: ";pretake"
+    replace: "Create another take using the same lyrics, prompts, and overall style as this song. Keep the core mood and arrangement, but make the performance and musical details feel fresh."
