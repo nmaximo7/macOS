@@ -1,0 +1,191 @@
+[
+  {
+    "section": "AeroSpace: windows and workspaces",
+    "auto": "aerospace",
+    "shortcuts": [
+      {
+        "shortcut": "Alt + O",
+        "description_action": "Go to the Obsidian workspace (O)"
+      }
+    ]
+  },
+  {
+    "section": "Launcher: keys",
+    "shortcuts": [
+      {
+        "shortcut": "Cmd + D",
+        "description_action": "Show or hide the launcher (setting hotkey)"
+      },
+      {
+        "shortcut": "Esc",
+        "description_action": "Hide the launcher (or close the detail view)"
+      },
+      {
+        "shortcut": "Enter",
+        "description_action": "Run the selected row"
+      },
+      {
+        "shortcut": "Tab",
+        "description_action": "Complete the word you are typing"
+      },
+      {
+        "shortcut": "Up / Down",
+        "description_action": "Move in the list"
+      },
+      {
+        "shortcut": "shortcuts",
+        "description_action": "Open this window (Esc closes it)"
+      }
+    ]
+  },
+  {
+    "section": "Launcher: apps and files",
+    "shortcuts": [
+      {
+        "shortcut": "(type a name)",
+        "description_action": "Open an application; with AeroSpace on, it opens in its own workspace"
+      },
+      {
+        "shortcut": "kill NAME",
+        "description_action": "Close an application"
+      },
+      {
+        "shortcut": "edit NAME",
+        "description_action": "Open one of your files in the editor (VS Code)"
+      },
+      {
+        "shortcut": "execute NAME",
+        "description_action": "Run one of your commands (execute.json)"
+      },
+      {
+        "shortcut": "favorites NAME",
+        "description_action": "Your short list of commands (favorites.json)"
+      },
+      {
+        "shortcut": "help TOPIC",
+        "description_action": "Aliases, functions, AeroSpace bindings, skills, snippets..."
+      }
+    ]
+  },
+  {
+    "section": "Launcher: words of their own (favorites)",
+    "shortcuts": [
+      {
+        "shortcut": "bankinter",
+        "description_action": "Open the bank login in Zen and copy user;password (Keychain)"
+      },
+      {
+        "shortcut": "facebook",
+        "description_action": "Facebook in Zen (workspace Z)"
+      },
+      {
+        "shortcut": "gmail",
+        "description_action": "Gmail inbox in Zen (workspace Z)"
+      },
+      {
+        "shortcut": "antigravity",
+        "description_action": "Gemini / Antigravity app (workspace G)"
+      },
+      {
+        "shortcut": "openclaw",
+        "description_action": "OpenClaw app (workspace V)"
+      }
+    ]
+  },
+  {
+    "section": "Launcher: the daily prayer",
+    "shortcuts": [
+      {
+        "shortcut": "prayer create",
+        "description_action": "Make the prayer and pictures, edit the text in VS Code, text to the clipboard"
+      },
+      {
+        "shortcut": "prayer image PROMPT",
+        "description_action": "ONE new picture from your prompt (..._1NewVersion, _2NewVersion...)"
+      },
+      {
+        "shortcut": "prayer website",
+        "description_action": "Post the revised prayer on the website (asks first)"
+      },
+      {
+        "shortcut": "prayer facebook",
+        "description_action": "Facebook post from the revised prayer"
+      }
+    ]
+  },
+  {
+    "section": "Launcher: AI and tools",
+    "shortcuts": [
+      {
+        "shortcut": "explain TEXT",
+        "description_action": "Explain a concept to a beginner (local model); explain_openrouter for the hosted one"
+      },
+      {
+        "shortcut": "deep_study TEXT",
+        "description_action": "Intuition, analogies, why it works"
+      },
+      {
+        "shortcut": "describe_image FILE",
+        "description_action": "Describe a picture in detail"
+      },
+      {
+        "shortcut": "create image PROMPT",
+        "description_action": "Make a picture from a prompt"
+      },
+      {
+        "shortcut": "news",
+        "description_action": "The newest headlines from your RSS feeds"
+      },
+      {
+        "shortcut": "timer 5m",
+        "description_action": "A timer with a big countdown"
+      },
+      {
+        "shortcut": "weather",
+        "description_action": "The weather now"
+      },
+      {
+        "shortcut": "emoji NAME",
+        "description_action": "Find an emoji, copy it and paste it"
+      },
+      {
+        "shortcut": "secret NAME",
+        "description_action": "Show a secret from the Keychain"
+      },
+      {
+        "shortcut": "docker kasm start",
+        "description_action": "Start a throw-away container (kasm, tor-browser, gimp, ubuntu, hollywood); docker delete containers removes them all"
+      }
+    ]
+  },
+  {
+    "section": "Functions (your .zshrc)",
+    "auto": "functions",
+    "shortcuts": []
+  },
+  {
+    "section": "Scripts and terminal",
+    "shortcuts": [
+      {
+        "shortcut": "ml shortcuts",
+        "description_action": "This window; ml shortcuts --print shows the same in the terminal"
+      },
+      {
+        "shortcut": "ml doctor",
+        "description_action": "Check everything (settings, files, permissions)"
+      },
+      {
+        "shortcut": "mlauto restart",
+        "description_action": "Restart the launcher after an update"
+      },
+      {
+        "shortcut": "python merge_conf.py",
+        "description_action": "After an update: add the new settings and rows without touching yours"
+      },
+      {
+        "shortcut": "maintain-mac.sh --run --yes",
+        "description_action": "The Mac maintenance script (favorite maintain_mac)"
+      }
+    ]
+  }
+]

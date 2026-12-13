@@ -101,10 +101,10 @@ def fill_post(page, text: str, images: list, keyboard_paste: bool = True) -> str
     return ", ".join(done)
 
 
-def run(config, g: dict, images: list, runner, ask=input, out=None, sync_playwright=None, dry_run: bool = False, copy_only: bool = False) -> int:
+def run(config, g: dict, images: list, runner, ask=input, out=None, sync_playwright=None, dry_run: bool = False, copy_only: bool = False, text: str = "") -> int:
     import sys
     out = out or sys.stderr
-    text = facebook_text(g)
+    text = text or facebook_text(g)  # `ml prayer facebook` passes the text of YOUR revised document
     copied = copy_to_clipboard(text, runner)
     print(("✔ the text is in the clipboard" if copied else "(could not use pbcopy: the text is only in the file)") + f"  ({len(text)} characters)", file=out, flush=True)
     if copy_only or dry_run:

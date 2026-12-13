@@ -193,6 +193,7 @@ class Config:
     edit_path: Path = Path("edit.json")  # relative paths: next to myconfiguration.json
     edit_entries: tuple = ()  # tuple of EditEntry, read from that file by load_config
     edit_editor: tuple = ("open", "-a", "Visual Studio Code", "{path}")  # {path} is replaced by the file
+    edit_workspace: str = "C"  # Step 20.50: before opening the editor, go to this AeroSpace workspace ("" = stay where you are)
     execute_word: str = "execute"
     execute_path: Path = Path("execute.json")
     execute_entries: tuple = ()  # tuple of ExecEntry
@@ -205,6 +206,21 @@ class Config:
     favorites_word: str = "favorites"  # Step 20.17: your short list of commands, same format and same behaviour as `execute`
     favorites_path: Path = Path("favorites.json")
     favorites_entries: tuple = ()  # tuple of ExecEntry (parse_execute: the same checks as execute.json)
+    quotes_fortunes: Path = Path("~/macOS/docs/assets/fortunes").expanduser()  # Step 20.51: your quotes (fortunes format); `ml quotes add` appends here
+    quotes_site_folder: Path | None = Path("/Volumes/MacDatosMaster/justtothepoint/content")  # quotes already in these articles are never proposed (None = no check)
+    quotes_count: int = 3
+    quotes_topic: str = "auto"
+    myollama_document: Path = Path("~/document.txt")  # Step 20.49: `ml myollama TRIGGER`: the text that an Espanso prompt is applied to
+    myollama_files: tuple = ("prompt.yml", "prompt2.yml")  # the Espanso files (in expander.folder, any subfolder) whose triggers are prompts
+    myollama_response: Path = Path("~/documentResponse.txt")  # Step 20.50: the answer of Ollama is also saved here
+    myollama_model: str = ""  # "" = ollama.model
+    myollama_num_ctx: int = 0  # 0 = leave Ollama's default; a long document may need 8192 or more
+    shortcuts_path: Path = Path("shortcuts.json")  # Step 20.48: the shortcuts window (ml shortcuts): sections -> shortcut + description_action
+    shortcuts_columns: int = 0  # 0 = as many columns as fit the screen
+    shortcuts_screen_percent: int = 94  # the window covers this much of the screen (50..100)
+    shortcuts_float: bool = True  # Step 20.50: ask AeroSpace to make the shortcuts window a FLOATING window (no change to aerospace.toml needed)
+    shortcuts_workspace_apps: tuple = (("T", "Ghostty"), ("O", "Obsidian"), ("Z", "Zen"), ("C", "VSCode"), ("D", "Deskflow"), ("F", "Finder"),
+                                       ("G", "Gemini"), ("S", "Safari"), ("V", "OpenClaw"))  # Step 20.50: which app lives in which workspace (only for the words in the window)
     docker_word: str = "docker"  # Step 20.20: Docker commands (docker searx start / stop...), same format and behaviour as `execute`
     docker_path: Path = Path("docker.json")
     docker_entries: tuple = ()  # tuple of ExecEntry
@@ -241,6 +257,16 @@ class Config:
     ollama_timeout: int = 600
     ollama_autostart: bool = True
     ollama_prompts: Path = Path("prompts.json")  # relative paths: next to myconfiguration.json
+    # explain_openrouter / deep_study_openrouter / describe_image_openrouter (Step 20.45, see myopenrouter.py and docs/llm.md)
+    openrouter_model: str = "openrouter/free"  # "openrouter/free" = OpenRouter picks a free model that fits the request (also for pictures)
+    openrouter_vision_model: str = ""  # describe_image_openrouter: "" = the same model
+    openrouter_timeout: int = 300
+    openrouter_max_tokens: int = 0  # 0 = the model's own default
+    openrouter_temperature: object = 0.7  # 0 ... 2, or None = do not send it
+    openrouter_retries: int = 2  # a busy free model is asked again this many times
+    openrouter_keychain_service: str = "justtothepoint-toolkit"
+    openrouter_keychain_user: str = "OPENROUTER_API_KEY"
+    openrouter_prompts: Path = Path("prompts.json")  # default: the SAME file as ollama.prompts_file
     timer_folder: str = "~/.config/mylauncher/timers"  # one small file per running timer (the window counts down from them)
     images_folder: str = ""  # copy_image_topic: where to look when you type only the topic
     images_destination: str = ""  # copy_image_topic: where to copy to when you type only the topic
@@ -584,6 +610,26 @@ def parse_config(data, path: Path) -> Config:
     ollama_prompts = Path(_check(ollama_section.get("prompts_file", "prompts.json"), str, "ollama.prompts_file")).expanduser()
     if not ollama_prompts.is_absolute():
         ollama_prompts = Path(path).parent / ollama_prompts
+    or_section = _check(data.get("openrouter", {}), dict, "openrouter")
+    or_model = _check(or_section.get("model", "openrouter/free"), str, "openrouter.model").strip()
+    if not or_model:
+        raise ConfigError('openrouter.model must be a model id, for example "openrouter/free"')
+    or_timeout = _check(or_section.get("timeout_seconds", 300), int, "openrouter.timeout_seconds")
+    if or_timeout < 5:
+        raise ConfigError("openrouter.timeout_seconds must be at least 5")
+    or_max_tokens = _check(or_section.get("max_tokens", 0), int, "openrouter.max_tokens")
+    if or_max_tokens < 0:
+        raise ConfigError("openrouter.max_tokens must be 0 (the model's default) or more")
+    or_temperature = or_section.get("temperature", 0.7)
+    if or_temperature is not None and (isinstance(or_temperature, bool) or not isinstance(or_temperature, (int, float)) or not 0 <= or_temperature <= 2):
+        raise ConfigError("openrouter.temperature must be a number between 0 and 2 (or null to leave it to the model)")
+    or_retries = _check(or_section.get("retries", 2), int, "openrouter.retries")
+    if not 0 <= or_retries <= 10:
+        raise ConfigError("openrouter.retries must be between 0 and 10")
+    or_prompts_name = _check(or_section.get("prompts_file", ""), str, "openrouter.prompts_file").strip()
+    or_prompts = Path(or_prompts_name).expanduser() if or_prompts_name else ollama_prompts  # "" = the same file as ollama.prompts_file
+    if or_prompts_name and not or_prompts.is_absolute():
+        or_prompts = Path(path).parent / or_prompts
     ollama_readme = _check(ollama_section.get("readme_file", "README.md"), str, "ollama.readme_file").strip() or "README.md"
     if "/" in ollama_readme:
         raise ConfigError("ollama.readme_file is a file NAME (README.md), not a path: it lives in the folder that is scanned")
@@ -801,6 +847,7 @@ def parse_config(data, path: Path) -> Config:
     edit_file = Path(_check(edit_section.get("file", "edit.json"), str, "edit.file")).expanduser()
     if not edit_file.is_absolute():
         edit_file = Path(path).parent / edit_file
+    edit_workspace = _check(edit_section.get("workspace", "C"), str, "edit.workspace").strip()
     editor = edit_section.get("editor", "Visual Studio Code")
     if isinstance(editor, str) and editor.strip():  # an application name: opened with `open -a`
         editor_command = ("open", "-a", editor.strip(), "{path}")
@@ -832,6 +879,43 @@ def parse_config(data, path: Path) -> Config:
     fav_file = Path(_check(fav_section.get("file", "favorites.json"), str, "favorites.file")).expanduser()
     if not fav_file.is_absolute():
         fav_file = Path(path).parent / fav_file
+
+    my_section = data.get("myollama", {})
+    _check(my_section, dict, "myollama")
+    my_document = Path(_check(my_section.get("document", "~/document.txt"), str, "myollama.document")).expanduser()
+    my_files = _check(my_section.get("files", ["prompt.yml", "prompt2.yml"]), list, "myollama.files")
+    if not my_files or not all(isinstance(f, str) and f.strip() for f in my_files):
+        raise ConfigError("myollama.files must be a list of file names such as [\"prompt.yml\", \"prompt2.yml\"]")
+    my_response = Path(_check(my_section.get("response", "~/documentResponse.txt"), str, "myollama.response")).expanduser()
+    my_model = _check(my_section.get("model", ""), str, "myollama.model")
+    my_ctx = _check(my_section.get("num_ctx", 0), int, "myollama.num_ctx")
+    if my_ctx < 0:
+        raise ConfigError("myollama.num_ctx must be 0 (Ollama's default) or a positive number of tokens")
+
+    q_section = data.get("quotes", {})
+    _check(q_section, dict, "quotes")
+    q_fortunes = Path(_check(q_section.get("fortunes", "~/macOS/docs/assets/fortunes"), str, "quotes.fortunes")).expanduser()
+    q_site_text = _check(q_section.get("site_folder", "/Volumes/MacDatosMaster/justtothepoint/content"), str, "quotes.site_folder").strip()
+    q_count = _check(q_section.get("count", 3), int, "quotes.count")
+    if not 1 <= q_count <= 20:
+        raise ConfigError("quotes.count must be between 1 and 20")
+    q_topic = _check(q_section.get("topic", "auto"), str, "quotes.topic").strip()
+
+    sc_section = data.get("shortcuts", {})
+    _check(sc_section, dict, "shortcuts")
+    sc_file = Path(_check(sc_section.get("file", "shortcuts.json"), str, "shortcuts.file")).expanduser()
+    if not sc_file.is_absolute():
+        sc_file = Path(path).parent / sc_file
+    sc_columns = _check(sc_section.get("columns", 0), int, "shortcuts.columns")
+    sc_percent = _check(sc_section.get("screen_percent", 94), int, "shortcuts.screen_percent")
+    sc_float = _check(sc_section.get("float", True), bool, "shortcuts.float")
+    sc_apps_raw = _check(sc_section.get("workspace_apps", {}), dict, "shortcuts.workspace_apps")
+    sc_apps = dict(Config.shortcuts_workspace_apps)
+    sc_apps.update({str(k).strip().upper(): _check(v, str, f"shortcuts.workspace_apps.{k}").strip() for k, v in sc_apps_raw.items()})
+    if not 0 <= sc_columns <= 6:
+        raise ConfigError("shortcuts.columns must be 0 (automatic) or 1..6")
+    if not 50 <= sc_percent <= 100:
+        raise ConfigError("shortcuts.screen_percent must be between 50 and 100")
 
     docker_section = data.get("docker", {})
     _check(docker_section, dict, "docker")
@@ -955,6 +1039,15 @@ def parse_config(data, path: Path) -> Config:
         ollama_timeout=ollama_timeout,
         ollama_autostart=_check(ollama_section.get("autostart", True), bool, "ollama.autostart"),
         ollama_prompts=ollama_prompts,
+        openrouter_model=or_model,
+        openrouter_vision_model=_check(or_section.get("vision_model", ""), str, "openrouter.vision_model").strip(),
+        openrouter_timeout=or_timeout,
+        openrouter_max_tokens=or_max_tokens,
+        openrouter_temperature=or_temperature,
+        openrouter_retries=or_retries,
+        openrouter_keychain_service=_check(or_section.get("keychain_service", "justtothepoint-toolkit"), str, "openrouter.keychain_service").strip() or "justtothepoint-toolkit",
+        openrouter_keychain_user=_check(or_section.get("keychain_user", "OPENROUTER_API_KEY"), str, "openrouter.keychain_user").strip() or "OPENROUTER_API_KEY",
+        openrouter_prompts=or_prompts,
         timer_folder=timer_folder,
         images_folder=images_folder,
         images_destination=images_destination,
@@ -1042,6 +1135,7 @@ def parse_config(data, path: Path) -> Config:
         edit_word=edit_word,
         edit_path=edit_file,
         edit_editor=editor_command,
+        edit_workspace=edit_workspace,
         execute_word=execute_word,
         execute_path=exec_file,
         execute_shell=exec_shell,
@@ -1052,6 +1146,20 @@ def parse_config(data, path: Path) -> Config:
         execute_notify=exec_notify,
         favorites_word=favorites_word,
         favorites_path=fav_file,
+        quotes_fortunes=q_fortunes,
+        quotes_site_folder=Path(q_site_text).expanduser() if q_site_text else None,
+        quotes_count=q_count,
+        quotes_topic=q_topic,
+        myollama_document=my_document,
+        myollama_files=tuple(f.strip() for f in my_files),
+        myollama_response=my_response,
+        myollama_model=my_model.strip(),
+        myollama_num_ctx=my_ctx,
+        shortcuts_path=sc_file,
+        shortcuts_columns=sc_columns,
+        shortcuts_screen_percent=sc_percent,
+        shortcuts_float=sc_float,
+        shortcuts_workspace_apps=tuple(sc_apps.items()),
         docker_word=docker_word,
         docker_path=docker_file,
         tor=tor_settings,

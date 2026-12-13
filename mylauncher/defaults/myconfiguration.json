@@ -75,7 +75,8 @@
   "edit": {
     "word": "edit",
     "file": "edit.json",
-    "editor": "Visual Studio Code"
+    "editor": "Visual Studio Code",
+    "workspace": "C"
   },
   "execute": {
     "word": "execute",
@@ -104,6 +105,26 @@
   "favorites": {
     "word": "favorites",
     "file": "favorites.json"
+  },
+  "quotes": {
+    "fortunes": "{paths.macos}/docs/assets/fortunes",
+    "site_folder": "/Volumes/MacDatosMaster/justtothepoint/content",
+    "count": 3,
+    "topic": "auto"
+  },
+  "myollama": {
+    "document": "~/document.txt",
+    "files": ["prompt.yml", "prompt2.yml"],
+    "response": "~/documentResponse.txt",
+    "model": "",
+    "num_ctx": 0
+  },
+  "shortcuts": {
+    "file": "shortcuts.json",
+    "columns": 0,
+    "screen_percent": 94,
+    "float": true,
+    "workspace_apps": {"T": "Ghostty", "O": "Obsidian", "Z": "Zen", "C": "VSCode", "D": "Deskflow", "F": "Finder", "G": "Gemini", "S": "Safari", "V": "OpenClaw"}
   },
   "docker": {
     "word": "docker",
@@ -357,6 +378,17 @@
     "prompts_file": "prompts.json",
     "cache_file": "~/Library/Caches/mylauncher/image-captions.json",
     "readme_file": "README.md"
+  },
+  "openrouter": {
+    "model": "openrouter/free",
+    "vision_model": "",
+    "timeout_seconds": 300,
+    "max_tokens": 0,
+    "temperature": 0.7,
+    "retries": 2,
+    "prompts_file": "",
+    "keychain_service": "justtothepoint-toolkit",
+    "keychain_user": "OPENROUTER_API_KEY"
   },
   "timer": {
     "folder": "~/.config/mylauncher/timers",

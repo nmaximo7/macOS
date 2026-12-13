@@ -13,19 +13,6 @@
     "terminal": true
   },
   {
-    "description": "prayer_website, publish today's prayer on my website (ml daily-gospel-post)",
-    "emoji": "🌐",
-    "command": "bash {mylauncher}/cli/ml daily-gospel-post",
-    "terminal": true,
-    "confirm": true
-  },
-  {
-    "description": "prayer_facebook, today's prayer as a Facebook post (ml daily-gospel-facebook)",
-    "emoji": "📘",
-    "command": "bash {mylauncher}/cli/ml daily-gospel-facebook",
-    "terminal": true
-  },
-  {
     "description": "todo obsidian, my to-do list (Todo.md) in Obsidian",
     "emoji": "✅",
     "command": "open 'obsidian://open?path=%2FUsers%2Fnmaximo7%2FmacOS%2Fdocs%2Fassets%2FTodo.md'",
@@ -90,7 +77,47 @@
     "emoji": "🏦",
     "command": "open -a \"Zen\" \"https://bancaonline.bankinter.com/gestion/login.xhtml\" && bash {mylauncher}/cli/ml copy-secrets --sep ';' bankinterUsername bankinterPassword",
     "terminal": false,
-    "workspace": "Z"
+    "workspace": "Z",
+    "direct": true
+  },
+  {
+    "description": "facebook, Facebook in Zen (type facebook)",
+    "emoji": "📘",
+    "command": "open -a Zen 'https://www.facebook.com/'",
+    "terminal": false,
+    "workspace": "Z",
+    "direct": true
+  },
+  {
+    "description": "gmail, Gmail inbox in Zen (type gmail; /u/0/ is your first signed-in Google account)",
+    "emoji": "📧",
+    "command": "open -a Zen 'https://mail.google.com/mail/u/0/#inbox'",
+    "terminal": false,
+    "workspace": "Z",
+    "direct": true
+  },
+  {
+    "description": "antigravity, the Antigravity desktop app (Google's Gemini editor), then workspace G",
+    "emoji": "🚀",
+    "command": "open -a Gemini",
+    "terminal": false,
+    "workspace": "G",
+    "direct": true
+  },
+  {
+    "description": "openclaw, the OpenClaw desktop app, then workspace V",
+    "emoji": "🦞",
+    "command": "open -a OpenClaw",
+    "terminal": false,
+    "workspace": "V",
+    "direct": true
+  },
+  {
+    "description": "shortcuts, the big window with all my shortcuts (Esc closes it)",
+    "emoji": "⌨️",
+    "command": "bash {mylauncher}/cli/ml shortcuts",
+    "terminal": false,
+    "direct": true
   },
   {
     "description": "youtube, YouTube Studio summary: views, subscribers and latest comments (opens Google Chrome; the first time you sign in by hand)",

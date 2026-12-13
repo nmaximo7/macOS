@@ -57,7 +57,7 @@ ml container start|stop NAME   throw-away containers kasm, tor-browser, gimp, ub
 ml adopt-scripts [--from DIR] [--force]  copy your *.sh/*.conf into scripts/ inside the folder and use them from there (portability.md)
 ml export [FILE] [--without-conf]  one zip of the whole folder + PORTABLE-CHECKLIST.md (secret NAMES only)
 ml import FILE [--to DIR] [--force]  unpack such a zip safely (no overwrite, no path tricks)
-ml copy-secrets --sep ';' A B  put the Keychain secrets A and B in the clipboard, joined by ';' (the favorite bankinter; see secrets.md 9)
+ml copy-secrets --sep ';' A B  put the Keychain secrets A and B in the clipboard, joined by ';' (--lengths: also say how many characters each has) (the favorite bankinter; see secrets.md 9)
 ml searx QUESTION              one polite search in your SearXNG (docker searx start first); see docker.md
 ml docker ...                  not a command: use  ml run 'docker searx start'  (the list: ml search -- docker)
 ml secret-set google 'my new password'    saves it in the Keychain (several words are fine)
@@ -110,6 +110,8 @@ ml copy-image-topic ~/Pictures religious ~/Desktop/rel --dry-run
 ml daily-briefing --raw                    what gog and qmd answered, without the model
 ml daily-briefing --save                   also writes DATE-briefing.md
 ```
+Hosted versions: `ml explain-openrouter TOPIC`, `ml deep-study-openrouter TOPIC`, `ml describe-image-openrouter [FILE] [--refresh]` (underscore spellings work too). Same prompts as the Ollama commands, answered by OpenRouter; see [llm.md](llm.md).
+
 `find-image` options: `--names-only`, `--refresh`, `--limit N` (look at N pictures per run; Ctrl-C keeps what was learned), `--json`. Exit code 1 if nothing matched. `copy-image-topic` never overwrites: the same file = skipped, a different file with the same name gets `_2`. Underscore forms (`find_image`, `deep_study`...) also work.
 
 ### 4.6 Pictures
@@ -136,6 +138,24 @@ ml daily-gospel-facebook --copy-only text to the clipboard, no browser
 ml daily-gospel-facebook             clipboard + Chrome/Playwright; you press Post
 ml daily-gospel-facebook --cdp       use a Chrome you started with --remote-debugging-port=9222
 ```
+```
+ml quotes create page.md             propose quotes for an article (writes nothing); without a page: general quotes   (quotes.md)
+ml quotes add "text -- Author"       append a quote to your fortunes file (Anonymous without author; refuses duplicates)
+ml myollama pmath                    the Espanso prompt ;pmath applied to ~/document.txt by Ollama (myollama.md); --list, --file F, --model M, --show
+ml shortcuts                         the big window with all your shortcuts in sections (Esc closes it): shortcuts.md
+ml shortcuts --print                 the same list as text in the terminal
+```
+
+**The same, with a review step in between (Step 20.46, `prayer.md`):**
+```
+ml prayer create                     prayer + pictures + YOUR editable DATE-prayer-revised.md (opened in VS Code, text in the clipboard, image prompt shown)
+ml prayer create --refresh           make everything again (the old files are MOVED to an old/ folder, never deleted)
+ml prayer create --no-edit           do not open the editor
+ml prayer image "prompt"             ONE new picture: ..._1NewVersion.jpg, then _2, _3... at each call; nothing old is replaced
+ml prayer website                    the Hugo post built from YOUR document and the pictures named in it (--dry-run, --no-upload, --draft, --new-title)
+ml prayer facebook                   the Facebook text from YOUR document (--copy-only, --dry-run, --cdp)
+```
+
 **Order of the routine:** `ml daily-gospel-post` first (the website: http://192.168.1.46:1313/prayer/DATE/), then `ml daily-gospel-facebook`. Facebook does not publish on your website. Both make the prayer first if it does not exist. Dashed and underscore spellings (`daily_gospel_post`) both work.
 
 ### 4.8 Checking and repairing

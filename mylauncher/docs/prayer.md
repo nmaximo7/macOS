@@ -1,9 +1,112 @@
-# prayer.md — how the guided prayer of `daily_gospel` is made
+# prayer.md — the daily prayer: how it is made (`daily_gospel`) and how you review it (`ml prayer`)
 
 For you (to edit and extend), for me (Claude, in a future session) and for anyone who reads the code later.
 Companion file: `images.md` (the pictures). Version of this text: mylauncher 0.16.0.
 
-## 1. What you get
+## 0. `ml prayer`: review and change the prayer BEFORE it is posted (Step 20.46)
+
+**Why it exists.** `ml daily-gospel` makes the prayer and three pictures without asking you anything, and `daily-gospel-post` / `daily-gospel-facebook`
+publish exactly that. Sometimes a sentence or a picture is not good enough. `ml prayer` puts a **review step** in the middle: you correct the text, you
+try other pictures, and only then you post. Nothing the program made is ever deleted or overwritten by this step.
+
+The four commands (in the launcher type `prayer`; in a terminal `ml prayer ...`):
+
+| Command | What it does | Asks first? |
+|---|---|---|
+| `prayer create` | Makes today's prayer and pictures (it calls `ml daily-gospel`), then your **revised document**, opens it in VS Code, copies the text to the clipboard and shows the image prompt | no |
+| `prayer image "prompt"` | Makes ONE new picture from your prompt, named `THEME_1NewVersion.jpg`, then `_2NewVersion`, `_3NewVersion`... at each call. Nothing old is touched | no |
+| `prayer website` | Builds the Hugo post from **your revised document** and uploads it and the pictures it names | yes (launcher) |
+| `prayer facebook` | Puts **your revised text** in the clipboard; the browser pastes it and attaches the pictures it names; you press Post | no |
+
+The old favorites `prayer_website` and `prayer_facebook` are gone: they are now `prayer website` and `prayer facebook`. (`python merge_conf.py`
+removes the old rows from your `conf/favorites.json` when you never edited them.)
+
+### 0.1 The revised document: the one file that decides
+
+`prayer create` writes, once, `~/Pictures/daily-gospel/2026-12-08-prayer-revised.md`: a copy of the generated prayer. **From then on it is yours.**
+No command overwrites it (run `prayer create` again and it says *ALREADY THERE: your changes are kept*). The two posting commands read **this file and nothing else**:
+
+* **The text** is whatever the file says now. Edit it as much as you like in VS Code.
+* **The pictures** are the lines like `![The_Hymn_On_Mount_Zion_1.jpg](The_Hymn_On_Mount_Zion_1.jpg)`. The program posts the pictures **named in those lines**, in that order. Change the name in a line to use another picture; delete the line to leave a picture out.
+* Facebook gets the text **without** the picture lines (the pictures are attached by the browser). The website post gets the text **with** the picture lines, their addresses changed to your site (`/prayer/images/NAME.jpg`).
+* The title and description of the website post still come from the model once (kept in `DATE-gospel.json`; `prayer website --new-title` asks again). They are written from the reading, not from your edits.
+
+### 0.2 `prayer create` step by step
+
+1. If today's prayer or pictures are not complete, it runs `ml daily-gospel` first (30 minutes the first time; instant if it was already made).
+2. Writes `DATE-prayer-revised.md` if it does not exist.
+3. Copies the text (no picture lines) to the clipboard, so you can paste it anywhere (`pbcopy`).
+4. Opens the document in your editor (`edit.editor`, VS Code by default). `--no-edit` skips this.
+5. Prints: the theme, **the prompt that made the pictures**, every picture with its folder and name, and what to do next. Opens the pictures folder in Finder (`--no-open` skips this).
+
+`prayer create --refresh` makes everything again from scratch, but first it **moves** the day's files and pictures to `~/Pictures/daily-gospel/old/DATE-HHMMSS/`. (The old `daily-gospel --refresh` deletes the old pictures; this one does not.)
+
+### 0.3 `prayer image "prompt"` step by step
+
+**One prompt, one picture, one command** (Step 20.47: three prompts in one line were too much to type). Run it as many times as you like:
+
+```
+ml prayer image "a lamb on a green hill at dawn, oil painting"
+ml prayer image a dove over the water, soft light          (quotes are optional)
+```
+In the launcher: `prayer image a lamb on a green hill at dawn, oil painting` and Enter.
+
+* A good prompt describes the picture in English: subject, place, light, style. Start from the prompt that `prayer create` printed.
+* **Names:** the originals are `The_Hymn_On_Mount_Zion_1.jpg`, `_2`, `_3`. The new ones count up at every call: the first `prayer image` of the day makes `The_Hymn_On_Mount_Zion_1NewVersion.jpg`, the second `_2NewVersion`, the third `_3NewVersion`, the fourth `_4NewVersion`... Nothing is ever replaced, and you can make more than three.
+* The number is only a counter (it does NOT mean "replaces picture 1"): you decide which picture each new one replaces, in the document (0.4).
+* Each picture takes minutes (the same model as `daily-gospel`, `create_image.backend`). If it fails, the error is shown and nothing changes.
+* The data is kept in `DATE-gospel.json` (`image_versions`, `image_version_prompts`: which prompt made which file); the list below shows the prompt next to each new picture.
+
+The command ends with a list like this, so you always know what is where:
+
+```
+📁 The pictures are in:  /Users/you/Pictures/daily-gospel
+
+ORIGINAL pictures (made by `prayer create`, never deleted):
+   ✔ USED  The_Hymn_On_Mount_Zion_1.jpg
+   ✔ USED  The_Hymn_On_Mount_Zion_2.jpg
+   ✔ USED  The_Hymn_On_Mount_Zion_3.jpg
+
+NEW VERSIONS (made by `prayer image`, never replace anything):
+     —     The_Hymn_On_Mount_Zion_1NewVersion.jpg   ← "a lamb on a green hill at dawn, oil painting"
+     —     The_Hymn_On_Mount_Zion_2NewVersion.jpg   ← "a dove over the water, soft light"
+```
+**✔ USED** means the revised document names that picture right now, so `prayer website` and `prayer facebook` would post it. After `prayer image` the three originals are still the used ones: **you decide**.
+
+### 0.4 Choosing a picture (by hand, on purpose)
+
+1. Look at the pictures in Finder (the folder opens by itself).
+2. In `DATE-prayer-revised.md` change the name in the line of the picture you want to replace:
+   `![The_Hymn_On_Mount_Zion_1.jpg](The_Hymn_On_Mount_Zion_1.jpg)` becomes `![The_Hymn_On_Mount_Zion_1NewVersion.jpg](The_Hymn_On_Mount_Zion_1NewVersion.jpg)`. The first name between `[ ]` is only a caption; the name between `( )` is what counts.
+3. Save. Run `prayer website` and/or `prayer facebook`. They start by printing `using DATE-prayer-revised.md and these pictures: ...`: check that line.
+
+### 0.5 A whole review, from start to finish
+
+```
+prayer create                  # 1. wait; VS Code opens the text, Finder the pictures
+                               # 2. edit the text, save
+prayer image "..."             # 3. only if a picture is not good: one prompt, one new picture; repeat if you want more
+                               # 4. edit the picture lines of the document (the ones you replace), save
+prayer website                 # 5. it asks first; then the post and pictures go to the server
+prayer facebook                # 6. the browser pastes; you press Post
+```
+If you are happy with the first version, skip 2-4: `prayer create` then `prayer website` posts the generated prayer as it is. If you run `prayer website` or `prayer facebook` with no revised document yet, it makes one from the generated prayer and posts that (it tells you so).
+
+### 0.6 If something goes wrong
+
+| Message | Meaning and what to do |
+|---|---|
+| `there is no prayer for today yet. Run ml prayer create first` | `prayer image` needs today's prayer (it takes the theme from it) |
+| `the document names pictures that are not in ...: X.jpg` | a picture line has a typo or the file moved: fix the name in the document |
+| `... names no picture` | you deleted every picture line; website needs at least one |
+| `error: ...` (after `prayer image`) | the image model failed (see `images.md`); nothing changed; run the same command again |
+| the editor did not open | `edit.editor` (section `edit`) names the program; the path of the document is printed anyway |
+
+Undo: nothing to undo. To go back to the generated text, rename the revised document (for example to `...-prayer-revised-old.md`) and run `prayer create`.
+
+---
+
+## 1. What you get (`daily_gospel`, the generator behind `prayer create`)
 
 ```
 ml daily-gospel              everything, ONCE A DAY: prayer + pictures, saved as DATE-gospel-prayer.md / .json / .html
@@ -133,6 +236,8 @@ The model itself is `ollama.model` (and `ollama.think`, `ollama.timeout_seconds`
 * **Email/WhatsApp it:** `ml daily-gospel --json` is the stable interface; pipe it to any script.
 
 ## 6. Where the code is
+
+`ml prayer` (Step 20.46): `cmd_prayer` and its helpers `_prayer_ensure`, `_prayer_document`, `_prayer_create_report`, `_prayer_image`, `_prayer_website`, `_prayer_facebook` in `cli/mylauncher.py`; the pure functions (picture names, plain text, site addresses, prompt splitting, the picture report) in `cli/myrevise.py`; the launcher rows in `prayer_items`. They call `cmd_daily_gospel`, `mypost` and `myfacebook` instead of copying them. Tests: `tests/test_prayer.py`.
 
 | File | Functions |
 |---|---|

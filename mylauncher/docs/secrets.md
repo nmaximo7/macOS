@@ -1,6 +1,6 @@
 # secrets.md — passwords and keys in the macOS Keychain
 
-Written for a novice. Version of this text: mylauncher 0.19.47 (Step 20.44). Code: `cli/mysecret.py` (read its first lines: they explain the same).
+Written for a novice. Version of this text: mylauncher 0.19.48 (Step 20.45). Code: `cli/mysecret.py` (read its first lines: they explain the same).
 
 ## 1. The one rule
 **Every pair (name, value) lives in the macOS Keychain, and only there.** Example: name `google`, value `password_of_google`. The Keychain is the encrypted store of macOS (the app "Keychain Access" shows it). The launcher uses the program `security` that comes with every Mac.
@@ -133,6 +133,8 @@ KeePassXC has a command line option, `--pw-stdin` (*"Reads password of the datab
 * **Create the two secrets once:** `ml secret-set bankinterUsername` and `ml secret-set bankinterPassword` (the value is asked for, nothing is shown in a history).
 * **The separator:** you wrote "separated by commas" and showed `;` in the example. I used `;` (a comma could appear in a password). To change it, edit `--sep ';'` in `conf/favorites.json`.
 * **Because it is one clip**, you paste it into the first box and move the second half by hand, or paste twice and delete; if you prefer two separate copies (user first, then password), tell me.
+* **Typed as `bankinter`** (Step 20.47, `"direct": true`): you no longer need `favorites bankinter`.
+* **"The last characters of my password are cut"?** Two usual causes, and the program cannot tell which, so check in this order: (1) the login page's first box limits how many characters it accepts (a *maxlength*): pasting the whole `user;password` clip there drops the end of the password. Paste the clip somewhere without a limit (a Notes window, or Zen's address bar), cut the password part from there, and paste it into the password box. (2) The secret itself was saved short. Run `ml copy-secrets --lengths --sep ';' bankinterUsername bankinterPassword`: it prints how many characters each secret has (never the secret). If the password length is smaller than the real one, save it again with `ml secret-set bankinterPassword`. Afterwards `pbpaste | wc -m` counts the clipboard text (user + `;` + password).
 * **Safety, same as Passwords:** the clipboard is emptied after 30 s only if it still holds that text (`--clear-after 0` never; any clipboard manager can read it meanwhile, and Universal Clipboard may send it to your iPhone). The notification and the terminal message name the **secrets**, never the values.
 * If a secret does not exist you get a notification and the message *"the secret ... cannot be read; save it with ml secret-set ..."*; nothing is copied. Zen still opens.
 * Command: `ml copy-secrets [--sep S] [--clear-after N] NAME...` (the code is `copy_secrets` and `put_in_clipboard` in `cli/myunlock.py`, shared with the Passwords flow).

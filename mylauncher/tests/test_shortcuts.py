@@ -1,0 +1,253 @@
+"""Step 20.48: the shortcuts window: cli/myshortcuts.py (data), `ml shortcuts` and app/myshortcuts_app.py (drawing, under a virtual screen)."""
+
+import io
+import json
+import sys
+import tempfile
+import types
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+import support  # noqa: F401
+import mylauncher as M
+import myshortcuts as S
+
+ROOT = Path(__file__).resolve().parent.parent
+AERO = '''[mode.main.binding]
+alt-o = 'workspace O'
+alt-shift-h = 'move-node-to-workspace H'
+alt-h = 'focus left'
+alt-shift-slash = 'exec-and-forget ~/x/ml shortcuts'
+[mode.service.binding]
+esc = ['reload-config', 'mode main']
+'''
+FUNCS = "# list big files\nbig() {\n  du -sh *\n}\nbare() {\n  echo hi\n}\n"
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, self.dir, True)
+        self.aero, self.funcs = self.dir / "a.toml", self.dir / ".zsh_functions"
+        self.aero.write_text(AERO)
+        self.funcs.write_text(FUNCS)
+
+    def write(self, data):
+        path = self.dir / "shortcuts.json"
+        path.write_text(json.dumps(data) if not isinstance(data, str) else data)
+        return path
+
+
+class Data(Case):
+    def test_pretty_key_and_humanize(self):
+        self.assertEqual(S.pretty_key("alt-shift-o"), "Alt + Shift + O")
+        self.assertEqual(S.pretty_key("alt-shift-slash"), "Alt + Shift + /")
+        self.assertEqual(S.pretty_key("cmd-enter"), "Cmd + Enter")
+        self.assertEqual(S.humanize("workspace O"), "Go to workspace O")
+        self.assertEqual(S.humanize("exec-and-forget open -a Zen"), "Run: open -a Zen")
+        self.assertEqual(S.humanize("something-new x"), "something-new x")  # not recognised: shown as written
+
+    def test_load_rows_in_order(self):
+        path = self.write([{"section": "A", "shortcuts": [{"shortcut": "Alt + O", "description_action": "Obsidian"}]}, {"section": "B"}])
+        sections = S.load(path)
+        self.assertEqual([s.title for s in sections], ["A", "B"])
+        self.assertEqual(sections[0].rows, [S.Row("Alt + O", "Obsidian")])
+        self.assertEqual(sections[1].rows, [])
+
+    def test_aerospace_auto_rows_and_my_row_wins(self):
+        path = self.write([{"section": "AeroSpace", "auto": "aerospace", "shortcuts": [{"shortcut": "alt+o", "description_action": "MY Obsidian"}]}])
+        rows = {r.shortcut: r.action for r in S.load(path, self.aero)[0].rows}
+        self.assertEqual(rows["alt+o"], "MY Obsidian")
+        self.assertNotIn("Alt + O", rows)  # the automatic duplicate is dropped (spaces/case do not count)
+        self.assertEqual(rows["Alt + Shift + H"], "Move the window to workspace H")
+        self.assertEqual(rows["[service] Esc"], "Reload the AeroSpace configuration; Back to the normal mode")
+        self.assertEqual(rows["Alt + Shift + /"], "Run: ~/x/ml shortcuts")
+
+    def test_functions_auto_rows(self):
+        rows = {r.shortcut: r.action for r in S.load(self.write([{"section": "F", "auto": "functions"}]), None, self.funcs)[0].rows}
+        self.assertEqual(rows["big"], "list big files")
+        self.assertEqual(rows["bare"], "echo hi")  # no comment: the first code line
+
+    def test_auto_problems_are_notes_not_errors(self):
+        sec = S.load(self.write([{"section": "A", "auto": "aerospace"}]), self.dir / "missing.toml")[0]
+        self.assertEqual(sec.rows, [])
+        self.assertIn("file not found", sec.note)
+        sec = S.load(self.write([{"section": "A", "auto": "aerospace"}]), None)[0]
+        self.assertIn("no file is set", sec.note)
+
+    def test_mistakes_have_sentences(self):
+        cases = [("[", "cannot read"), ('{"a": 1}', "must be a list"), ("[3]", "section 1 must be an object"), ('[{"x": 1}]', 'needs "section"'),
+                 ('[{"section": "A", "auto": "tv"}]', '"auto" must be one of'), ('[{"section": "A", "shortcuts": 3}]', '"shortcuts" must be a list'),
+                 ('[{"section": "A", "shortcuts": [{"shortcut": "x"}]}]', 'row 1: each row needs "shortcut" and "description_action"'),
+                 ('[{"section": "A"}, {"section": "B", "shortcuts": [{"shortcut": "", "description_action": "d"}]}]', "section 2")]
+        for text, needle in cases:
+            with self.assertRaisesRegex(S.ShortcutsError, needle):
+                S.load(self.write(text))
+        with self.assertRaisesRegex(S.ShortcutsError, "file not found"):
+            S.load(self.dir / "none.json")
+
+    def test_layout(self):
+        self.assertEqual(S.columns_for(1800), 3)
+        self.assertEqual(S.columns_for(300), 1)
+        self.assertEqual(S.columns_for(1800, wanted=2), 2)
+        sections = [S.Section(str(i), [S.Row("k", "d")] * n) for i, n in enumerate([10, 2, 2, 2, 8])]
+        cols = S.balance(sections, 2)
+        self.assertEqual(len(cols), 2)
+        self.assertEqual(sum(len(s.rows) for s in cols[0]) + 0 >= 10, True)  # the tall section is alone-ish in its column
+        self.assertEqual(sorted(s.title for c in cols for s in c), ["0", "1", "2", "3", "4"])  # nobody lost, nobody cut
+        self.assertEqual(len(S.balance(sections, 9)), 5)  # more columns than sections: no empty column
+        self.assertEqual(S.balance([], 3), [[]])
+
+    def test_as_text(self):
+        text = S.as_text([S.Section("T", [S.Row("Alt + O", "Obsidian")], note="careful")])
+        self.assertIn("== T ==   (careful)", text)
+        self.assertIn("Alt + O", text)
+        self.assertTrue(text.endswith("\n"))
+
+    def test_the_shipped_file_is_valid_in_both_places(self):
+        for where in ("conf", "defaults"):
+            sections = S.load(ROOT / where / "shortcuts.json", self.aero, self.funcs)
+            titles = [s.title for s in sections]
+            self.assertIn("AeroSpace: windows and workspaces", titles)
+            self.assertTrue(all(isinstance(r.shortcut, str) and r.action for s in sections for r in s.rows))
+            self.assertIn("Cmd + D", [r.shortcut for s in sections for r in s.rows])
+        self.assertEqual((ROOT / "conf" / "shortcuts.json").read_text(), (ROOT / "defaults" / "shortcuts.json").read_text())
+
+
+class Command(Case):
+    def cfg(self, **changes):
+        import dataclasses
+        base = M.load_config(support.REAL_CONFIG)
+        return dataclasses.replace(base, shortcuts_path=self.write(changes.pop("data", [{"section": "S", "shortcuts": [{"shortcut": "Cmd + D", "description_action": "launcher"}]}])),
+                                   aerospace_config=self.aero, help_functions_file=self.funcs, execute_log_dir=self.dir / "logs", **changes)
+
+    def run_cmd(self, **flags):
+        spawned, out, err = [], io.StringIO(), io.StringIO()
+        args = types.SimpleNamespace(**{"print": False, "json": False, "config": None, **flags})
+        with redirect_stdout(out), redirect_stderr(err):
+            code = M.cmd_shortcuts(args, self.cfg(), spawn=lambda c, l: spawned.append((c, l)), out=out)
+        return code, out.getvalue(), err.getvalue(), spawned
+
+    def test_print_and_json(self):
+        code, out, _, spawned = self.run_cmd(**{"print": True})
+        self.assertEqual((code, spawned), (0, []))
+        self.assertIn("Cmd + D", out)
+        code, out, _, _ = self.run_cmd(json=True)
+        self.assertEqual(json.loads(out)[0]["shortcuts"], [{"shortcut": "Cmd + D", "description_action": "launcher"}])
+
+    def test_the_window_is_started_as_a_separate_program(self):
+        code, _, err, spawned = self.run_cmd()
+        self.assertEqual(code, 0)
+        command, log = spawned[0]
+        self.assertTrue(command[1].endswith("app/myshortcuts_app.py"))
+        self.assertEqual(command[2], "--config")
+        self.assertEqual(log, self.dir / "logs" / "shortcuts.log")
+
+    def test_a_mistake_is_reported_and_nothing_starts(self):
+        spawned, err = [], io.StringIO()
+        with redirect_stderr(err):
+            code = M.cmd_shortcuts(types.SimpleNamespace(print=False, json=False, config=None), self.cfg(data="["), spawn=lambda c, l: spawned.append(c))
+        self.assertEqual((code, spawned), (1, []))
+        self.assertIn("cannot read", err.getvalue())
+
+    def test_the_settings_are_checked(self):
+        import myconfig
+        data = json.loads((ROOT / "conf" / "myconfiguration.json").read_text())
+        for bad in ({"columns": 9}, {"screen_percent": 10}, {"columns": "x"}):
+            data["shortcuts"] = bad
+            path = self.dir / "c.json"
+            path.write_text(json.dumps(data))
+            with self.assertRaises(myconfig.ConfigError):
+                myconfig.load_config(path)
+        data["shortcuts"] = {"file": "mine.json", "columns": 2, "screen_percent": 80}
+        path.write_text(json.dumps(data))
+        cfg = myconfig.load_config(path)
+        self.assertEqual((cfg.shortcuts_path, cfg.shortcuts_columns, cfg.shortcuts_screen_percent), (self.dir / "mine.json", 2, 80))
+
+
+class FakeTk(Case):
+    """The drawing code run against a stand-in for tkinter: it cannot prove that it LOOKS right, but a typo, a wrong name or a bad argument fails here."""
+
+    def test_build_and_show_with_a_fake_tk(self):
+        from unittest import mock
+        sys.path.insert(0, str(ROOT / "app"))
+        import myshortcuts_app as W
+        import dataclasses
+        cfg = dataclasses.replace(M.load_config(support.REAL_CONFIG), shortcuts_path=self.write([
+            {"section": "One", "auto": "aerospace", "shortcuts": [{"shortcut": "Alt + O", "description_action": "Obsidian"}]}, {"section": "Two"}]),
+            aerospace_config=self.aero, help_functions_file=self.funcs)
+        root = mock.MagicMock()
+        root.winfo_screenwidth.return_value, root.winfo_screenheight.return_value = 2000, 1000
+        with mock.patch.object(W, "tk", mock.MagicMock()) as fake:
+            self.assertEqual(W.show(cfg, root=root, mainloop=False, log=lambda text: None), 0)
+        root.title.assert_called_with("mylauncher shortcuts")
+        root.geometry.assert_called_with("1880x940+60+30")  # 94 % of 2000x1000, centred
+        texts = [call.kwargs.get("text") for call in fake.Label.call_args_list]
+        for needle in ("One", "Two", "Alt + O", "Obsidian", "Alt + Shift + H"):
+            self.assertIn(needle, texts)
+        bound = [call.args[0] for call in root.bind.call_args_list]
+        self.assertIn("<Escape>", bound)
+
+    def test_a_mistake_is_a_label_in_the_window(self):
+        from unittest import mock
+        sys.path.insert(0, str(ROOT / "app"))
+        import myshortcuts_app as W
+        import dataclasses
+        cfg = dataclasses.replace(M.load_config(support.REAL_CONFIG), shortcuts_path=self.write("["))
+        root = mock.MagicMock()
+        root.winfo_screenwidth.return_value, root.winfo_screenheight.return_value = 2000, 1000
+        with mock.patch.object(W, "tk", mock.MagicMock()) as fake:
+            self.assertEqual(W.show(cfg, root=root, mainloop=False, log=lambda text: None), 2)
+        self.assertTrue(any("cannot read" in str(call.kwargs.get("text")) for call in fake.Label.call_args_list))
+
+
+class Window(Case):
+    def setUp(self):
+        super().setUp()
+        sys.path.insert(0, str(ROOT / "app"))
+        try:
+            import tkinter
+            self.root = tkinter.Tk()
+        except Exception as error:  # no display: the pure parts above still run
+            self.skipTest(f"no screen for tkinter: {error}")
+        self.addCleanup(lambda: self.root.winfo_exists() and self.root.destroy())
+
+    def test_size_for(self):
+        import myshortcuts_app as W
+        self.assertEqual(W.size_for(2000, 1000, 90), (1800, 900, 100, 50))
+
+    def test_it_draws_every_section_and_row_and_esc_closes(self):
+        import dataclasses
+        import myshortcuts_app as W
+        cfg = dataclasses.replace(M.load_config(support.REAL_CONFIG), shortcuts_path=self.write([
+            {"section": "One", "shortcuts": [{"shortcut": "Alt + O", "description_action": "Obsidian"}]},
+            {"section": "Two", "shortcuts": [{"shortcut": "Cmd + D", "description_action": "launcher"}]}]), aerospace_config=self.aero, help_functions_file=self.funcs)
+        self.assertEqual(W.show(cfg, root=self.root, mainloop=False), 0)
+        self.root.update()
+        self.assertEqual(self.root.title(), "mylauncher shortcuts")
+        def walk(widget):
+            yield widget
+            for child in widget.winfo_children():
+                yield from walk(child)
+        texts = [w.cget("text") for w in walk(self.root) if w.winfo_class() == "Label"]
+        for needle in ("One", "Two", "Alt + O", "Obsidian", "Cmd + D", "launcher"):
+            self.assertIn(needle, texts)
+        self.root.event_generate("<Escape>")
+        self.root.update()
+        self.assertFalse(self.root.winfo_exists())
+
+    def test_a_mistake_is_shown_in_the_window(self):
+        import dataclasses
+        import myshortcuts_app as W
+        cfg = dataclasses.replace(M.load_config(support.REAL_CONFIG), shortcuts_path=self.write("["))
+        self.assertEqual(W.show(cfg, root=self.root, mainloop=False), 2)
+        def walk(widget):
+            yield widget
+            for child in widget.winfo_children():
+                yield from walk(child)
+        self.assertTrue(any("cannot read" in str(w.cget("text")) for w in walk(self.root) if w.winfo_class() == "Label"))
+
+
+if __name__ == "__main__":
+    unittest.main()

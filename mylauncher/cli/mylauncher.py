@@ -71,6 +71,7 @@ import re
 import shutil
 import subprocess
 import sys
+import textwrap
 import shlex
 import time
 from pathlib import Path
@@ -81,11 +82,12 @@ from myconfig import Config, ConfigError, find_config_path, load_config
 import myespanso
 from myexpander import describe_groups, group_of, load_snippets, preview
 from myedit import build_edit_items
-from myexecute import build_docker_items, build_search_searx_item, build_execute_items, build_favorites_items
+from myexecute import build_docker_items, build_search_searx_item, build_execute_items, build_favorites_items, build_direct_items
 import myunlock
 import mysearxsearch
 import mytor
 import mycontainers
+import myopenrouter
 import mypackage
 import mysecret
 from mysecret import add_name, scrub_names, keychain_get, set_notes, build_secret_items, edit_item, file_problems, read_secrets, table as secret_table
@@ -98,7 +100,9 @@ import myimage
 import mygospel
 import mypost
 import myfacebook
+import myexpander
 import myprayer
+import myrevise
 import myassistant
 import mybriefing
 from myhelp import TOPICS, help_end, help_search
@@ -142,6 +146,8 @@ def build_items(config: Config) -> list:
                 subtitle=command.description,
             )
         )
+    # 1b) Step 20.47: the favorites marked "direct": true are words of their own (bankinter, facebook, gmail, antigravity, openclaw)
+    items.extend(build_direct_items(config))
     # 2) the "prefix" rows: words that need more text after them. They do nothing when run ("prefix_hint"
     #    only explains), but they appear in the list and Tab completes them. The words come from the
     #    configuration (config.kill_word ...), so renaming `kill` to `quit` in the JSON just works.
@@ -219,6 +225,42 @@ def build_items(config: Config) -> list:
     )
     items.append(
         Item(
+            id="prefix:quotes",
+            title="quotes (create | add \"MY QUOTE\")",
+            kind="prefix",
+            action="prefix_hint",
+            keywords=("quotes", "quote", "fortunes", "article"),
+            complete="quotes ",
+            subtitle="quotes create [page.md]: propose quotes for an article  ·  quotes add MY QUOTE: keep it in your fortunes file",
+            icon="💬",
+        )
+    )
+    items.append(
+        Item(
+            id="prefix:myollama",
+            title="myollama PROMPT (an Espanso prompt applied to your document with Ollama)",
+            kind="prefix",
+            action="prefix_hint",
+            keywords=("myollama", "ollama", "prompt", "espanso", "document"),
+            complete="myollama ",
+            subtitle="myollama ;pmath  ->  the prompt + ~/document.txt, answered by the local model",
+            icon="🧠",
+        )
+    )
+    items.append(
+        Item(
+            id="prefix:prayer",
+            title="Prayer (prayer create | image | website | facebook)",
+            kind="prefix",
+            action="prefix_hint",
+            keywords=("prayer", "gospel", "facebook", "website"),
+            complete="prayer ",
+            subtitle="Review the daily prayer before posting: edit the text, make new pictures, then post it",
+            icon="🙏",
+        )
+    )
+    items.append(
+        Item(
             id=f"prefix:{config.favorites_word}",
             title=f"Favorites ({config.favorites_word})",
             kind="prefix",
@@ -249,6 +291,9 @@ def build_items(config: Config) -> list:
         ("deep_study", "Deep study (deep_study <topic>)", "Intuition, analogies, examples, why it works", "🔬"),
         ("copy_image_topic", "Copy images about a topic (copy_image_topic <topic>)", "Pictures that fit the topic, from your images folder to the destination folder", "🗂️"),
         ("describe_image", "Describe an image (describe_image <file>)", "Detailed description of a picture; no file = the newest screenshot", "🖼️"),
+        ("explain_openrouter", "Explain a concept, OpenRouter (explain_openrouter <topic>)", "Hosted model through OpenRouter (key in the Keychain); same prompt as explain", "☁️"),
+        ("deep_study_openrouter", "Deep study, OpenRouter (deep_study_openrouter <topic>)", "Hosted model through OpenRouter; same prompt as deep_study", "☁️"),
+        ("describe_image_openrouter", "Describe an image, OpenRouter (describe_image_openrouter <file>)", "Hosted vision model through OpenRouter; no file = the newest screenshot", "☁️"),
     ):
         items.append(Item(id=f"prefix:{word}", title=title, kind="prefix", action="prefix_hint", keywords=(word, word.replace("_", " ")), complete=f"{word} ", subtitle=subtitle, icon=icon))
     items.append(
@@ -352,7 +397,7 @@ def snippet_problem(config: Config) -> Item | None:
 
 # The "tool words": typing `timer 5m` or `explain entropy` shows ONE row that starts a tool.
 # ("deep-study" with a dash is accepted too: detect_mode normalises both spellings.)
-TOOL_WORDS = ("about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "copy_image_topic", "copy-image-topic", "news", "create_image")
+TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "prayer", "myollama")
 
 
 _ml_command = ml_command
@@ -379,6 +424,12 @@ def tool_items(config: Config, word: str, rest: str) -> list:
                      complete=f"timer {rest.strip()}", subtitle=f"rings at {ends}: notification and sound", icon="⏱️", badge="Timer")]
     if word == "news":
         return news_items(config, rest)
+    if word == "prayer":
+        return prayer_items(config, rest)
+    if word == "myollama":
+        return myollama_items(config, rest)
+    if word == "quotes":
+        return quotes_items(config, rest)
     if word == "create_image":
         prompt, folder = myimage.split_folder(rest, config.create_image_folder)
         if not prompt.strip():
@@ -400,11 +451,14 @@ def tool_items(config: Config, word: str, rest: str) -> list:
         return [Item(id="ai:copy_image_topic", title=f"Copy images about {topic!r}", kind="ai", action="execute_terminal",
                      target=_ml_command("copy-image-topic", "--", folder, topic, dest), complete=f"copy_image_topic {rest}".rstrip(),
                      subtitle=f"{folder}  →  {dest}", icon="🗂️", badge="Images")]
-    kind = {"explain": "explain", "deep_study": "deep_study", "describe_image": "describe_image"}.get(word)
+    cloud = word.endswith("_openrouter")  # explain_openrouter ... : same rows, the model is hosted by OpenRouter (myopenrouter.py)
+    kind = {"explain": "explain", "deep_study": "deep_study", "describe_image": "describe_image"}.get(word[: -len("_openrouter")] if cloud else word)
     if kind is None:
         return []
+    suffix = "_openrouter" if cloud else ""
+    model_name = (config.openrouter_vision_model or config.openrouter_model) if (cloud and kind == "describe_image") else (config.openrouter_model if cloud else None)
     icon = {"explain": "🧠", "deep_study": "🔬", "describe_image": "🖼️"}[kind]
-    what = {"explain": "Explain", "deep_study": "Deep study", "describe_image": "Describe image"}[kind]
+    what = {"explain": "Explain", "deep_study": "Deep study", "describe_image": "Describe image"}[kind] + (" (OpenRouter)" if cloud else "")
     if kind == "describe_image":
         image = rest.strip().strip("'\"")
         if not image:  # nothing typed: the newest screenshot
@@ -413,16 +467,17 @@ def tool_items(config: Config, word: str, rest: str) -> list:
                 return [Item(id="info:describe_image", title="Describe image: which file?", kind="prefix", action="prefix_hint", complete="describe_image ",
                              subtitle="type the path of a png/jpg (no path = the newest screenshot)", icon=icon, badge=what)]
             image = str(found)
-            subtitle = f"the newest screenshot: {found.name}  ·  model {config.ollama_vision_model or config.ollama_model}"
+            subtitle = f"the newest screenshot: {found.name}  ·  model {model_name or config.ollama_vision_model or config.ollama_model}"
         else:
-            subtitle = f"{image}  ·  model {config.ollama_vision_model or config.ollama_model}"
-        return [Item(id="ai:describe_image", title=f"Describe image: {Path(image).name}", kind="ai", action="execute_terminal",
-                     target=_ml_command("describe-image", "--", image), complete=f"describe_image {rest}".rstrip(), subtitle=subtitle, icon=icon, badge=what)]
+            subtitle = f"{image}  ·  model {model_name or config.ollama_vision_model or config.ollama_model}"
+        return [Item(id=f"ai:describe_image{suffix}", title=f"Describe image: {Path(image).name}", kind="ai", action="execute_terminal",
+                     target=_ml_command("describe-image" + suffix.replace("_", "-"), "--", image), complete=f"describe_image{suffix} {rest}".rstrip(), subtitle=subtitle, icon=icon, badge=what)]
     if not rest.strip():
-        return [Item(id=f"info:{kind}", title=f"{what}: which concept?", kind="prefix", action="prefix_hint", complete=f"{kind} ",
+        return [Item(id=f"info:{kind}", title=f"{what}: which concept?", kind="prefix", action="prefix_hint", complete=f"{kind}{suffix} ",
                      subtitle="type the concept: photosynthesis, quantum entanglement ...", icon=icon, badge=what)]
-    return [Item(id=f"ai:{kind}", title=f"{what}: {rest.strip()}", kind="ai", action="execute_terminal", target=_ml_command(kind.replace("_", "-"), "--", rest.strip()),
-                 complete=f"{kind} {rest.strip()}", subtitle=f"opens a terminal and asks {config.ollama_model} (prompt: prompts.json)", icon=icon, badge=what)]
+    where = f"asks {config.openrouter_model} through OpenRouter" if cloud else f"asks {config.ollama_model}"
+    return [Item(id=f"ai:{kind}{suffix}", title=f"{what}: {rest.strip()}", kind="ai", action="execute_terminal", target=_ml_command(kind.replace("_", "-") + suffix.replace("_", "-"), "--", rest.strip()),
+                 complete=f"{kind}{suffix} {rest.strip()}", subtitle=f"opens a terminal and {where} (prompt: prompts.json)", icon=icon, badge=what)]
 
 
 # `normalize_query` exists because some commands have a SPACE or DASH in their name for humans
@@ -439,6 +494,70 @@ def normalize_query(query: str) -> str:
 
 # From here: one function per "family" of rows (news, emoji). Same recipe every time:
 #   read what is cached/stored -> build a list of Item(...) -> return it. They never act, they only describe.
+def quotes_items(config: Config, rest: str) -> list:
+    """`quotes`, `quotes create [page]`, `quotes add TEXT`: each row runs `ml quotes ...` in a terminal. Step 20.51, docs/quotes.md."""
+    parts = rest.split(maxsplit=1)
+    sub = parts[0].lower() if parts else ""
+    tail = parts[1].strip() if len(parts) > 1 else ""
+    out = []
+    if not sub or "create".startswith(sub):
+        out.append(Item(id="ai:quotes_create", title="Propose quotes for an article" + (f": {Path(tail).name}" if tail and sub == "create" else ""), kind="ai", action="execute_terminal",
+                        target=_ml_command("quotes", "create", *([tail] if tail and sub == "create" else [])), complete="quotes create " + (tail if sub == "create" else ""),
+                        subtitle="quotes create /path/page.md  (without a page: general quotes); nothing is written", icon="💬", badge="Quotes"))
+    if not sub or "add".startswith(sub):
+        if sub == "add" and tail:
+            out.append(Item(id="ai:quotes_add", title=f"Add to your fortunes file: {tail[:60]}", kind="ai", action="execute_terminal", target=_ml_command("quotes", "add", tail),
+                            complete=f"quotes add {tail}", subtitle="author: 'text -- Name' or Anonymous; appended after %, never replaces anything", icon="➕", badge="Quotes"))
+        else:
+            out.append(Item(id="info:quotes_add", title="Add a quote: type it after  quotes add", kind="prefix", action="prefix_hint", complete="quotes add ",
+                            subtitle="quotes add The computer was born to solve problems that did not exist before.  (or  ... -- Author)", icon="➕", badge="Quotes"))
+    return out
+
+
+def myollama_items(config: Config, rest: str) -> list:
+    """`myollama pm`: the Espanso prompts whose trigger matches; Enter runs `ml myollama TRIGGER` in a terminal (the answer streams there). Step 20.49."""
+    import myprompt
+    try:
+        prompts, _notes, _problems = myprompt.scan(config.expander_folder, config.myollama_files, config.expander_strip_cursor)
+    except myprompt.MyollamaError as error:
+        return [Item(id="info:myollama", title="myollama: prompts not available", kind="prefix", action="prefix_hint", complete="myollama ", subtitle=str(error)[:160], icon="🧠", badge="Ollama")]
+    word = rest.strip()
+    exact, close = myprompt.find(prompts, word) if word else (None, prompts)
+    chosen = [exact] if exact else close
+    items = []
+    for snippet in chosen[:30]:
+        items.append(Item(id=f"ai:myollama:{snippet.trigger}", title=f"{snippet.trigger}  →  {config.myollama_document.name}", kind="ai", action="execute_terminal",
+                          target=_ml_command("myollama", snippet.trigger), complete=f"myollama {snippet.trigger}", subtitle=myexpander.preview(snippet.text, 120), icon="🧠", badge="Ollama"))
+    return items or [Item(id="info:myollama", title=f"myollama: no prompt like {word}", kind="prefix", action="prefix_hint", complete="myollama ", subtitle="ml myollama --list shows all", icon="🧠", badge="Ollama")]
+
+
+def prayer_items(config: Config, rest: str) -> list:
+    """`prayer`, `prayer image a | b | c`: the four steps of the prayer family. Each row runs `ml prayer ...` in a terminal window (docs/prayer.md)."""
+    parts = rest.split(maxsplit=1)
+    sub = parts[0].lower() if parts else ""
+    tail = parts[1].strip() if len(parts) > 1 else ""
+    rows = {
+        "create": ("Create today's prayer (text you can edit)", "Prayer + pictures; opens the revised document in VS Code, copies the text, shows the image prompt", "📝", False),
+        "image": ("One new picture from your own prompt", "prayer image a lamb on a green hill   -> THEME_1NewVersion.jpg, then _2, _3...; nothing old is deleted", "🎨", False),
+        "website": ("Post the revised prayer on the website", "Builds the Hugo post from YOUR revised document and uploads it (asks before it runs)", "🌐", True),
+        "facebook": ("Facebook post from the revised prayer", "Text in the clipboard, the browser pastes it; YOU press Post", "📘", False),
+    }
+    out = []
+    for name, (title, subtitle, icon, confirm) in rows.items():
+        if sub and not name.startswith(sub):
+            continue
+        if name == "image":
+            if not tail:
+                out.append(Item(id="info:prayer_image", title=f"{title}: type ONE prompt", kind="prefix", action="prefix_hint", complete="prayer image ", subtitle=subtitle, icon=icon, badge="Prayer"))
+                continue
+            out.append(Item(id="ai:prayer_image", title=title, kind="ai", action="execute_terminal", target=_ml_command("prayer", "image", tail),
+                            complete=f"prayer image {tail}", subtitle=tail[:140], icon=icon, badge="Prayer"))
+            continue
+        out.append(Item(id=f"ai:prayer_{name}", title=title, kind="ai", action="execute_terminal", target=_ml_command("prayer", name), complete=f"prayer {name}", subtitle=subtitle,
+                        icon=icon, badge="Prayer", confirm=confirm))
+    return out
+
+
 def news_items(config: Config, rest: str) -> list:
     """`news`, `news games`, `news finance bitcoin`: a refresh row, then the cached headlines (never the network: it must answer at once)."""
     try:
@@ -619,6 +738,8 @@ def _search(config: Config, query: str, limit: int | None = None, runner=default
         return [Match(i, SCORE_MODE) for i in tool_items(config, "create_image", "")]
     if query.strip().lower() == "news":
         return [Match(i, SCORE_MODE) for i in tool_items(config, "news", "")]
+    if query.strip().lower() == "prayer":
+        return [Match(i, SCORE_MODE) for i in tool_items(config, "prayer", "")]
     if query.strip().lower() == "timer":  # alone: the timers that are counting down
         return [Match(i, SCORE_MODE) for i in tool_items(config, "timer", "")]
 
@@ -885,6 +1006,7 @@ def cmd_run(args, config: Config, runner=default_runner, ask=input, sleep=time.s
         screenshot_delay=config.screenshot_delay,
         browser_command=config.browser_command,
         editor_command=config.edit_editor,
+        edit_workspace=config.edit_workspace,
         shell=config.execute_shell,
         source_files=config.execute_source,
         terminal_command=config.execute_terminal_command,
@@ -1179,6 +1301,10 @@ def cmd_copy_secrets(args, config: Config, runner=default_runner, **_) -> int:
             myunlock._notify(subprocess.run, f"mylauncher: the secret {name!r} cannot be read")
             return _fail(args, f"the secret {name!r} cannot be read ({problem}). Save it with:  ml secret-set {name}", code=1)
         values.append(value)
+    if getattr(args, "lengths", False):  # a check for "the end of my password is cut": the NUMBER of characters of each secret, never the secret
+        for name, value in zip(names, values):
+            print(f"{name}: {len(value)} characters", file=sys.stderr)
+        print(f"clipboard text: {len(args.sep.join(values))} characters (check later with:  pbpaste | wc -m )", file=sys.stderr)
     ok, message = myunlock.copy_secrets(names, values, args.sep, args.clear_after)
     if getattr(args, "json", False):
         print(json.dumps({"ok": ok, "message": message, "names": names}))
@@ -1400,6 +1526,33 @@ def cmd_describe_image(args, config: Config, spawn=default_spawn, sleep=time.sle
             return 1
         path = str(found)
     return _cmd_ai("describe_image", path, config, spawn, sleep, opener, refresh=args.refresh)
+
+
+def _cmd_router(kind: str, text: str, config: Config, sleep, opener, runner=None, refresh: bool = False) -> int:
+    return myopenrouter.ask(config, kind, text, opener=opener or myopenrouter.urllib.request.urlopen, runner=runner, sleep=sleep, refresh=refresh)
+
+
+def cmd_explain_openrouter(args, config: Config, sleep=time.sleep, opener=None, **_) -> int:
+    """ml explain-openrouter TOPIC: the `explain` prompt, answered by a model hosted on OpenRouter (key in the Keychain)."""
+    return _cmd_router("explain", " ".join(args.topic), config, sleep, opener)
+
+
+def cmd_deep_study_openrouter(args, config: Config, sleep=time.sleep, opener=None, **_) -> int:
+    """ml deep-study-openrouter TOPIC: the `deep_study` prompt through OpenRouter."""
+    return _cmd_router("deep_study", " ".join(args.topic), config, sleep, opener)
+
+
+def cmd_describe_image_openrouter(args, config: Config, sleep=time.sleep, opener=None, **_) -> int:
+    """ml describe-image-openrouter [FILE]: the `describe_image` prompt through OpenRouter (no FILE: the newest screenshot)."""
+    path = " ".join(args.file)
+    if not path.strip():
+        folder = Path("~/Desktop").expanduser() if config.screenshot_dir == "auto" else Path(config.screenshot_dir).expanduser()
+        found = myassistant.latest_image(folder)
+        if found is None:
+            print(f"error: no image given and none found in {folder}", file=sys.stderr)
+            return 1
+        path = str(found)
+    return _cmd_router("describe_image", path, config, sleep, opener, refresh=args.refresh)
 
 
 def cmd_find_image(args, config: Config, spawn=default_spawn, sleep=time.sleep, opener=None, **_) -> int:
@@ -1746,6 +1899,293 @@ def cmd_daily_gospel_image(args, config: Config, runner=default_runner, spawn=de
                 runner(["open", str(paths[0].parent)])
             except FileNotFoundError:
                 pass
+    return 0
+
+
+# ---- the `prayer` family (Step 20.46): review and change the text and the pictures BEFORE they are posted ----------------
+# prayer create     the prayer + pictures (like daily-gospel), PLUS your editable DATE-prayer-revised.md (text to clipboard, opened in VS Code)
+# prayer image "P"  ONE new picture from your prompt, named ..._1NewVersion.jpg (then _2, _3...); nothing old is deleted or replaced
+# prayer website    the Hugo post, built from YOUR revised document and the pictures named in it
+# prayer facebook   the Facebook text from YOUR revised document and the pictures named in it
+# The generating itself is cmd_daily_gospel (above), called as a function: no code is copied. See docs/prayer.md and myrevise.py.
+def _prayer_archive(folder: Path, day: str, data) -> Path:
+    """`prayer create --refresh`: MOVE (never delete) the files and pictures of the day to  folder/old/DAY-HHMMSS/  so that nothing is lost."""
+    import shutil
+    target = folder / "old" / f"{day}-{time.strftime('%H%M%S')}"
+    target.mkdir(parents=True, exist_ok=True)
+    files = list(myprayer.day_files(folder, day).values()) + [myrevise.revised_path(folder, day), folder / f"{day}-facebook.txt", folder / f"{day}.md"]
+    files += [Path(i) for key in ("images", "image_versions") for i in (data or {}).get(key) or []]
+    for path in files:
+        if path.exists():
+            shutil.move(str(path), str(target / path.name))
+    return target
+
+
+def _prayer_ensure(args, config: Config, runner, spawn, sleep, opener, fetcher, today, out, refresh: bool = False):
+    """(folder, day, data, status): today's prayer and pictures, made by `ml daily-gospel` when they are not complete. data is None if there is no prayer."""
+    folder = Path(config.gospel_image_folder).expanduser()
+    day = today.strftime("%Y-%m-%d")
+    data = myprayer.load_day(folder, day)
+    if refresh and data:
+        print(f"(--refresh: the old files of today were MOVED to {_prayer_archive(folder, day, data)}; nothing was deleted)", file=out, flush=True)
+        data = None
+    status = 0
+    if not (myprayer.prayer_done(data) and myprayer.images_done(data, folder, config.gospel_image_count)):
+        print("making today's prayer and pictures first (ml daily-gospel) ...", file=out, flush=True)
+        inner = argparse.Namespace(json=False, plain=False, no_images=False, refresh=False, open=False, no_open=True, count=0, folder="", backend=getattr(args, "backend", "") or "",
+                                   fetcher=getattr(args, "fetcher", None))
+        status = cmd_daily_gospel(inner, config, runner=runner, spawn=spawn, sleep=sleep, opener=opener, fetcher=fetcher, today=today)
+        data = myprayer.load_day(folder, day)
+    return folder, day, data, status
+
+
+def _prayer_document(folder: Path, day: str, data: dict, config: Config):
+    """(path, created, text): the revised document of the day. Written ONCE from the generated prayer; afterwards it is yours and is never overwritten."""
+    path = myrevise.revised_path(folder, day)
+    if path.exists():
+        return path, False, path.read_text(encoding="utf-8")
+    text = myprayer.render({**data, "sources": [list(s) for s in (config.gospel_sources or myprayer.DEFAULT_SOURCES)]})
+    path.write_text(text, encoding="utf-8")
+    return path, True, text
+
+
+def cmd_prayer(args, config: Config, runner=default_runner, spawn=default_spawn, sleep=time.sleep, opener=None, fetcher=None, today=None, out=None, ask=input, sync_playwright=None, **_) -> int:
+    """ml prayer ACTION: create | image | website | facebook.  Exit 0 fine, 1 a problem, 2 wrong usage. See docs/prayer.md."""
+    from datetime import date as _date
+    today = today or _date.today()
+    action = args.action
+    out = out or sys.stdout
+    err = sys.stderr
+    if action != "image" and args.prompts:
+        print(f"ml prayer {action} takes no extra words (only  ml prayer image  takes the prompts).", file=err)
+        return 2
+    if action == "image":
+        return _prayer_image(args, config, runner, opener, today, out)
+    folder, day, data, status = _prayer_ensure(args, config, runner, spawn, sleep, opener, fetcher, today, err, refresh=(action == "create" and args.refresh))
+    if data is None or not myprayer.prayer_done(data):
+        print("error: the prayer could not be made, so there is nothing to revise or post.", file=err)
+        return 1
+    doc, created, markdown = _prayer_document(folder, day, data, config)
+    if action == "create":
+        return _prayer_create_report(args, config, runner, folder, day, data, doc, created, markdown, status, out)
+    # website / facebook: they need the pictures too
+    if not myprayer.images_done(data, folder, config.gospel_image_count):
+        print("error: the pictures are not complete, so nothing is posted. Run  ml prayer create --refresh  to make them again.", file=err)
+        return 1
+    if created:
+        print(f"(there was no revised document yet: {doc.name} was made from the generated prayer. Next time you can edit it first with  ml prayer create)", file=err, flush=True)
+    names = myrevise.image_names(markdown)
+    images = [folder / n for n in names]
+    missing = [p.name for p in images if not p.exists()]
+    if missing or not images:
+        print("error: " + (f"the document names pictures that are not in {folder}: {', '.join(missing)}" if missing else f"{doc.name} names no picture") + ".\n  Fix the picture lines in the document (see docs/prayer.md).", file=err)
+        return 1
+    print(f"using {doc.name} and these pictures: {', '.join(names)}", file=err, flush=True)
+    if action == "facebook":
+        return _prayer_facebook(args, config, runner, data, folder, day, markdown, images, out, ask, sync_playwright)
+    return _prayer_website(args, config, runner, spawn, sleep, opener, data, folder, day, markdown, images, names, today, err)
+
+
+def _prayer_create_report(args, config: Config, runner, folder: Path, day: str, data: dict, doc: Path, created: bool, markdown: str, status: int, out) -> int:
+    text = myrevise.plain_text(markdown)
+    copied = myfacebook.copy_to_clipboard(text, runner)
+    opened = False
+    if not args.no_edit:
+        try:
+            opened = runner([part.replace("{path}", str(doc)) for part in config.edit_editor]).returncode == 0
+        except FileNotFoundError:
+            opened = False
+    print(f"\n📝 The revised document ({'made now' if created else 'ALREADY THERE: your changes are kept, nothing was overwritten'}):\n   {doc}", file=out)
+    print(("   ✔ opened in your editor (edit.editor)" if opened else "   (not opened: " + ("--no-edit" if args.no_edit else "the editor could not be started; open the file yourself") + ")"), file=out)
+    print(("✔ the text (without the picture lines) is in the clipboard: paste it anywhere" if copied else "(the clipboard was not available: copy the text from the document)") + f"  ({len(text)} characters)", file=out)
+    print(f"\n🎬 Theme: {data.get('theme', '')}\n   The prompt that made the pictures:\n   {data.get('image_prompt') or '(none: the pictures were not made; run  ml prayer create --refresh)'}", file=out)
+    print("\n" + myrevise.picture_report(folder, data, markdown, doc), file=out)
+    print("\n▶ NEXT\n   1. Edit the text in the document and save it.\n"
+          "   2. A picture not good? ONE prompt at a time (the prompt above is a good start); repeat as often as you like:\n"
+          "        ml prayer image \"your prompt\"        -> ..._1NewVersion, then ..._2NewVersion, ...\n"
+          "      Then, in the document, change the picture line you want to replace to the new file name.\n"
+          "   3. ml prayer website    (the post of your website)      ml prayer facebook    (the Facebook post)", file=out)
+    if config.create_image_open_after and not args.no_open:
+        try:
+            runner(["open", str(folder)])
+        except FileNotFoundError:
+            pass
+    return 0 if status == 0 else 1
+
+
+def _prayer_image(args, config: Config, runner, opener, today, out) -> int:
+    """ml prayer image "PROMPT": ONE new picture, named THEME_<n>NewVersion.jpg (n = 1, 2, 3... one more at each call). Nothing that exists is changed."""
+    err = sys.stderr
+    try:
+        prompt = myrevise.one_prompt(args.prompts)
+    except ValueError as error:
+        print(f"error: {error}", file=err)
+        return 2
+    folder = Path(config.gospel_image_folder).expanduser()
+    day = today.strftime("%Y-%m-%d")
+    data = myprayer.load_day(folder, day)
+    if not data:
+        print("error: there is no prayer for today yet. Run  ml prayer create  first (it makes the prayer and the first pictures).", file=err)
+        return 1
+    theme = data.get("theme") or mygospel.safe_name(data.get("title", ""))
+    number = myrevise.next_number(data)
+    now = time.time()
+    problem = ""
+    print(f"🎨 new picture {number} ({theme}_{number}NewVersion): {prompt}", file=err, flush=True)
+    try:
+        made, _backend = myimage.make(config, prompt, folder, _live_runner(runner), opener or myassistant.urllib.request.urlopen, now, getattr(args, "backend", "") or "",
+                                      name=f"{theme}_{number}NewVersion", seed=int(now) % 100000 + number, fmt=config.gospel_image_format, quality=config.gospel_image_quality)
+        data["image_versions"] = list(data.get("image_versions") or []) + [str(p) for p in made]
+        data["image_version_prompts"] = list(data.get("image_version_prompts") or []) + [{"number": number, "prompt": prompt, "file": p.name} for p in made]
+        myprayer.save_day(folder, day, data)
+    except (myimage.ImageError, ConfigError) as error:
+        problem = str(error)
+        print(f"error: {error}", file=err)
+    doc = myrevise.revised_path(folder, day)
+    markdown = doc.read_text(encoding="utf-8") if doc.exists() else ""
+    print("\n" + myrevise.picture_report(folder, data, markdown, doc), file=out)
+    if not markdown:
+        print("(there is no revised document yet: run  ml prayer create  to make it.)", file=out)
+    print('\n▶ Another picture?  ml prayer image "another prompt"   (it becomes the next NewVersion; nothing is replaced)', file=out)
+    if not problem and not getattr(args, "no_open", False) and config.create_image_open_after:
+        try:
+            runner(["open", str(folder)])
+        except FileNotFoundError:
+            pass
+    return 1 if problem else 0
+
+
+def _prayer_facebook(args, config: Config, runner, data, folder: Path, day: str, markdown: str, images: list, out, ask, sync_playwright) -> int:
+    from dataclasses import replace
+    if getattr(args, "cdp", False):
+        config = replace(config, facebook_mode="cdp")
+    text = myrevise.plain_text(markdown)
+    (folder / f"{day}-facebook.txt").write_text(text, encoding="utf-8")
+    try:
+        return myfacebook.run(config, data, images, runner, ask=ask, out=sys.stderr, sync_playwright=sync_playwright, dry_run=getattr(args, "dry_run", False),
+                              copy_only=getattr(args, "copy_only", False), text=text)
+    except myfacebook.FacebookError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
+def _prayer_website(args, config: Config, runner, spawn, sleep, opener, data, folder: Path, day: str, markdown: str, images: list, names: list, today, out) -> int:
+    from dataclasses import replace
+    if getattr(args, "draft", False):
+        config = replace(config, post_draft=True)
+    if not data.get("post") or getattr(args, "new_title", False):
+        print("asking the local model for a title and a description ...", file=out, flush=True)
+        data["post"] = mypost.make_meta(config, data, opener or myassistant.urllib.request.urlopen, spawn, sleep)
+        myprayer.save_day(folder, day, data)
+    meta = data["post"]
+    for note in meta.get("notes", []):
+        print(f"({note})", file=out, flush=True)
+    featured = mypost.image_url(config, names[min(max(config.post_featured_number, 1), len(names)) - 1])
+    post = folder / f"{day}.md"
+    post.write_text(mypost.frontmatter(config, meta, today, featured) + "\n" + myrevise.site_markdown(markdown, config.post_image_prefix), encoding="utf-8")
+    print(f"post written (from your revised document): {post}\n  title: {meta['title']}\n  description: {meta['description']}", file=out, flush=True)
+    if getattr(args, "no_upload", False):
+        print("(--no-upload: nothing was sent to the server)", file=out, flush=True)
+        return 0
+    dry = getattr(args, "dry_run", False)
+    plan = mypost.plan_upload(config, images, post)
+    try:
+        mypost.upload(plan, runner if dry else _live_runner(runner), out, dry_run=dry)
+    except mypost.PostError as error:
+        print(f"error: {error}\nThe post is saved in {post}; run the same command again when the server is reachable.", file=sys.stderr)
+        return 1
+    if dry:
+        print("(--dry-run: nothing was sent)", file=out, flush=True)
+    else:
+        print(f"✔ on {config.post_remote_host}:\n  - {config.post_remote_images_dir}  ({', '.join(i.name for i in images)})\n  - {config.post_remote_post_dir}{post.name}", file=out, flush=True)
+    return 0
+
+
+def cmd_quotes(args, config: Config, out=None, rng=None, **_) -> int:
+    """`ml quotes create [PAGE]` proposes quotes (writes nothing); `ml quotes add "QUOTE" [--author NAME]` appends one to your fortunes file. Step 20.51, docs/quotes.md."""
+    import myquotes
+    out = out or sys.stdout
+    try:
+        if args.action == "add":
+            print(myquotes.add_quote(config.quotes_fortunes, " ".join(args.text), args.author), file=out)
+            return 0
+        page = " ".join(args.text).strip().strip("'\"")
+        chosen, notes, topic = myquotes.propose(config.quotes_fortunes, page, args.count or config.quotes_count, args.topic if args.topic is not None else config.quotes_topic,
+                                                config.quotes_site_folder, rng)
+    except myquotes.QuotesError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    print(f"{len(chosen)} quote(s)" + (f" for {Path(page).name}" if page else " (general)") + f"   topic: {topic.name or 'any'}   from: {config.quotes_fortunes}", file=out)
+    for note in notes:
+        print(f"  ! {note}", file=out)
+    for number, quote in enumerate(chosen, 1):
+        print(f"\n{number:>3}  [{quote.source}]" + (f"  matches: {', '.join(quote.hits)}" if quote.hits else ""), file=out)
+        print(textwrap.indent(quote.text, "     "), file=out)
+        print(f"         -- {quote.author}", file=out)
+    print("\nTo keep one that is not in the file yet:  ml quotes add \"text -- Author\"", file=out)
+    return 0
+
+
+def cmd_myollama(args, config: Config, spawn=default_spawn, sleep=time.sleep, opener=None, out=None, **_) -> int:
+    """`ml myollama [TRIGGER]`: one of your Espanso prompts (prompt.yml, prompt2.yml) applied to your document (~/document.txt) by Ollama. Step 20.49, docs/myollama.md."""
+    import myprompt
+    out = out or sys.stdout
+    try:
+        prompts, notes, problems = myprompt.scan(config.expander_folder, config.myollama_files, config.expander_strip_cursor)
+        for problem in problems:
+            print(f"warning: {problem}", file=sys.stderr)
+        if args.list or not args.trigger.strip():
+            for snippet in prompts:
+                print(f"{snippet.trigger.ljust(14)} {myexpander.preview(snippet.text, 90)}   ({snippet.source})", file=out)
+            for note in notes:
+                print(f"(not usable: {note})", file=out)
+            return 0
+        snippet, suggestions = myprompt.find(prompts, args.trigger)
+        if snippet is None:
+            unusable = [n for n in notes if myprompt.normalize(args.trigger) in n.lower()]
+            print(f"error: no prompt {myprompt.normalize(args.trigger)} in {', '.join(config.myollama_files)}." + (f"\n  It exists but cannot be used: {unusable[0]}" if unusable else ""), file=sys.stderr)
+            if suggestions:
+                print("  Did you mean: " + ", ".join(s.trigger for s in suggestions[:8]) + "   (ml myollama --list shows all)", file=sys.stderr)
+            return 1
+        document_path = Path(args.file).expanduser() if args.file else config.myollama_document
+        text = myprompt.compose(snippet.text, myprompt.read_document(document_path))
+        if args.show:
+            print(text, end="", file=out)
+            return 0
+        body = myprompt.body(config, text, args.model)
+        print(f"🧠 {snippet.trigger} ({snippet.source}) on {document_path}   (model {body['model']}, {len(text)} characters)\n", file=out, flush=True)
+        started = time.time()
+        answer = myassistant.generate(config, body, out, opener or myassistant.urllib.request.urlopen, spawn, sleep)
+        print(f"\n\n— {time.time() - started:.0f} s", file=out, flush=True)
+        print(myprompt.save_response(config.myollama_response, answer), file=out, flush=True)  # Step 20.50: the answer is also kept in a file
+        return 0
+    except (myprompt.MyollamaError, myassistant.AssistantError, ConfigError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    except TimeoutError:
+        print(f"error: Ollama did not answer in {config.ollama_timeout} s (ollama.timeout_seconds)", file=sys.stderr)
+        return 1
+
+
+def cmd_shortcuts(args, config: Config, spawn=default_spawn, out=None, **_) -> int:
+    """`ml shortcuts`: the big shortcuts window (Esc closes it). `--print`: the same list as text in the terminal. Step 20.48, docs/shortcuts.md."""
+    import myshortcuts
+    out = out or sys.stdout
+    try:
+        sections = myshortcuts.load(config.shortcuts_path, config.aerospace_config, config.help_functions_file, dict(config.shortcuts_workspace_apps))
+    except myshortcuts.ShortcutsError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    if args.print or args.json:
+        if args.json:
+            print(json.dumps([{"section": s.title, "note": s.note, "shortcuts": [{"shortcut": r.shortcut, "description_action": r.action} for r in s.rows]} for s in sections],
+                             ensure_ascii=False, indent=2), file=out)
+        else:
+            print(myshortcuts.as_text(sections), end="", file=out)
+        return 0
+    app = Path(__file__).resolve().parent.parent / "app" / "myshortcuts_app.py"
+    spawn([sys.executable, str(app), "--config", str(find_config_path(getattr(args, "config", None)))], config.execute_log_dir / "shortcuts.log")
+    print("shortcuts window opened (Esc closes it)", file=sys.stderr)
     return 0
 
 
@@ -2110,6 +2550,7 @@ def make_parser() -> argparse.ArgumentParser:
     copy_p = sub.add_parser("copy-secrets", parents=[common], help="put Keychain secrets in the clipboard joined by a separator: ml copy-secrets --sep ';' userName password")
     copy_p.add_argument("--sep", default=";", help="what goes between the values (default ;)")
     copy_p.add_argument("--clear-after", type=int, default=30, help="seconds until the clipboard is emptied if unchanged (0 = never)")
+    copy_p.add_argument("--lengths", action="store_true", help="also print how many characters each secret has (never the secret itself)")
     copy_p.add_argument("names", nargs="*", help="the Keychain secret names, in order")
     copy_p.set_defaults(func=cmd_copy_secrets)
     searx_p = sub.add_parser("searx", parents=[common], help="one polite search in your own SearXNG (Docker): ml searx properties of groups")
@@ -2137,6 +2578,15 @@ def make_parser() -> argparse.ArgumentParser:
     describe.add_argument("file", nargs="*", help="a png/jpg file")
     describe.add_argument("--refresh", action="store_true", help="ask the model again even if the README of the folder already has a description")
     describe.set_defaults(func=cmd_describe_image)
+    for name, function, text in (("explain-openrouter", cmd_explain_openrouter, "explain a concept to a beginner (hosted model, OpenRouter)"),
+                                 ("deep-study-openrouter", cmd_deep_study_openrouter, "deep, intuitive understanding of a concept (hosted model, OpenRouter)")):
+        ai = sub.add_parser(name, aliases=[name.replace("-", "_")], parents=[common], help=text)
+        ai.add_argument("topic", nargs="+", help="the concept, for example: quantum entanglement")
+        ai.set_defaults(func=function)
+    describe_or = sub.add_parser("describe-image-openrouter", aliases=["describe_image_openrouter"], parents=[common], help="describe an image in detail (hosted model, OpenRouter; no file: the newest screenshot)")
+    describe_or.add_argument("file", nargs="*", help="a png/jpg/webp/gif file")
+    describe_or.add_argument("--refresh", action="store_true", help="ask the model again even if the README of the folder already has a description")
+    describe_or.set_defaults(func=cmd_describe_image_openrouter)
     find = sub.add_parser("find-image", aliases=["find_image"], parents=[common], help="the images below a folder that are about a topic")
     find.add_argument("folder", help="the folder to search (recursively)")
     find.add_argument("topic", nargs="+", help="for example: religious")
@@ -2202,6 +2652,37 @@ def make_parser() -> argparse.ArgumentParser:
     gimage_p.add_argument("--prompt-only", action="store_true", help="only write the prompt (no pictures)")
     gimage_p.add_argument("--no-open", action="store_true", help="do not open the folder afterwards")
     gimage_p.set_defaults(func=cmd_daily_gospel_image)
+    prayer_p = sub.add_parser("prayer", parents=[common], help="review the daily prayer before posting: create (editable text) | image (new pictures) | website | facebook")
+    prayer_p.add_argument("action", choices=["create", "image", "website", "facebook"], help="create: prayer + pictures + a document you edit; image: ONE new picture from your prompt; website / facebook: post YOUR revised version")
+    prayer_p.add_argument("prompts", nargs="*", help="image only: ONE prompt (one picture per command), with or without quotes")
+    prayer_p.add_argument("--refresh", action="store_true", help="create: make everything again (the old files are MOVED to an old/ folder, not deleted)")
+    prayer_p.add_argument("--no-edit", action="store_true", help="create: do not open the document in the editor")
+    prayer_p.add_argument("--no-open", action="store_true", help="create / image: do not open the pictures folder")
+    prayer_p.add_argument("--backend", choices=["mflux", "ollama", "openrouter"], default="", help="create / image: override create_image.backend")
+    prayer_p.add_argument("--dry-run", action="store_true", help="website: only PRINT the ssh/scp commands;  facebook: no browser")
+    prayer_p.add_argument("--no-upload", action="store_true", help="website: only write DATE.md")
+    prayer_p.add_argument("--draft", action="store_true", help="website: front matter draft: true")
+    prayer_p.add_argument("--new-title", action="store_true", help="website: ask the model for another title and description")
+    prayer_p.add_argument("--copy-only", action="store_true", help="facebook: only the clipboard")
+    prayer_p.add_argument("--cdp", action="store_true", help="facebook: connect to a Chrome started with --remote-debugging-port=9222")
+    prayer_p.set_defaults(func=cmd_prayer)
+    quotes_p = sub.add_parser("quotes", parents=[common], help="create: propose quotes for an article | add: keep a quote in your fortunes file")
+    quotes_p.add_argument("action", choices=["create", "add"], help="create [PAGE.md]: propose quotes (writes nothing); add \"QUOTE\": append it to the fortunes file")
+    quotes_p.add_argument("text", nargs="*", help="create: the page (.md); add: the quote, optionally ending with ' -- Author' (else Anonymous)")
+    quotes_p.add_argument("--author", default="", help="add: the author (default Anonymous)")
+    quotes_p.add_argument("--count", type=int, default=0, help="create: how many (default quotes.count)")
+    quotes_p.add_argument("--topic", default=None, help="create: technology, maths, humor, auto (from the page), '' = any (default quotes.topic)")
+    quotes_p.set_defaults(func=cmd_quotes)
+    myollama_p = sub.add_parser("myollama", parents=[common], help="apply one of your Espanso prompts (;pmath, ;pglm...) to your document with Ollama")
+    myollama_p.add_argument("trigger", nargs="?", default="", help="the trigger, with or without the ; (in a terminal ;pmath must be quoted: the shell reads ; as the end of a command)")
+    myollama_p.add_argument("--file", default="", help="another document (default myollama.document)")
+    myollama_p.add_argument("--model", default="", help="another Ollama model (default myollama.model or ollama.model)")
+    myollama_p.add_argument("--list", action="store_true", help="list the prompts")
+    myollama_p.add_argument("--show", action="store_true", help="only print the text that would be sent (prompt + document); nothing is sent")
+    myollama_p.set_defaults(func=cmd_myollama)
+    shortcuts_p = sub.add_parser("shortcuts", parents=[common], help="the big shortcuts window (Esc closes it); --print for the terminal")
+    shortcuts_p.add_argument("--print", action="store_true", help="print the shortcuts as text instead of opening the window")
+    shortcuts_p.set_defaults(func=cmd_shortcuts)
     crash = sub.add_parser("crash", parents=[common], help="summarise the newest \"Python quit unexpectedly\" report")
     crash.set_defaults(func=cmd_crash)
     secret_notes = sub.add_parser("secret-notes", parents=[common], help="write the private_notes (many lines) of a secret")

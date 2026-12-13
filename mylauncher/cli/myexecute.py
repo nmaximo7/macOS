@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import json
 import re
+import dataclasses
 import shlex
 from pathlib import Path
 
@@ -76,6 +77,8 @@ class ExecEntry:
     confirm: bool = False
     # Step 20.18: an AeroSpace workspace to go to once the command has worked ("O" for Obsidian, "Z" for Zen). "" = stay where you are.
     workspace: str = ""
+    # Step 20.47: "direct": true makes a FAVORITES row ALSO a launcher word of its own: type  bankinter  instead of  favorites bankinter.
+    direct: bool = False
 
 
 def parse_execute(data, where: str = "execute.json") -> tuple:
@@ -99,7 +102,10 @@ def parse_execute(data, where: str = "execute.json") -> tuple:
         workspace = entry.get("workspace", "")
         if not isinstance(workspace, str) or (workspace != workspace.strip()) or (workspace and len(workspace.split()) != 1):
             raise ConfigError(f'{here}.workspace must be ONE word, the name of an AeroSpace workspace, for example "O"')
-        entries.append(ExecEntry(name, description, emoji, command.strip(), terminal, confirm, workspace))
+        direct = entry.get("direct", False)
+        if not isinstance(direct, bool):
+            raise ConfigError(f"{here}.direct must be true or false")
+        entries.append(ExecEntry(name, description, emoji, command.strip(), terminal, confirm, workspace, direct))
     return tuple(entries)
 
 
@@ -227,6 +233,14 @@ def build_search_searx_item(question: str) -> Item:
     return Item(id="docker:search_searx", title=f"Search SearXNG: {question}", kind="execute", action="execute_terminal",
                 target=f"bash ~/macOS/mylauncher/cli/ml searx -- {shlex.quote(question)}", complete=f"docker search_searx {question}",
                 subtitle="Needs  docker searx start  first. One polite search; waits and stops if the engines deny it.", icon="🔎", badge="Terminal")
+
+
+def build_direct_items(config) -> list:
+    """Step 20.47: the favorites marked "direct": true, as rows of the NORMAL search (type `bankinter`, not `favorites bankinter`).
+    Same rows as in the favorites list (same ids, same action, same confirm), so they run exactly the same way."""
+    chosen = tuple(e for e in config.favorites_entries if e.direct)
+    items = build_execute_items(config, entries=chosen, word=config.favorites_word, id_prefix="favorites") if chosen else []
+    return [dataclasses.replace(item, complete=item.title) for item in items]  # Tab writes `bankinter`, not `favorites bankinter`
 
 
 def build_favorites_items(config) -> list:

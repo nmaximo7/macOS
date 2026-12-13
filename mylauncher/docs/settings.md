@@ -49,8 +49,12 @@ Every folder or file that is outside the project folder is written ONCE here, an
 ## Words and files
 | Setting | Meaning |
 |---|---|
-| `edit.word` / `file` / `editor` | the word, the file (`edit.json`), the editor (an application name or a command with `{path}`) |
+| `edit.word` / `file` / `editor` / `workspace` | the word, the file (`edit.json`), the editor (an application name or a command with `{path}`), the AeroSpace workspace to go to before the editor opens (`"C"`; `""` = stay where you are; needs `aerospace.enabled`) |
 | `execute.word` / `file` / `shell` / `source` / `terminal` / `terminal_command` / `log_dir` / `notify` | the word, the file, how commands run |
+| `quotes.fortunes` / `site_folder` / `count` / `topic` | `ml quotes`: your fortunes file (`{paths.macos}/docs/assets/fortunes`; a folder also works); the folder of your articles, so that a quote already used there is never proposed (`""` = no check); how many quotes `create` proposes (3); the topic (`auto` = guessed from the page, or technology, maths, humor, science, wisdom, education; `""` = any) |
+| `myollama.document` / `response` / `files` / `model` / `num_ctx` | `ml myollama`: the document the prompt is applied to (`~/document.txt`); the file where the answer of Ollama is also saved (`~/documentResponse.txt`, replaced at each run); the Espanso files that hold the prompts (`prompt.yml`, `prompt2.yml`, searched below `expander.folder`); a model other than `ollama.model` (`""` = the same); the context size in tokens (`0` = Ollama's default; raise it for a long document, e.g. 16384) |
+| `shortcuts.float` / `workspace_apps` | `true`: the shortcuts window asks AeroSpace to make it a floating window (`aerospace layout floating`); the app shown in brackets after each `Go to workspace X` (`{"T": "Ghostty", ...}`, your entries replace the shipped ones) |
+| `shortcuts.file` / `columns` / `screen_percent` | the file of the shortcuts window (`shortcuts.json`, see `shortcuts.md`); how many columns (0 = as many as fit); how much of the screen it covers (50..100, default 94) |
 | `favorites.word` / `file` | the word (`favorites`) and the file (`favorites.json`, same format as `execute.json`): your short list of commands |
 | `docker.word` / `file` | the word (`docker`) and the file (`docker.json`, same format as `execute.json`): Docker and SearXNG commands |
 | `searx.url` / `results` / `timeout` / `exclude` / `wait_seconds` / `max_denials` / `browser` | `ml searx` (see `docker.md` 4): the SearXNG address, how many results to show, seconds to wait for it, sites never shown, the first wait after a denial (then x2, x4, x8), how many denials before it stops (4), the browser opened for a CAPTCHA (`Zen`) |
@@ -79,6 +83,18 @@ Every folder or file that is outside the project folder is written ONCE here, an
 | `prompts_file` | the prompts (`prompts.json`, next to this file) |
 | `cache_file` | old image cache, no longer used (the `README.md` memory replaced it) |
 | `readme_file` | name of the memory file written in a scanned folder (`README.md`) |
+
+### `openrouter` (Step 20.45: `explain_openrouter`, `deep_study_openrouter`, `describe_image_openrouter`; see `llm.md`)
+| Key | Meaning |
+|---|---|
+| `model` | the OpenRouter model id. `openrouter/free` = OpenRouter picks a **free** model that fits the request (also for pictures); or a fixed one such as `vendor/model` or `vendor/model:free` |
+| `vision_model` | the model for `describe_image_openrouter` (empty = `model`) |
+| `timeout_seconds` | how long to wait for the answer (default 300) |
+| `max_tokens` | cap on the length of the answer; `0` = the model's own default |
+| `temperature` | 0 (precise) to 2 (creative); `null` = leave it to the model (default 0.7) |
+| `retries` | how many times a busy model (free models often are) is asked again, 3 s, 6 s... (default 2) |
+| `prompts_file` | empty = **the same file as** `ollama.prompts_file` (`prompts.json`); set a name to give the OpenRouter commands their own prompts |
+| `keychain_service`, `keychain_user` | where the API key is (default `justtothepoint-toolkit`, `OPENROUTER_API_KEY`: the item `python3 openrouter.py --set-key` and `ml secret-set OPENROUTER_API_KEY` write). **The key is never in this file.** |
 
 ### `create_image` (see `images.md`)
 | Key | Meaning |

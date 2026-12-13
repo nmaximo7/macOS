@@ -12,9 +12,13 @@ All of this is written for a novice programmer. If you only read one thing: **`u
 | my YouTube numbers (views, subscribers, comments) | `youtube.md` |
 | move the whole folder to another Mac (what is and is not self-contained) | **`portability.md`** |
 | move your WHOLE Mac to a new Mac, step by step for a novice (repo cleanup, inventory, Homebrew, stow, SSH...) | **`migration.md`** |
+| The AI commands: `explain`, `deep_study`, `describe_image` with Ollama **and** OpenRouter (`explain_openrouter`...), prompts, API keys | **`llm.md`** |
 | Docker, Tor, SearXNG, the polite web search (`docker searx start`, `docker tor start`, `docker search_searx`) | **`docker.md`** |
 | find emoji, keep favorites | `emoji.md` |
-| the prayer of the day (guided prayer, pictures) | `prayer.md`, `images.md` |
+| Quotes for an article and a new quote in your fortunes file (`ml quotes`) | `quotes.md` |
+| Espanso prompts on a document with Ollama (`ml myollama`) | `myollama.md` |
+| the shortcuts window (`ml shortcuts`, `shortcuts.json`) | `shortcuts.md` |
+| the prayer of the day (guided prayer, pictures) and reviewing it before posting (`ml prayer`) | `prayer.md`, `images.md` |
 | publish the prayer on my website and on Facebook (the daily routine, in order) | **`post.md`** (section 0), `facebook.md` |
 | understand how the code is built | `03-implementation.md` (a guided tour, file by file; old per-step notes in `03b-implementation-notes.md`) (and the first lines of each file in `cli/` and `app/`: every file starts with an explanation) |
 | look up a word (process, signal, launchd, closure…) or learn to read a traceback and a log | `06-glossary.md` |

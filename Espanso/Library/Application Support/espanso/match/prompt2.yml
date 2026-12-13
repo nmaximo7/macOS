@@ -52,3 +52,19 @@ matches:
         Create an eye-catching YouTube thumbnail using the image I uploaded as the base.
         Add the title ‘Talk to Me’ in large, bold, easy-to-read text.
         Make sure the text stands out clearly and the design is clean and engaging, while keeping the main subject of the original image visible.
+    - trigger: ";ptreblo"
+      replace: |
+        Edit the lyrics below as follows:
+        1. Add one concise style headline at the very top in this format:
+        # Style: [genre, mood, instrumentation, vocal style, and other fitting musical descriptors]
+        Choose style descriptors that suit the song. For example: Christian R&B, soul, uplifting, energetic, gospel choir, rich vocal harmonies, female lead vocalist, pop-rock.
+        2. Remove all bracketed style descriptions, production notes, and performance instructions.
+        3. Keep only the section labels, such as [Verse 1], [Pre-Chorus], [Chorus], [Bridge], [Breakdown], [Final Chorus], and [Outro].
+        4. Preserve every lyric exactly as written. Do not rewrite, add, or remove any lyrics.
+        5. Return only the style headline and cleaned lyrics, with no commentary.
+        [Paste lyrics here]
+    - trigger: ";previewprayer"
+      replace: |
+        Could you offer thoughtful, constructive feedback on this prayer and suggest an improved version while preserving its meaning, faith, and personal tone?
+        Then, write a separate, detailed AI image-generation prompt for an image that reflects the prayer’s themes and mood.
+        Please don’t add text or lettering to the image.

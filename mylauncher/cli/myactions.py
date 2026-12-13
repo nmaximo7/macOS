@@ -153,6 +153,7 @@ class RunOptions:
     clear_seconds: int = 30  # copy_secret: empty the clipboard again after this many seconds (0 = never)
     browser_command: tuple = ()  # open_url: ["/…/zen", "-new-tab", "{url}"]; empty = plain `open <url>`
     editor_command: tuple = ("open", "-a", "Visual Studio Code", "{path}")  # edit_file: {path} = the file
+    edit_workspace: str = ""  # edit_file: first go to this AeroSpace workspace (needs aerospace)
     shell: tuple = DEFAULT_SHELL  # execute_*: "<shell> <script>"
     source_files: tuple = DEFAULT_SOURCE  # execute_*: loaded before the command (your zsh functions)
     terminal_command: tuple = DEFAULT_TERMINAL_COMMAND  # execute_terminal: {command} = the script
@@ -757,10 +758,19 @@ def edit_file(item: Item, runner=default_runner, dry_run: bool = False, options=
     path = Path(item.target)
     command = [part.replace("{path}", str(path)) for part in options.editor_command]
     fallback = ["open", "-t", str(path)]
+    workspace = options.edit_workspace if options.aerospace else ""
     if dry_run:
-        return ActionResult(True, f"dry run, nothing was done. Would run: {shlex.join(command)}", command)
+        before = f"aerospace workspace {workspace} then " if workspace else ""
+        return ActionResult(True, f"dry run, nothing was done. Would run: {before}{shlex.join(command)}", command)
     if not path.exists():
         return ActionResult(False, f"file not found: {path}", command)
+    if workspace:  # Step 20.50: the editor opens where you will work; a failure here never stops the editing
+        program = myaerospace.find_command(options.aerospace_command)
+        if program:
+            try:
+                runner(myaerospace.switch_command(program, workspace))
+            except OSError:
+                pass
     try:
         done = runner(command)
         worked = done.returncode == 0

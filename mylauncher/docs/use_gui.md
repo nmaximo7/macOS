@@ -60,12 +60,17 @@ Every word, what it does, a first example and where it is explained. `help <word
 | `weather` | the weather now | `weather` | 4.10 |
 | `news` | headlines from your RSS feeds | `news technology` | 4.11 |
 | `explain`, `deep_study`, `describe_image` | local AI (Ollama) | `explain recursion` | 4.12 |
+| `explain_openrouter`, `deep_study_openrouter`, `describe_image_openrouter` | the same, answered by OpenRouter | `explain_openrouter recursion` | 4.12 |
 | `create image` | make a picture (mflux) | `create image a red fox` | 4.12 |
 | `copy_image_topic` | copy the pictures about a topic | `copy_image_topic religious` | 4.12 |
 | `briefing` | your day: calendar, mail, to-do | `daily briefing` | 4.12 |
 | `daily_gospel`, `daily_gospel_image` | the prayer of the day and its pictures | `daily_gospel` | 4.13, `prayer.md` |
 | `daily_gospel_post` | prayer → your website (Hugo) | `daily_gospel_post` | 4.13, `post.md` |
 | `daily_gospel_facebook` | prayer → Facebook | `daily_gospel_facebook` | 4.13, `post.md` |
+| `quotes` | quotes for an article; add a quote to your fortunes file | `quotes add ... -- Author` | 4.13d, `quotes.md` |
+| `myollama` | an Espanso prompt applied to your document by Ollama | `myollama ;pmath` | 4.13c, `myollama.md` |
+| `shortcuts` | the big shortcuts window, Esc closes it | `shortcuts` | 4.13a, `shortcuts.md` |
+| `prayer` | review the prayer first: `create`, `image`, `website`, `facebook` | `prayer create` | 4.13b, `prayer.md` |
 | `screenshot` | full screen or region | `screenshot region` | 4.14 |
 | `shutdown`, `reboot` | turn off / restart the Mac, also when apps refuse | `reboot` | 4.14 |
 | `about` | which version is this | `about` | 4.15 |
@@ -117,6 +122,8 @@ jttp   stow           → the search of justtothepoint.com
 * Reserved words (cannot be a keyword): `kill`, `run`, `help`, `edit`, `execute`, `secret`, `keep_secret`, `emoji`.
 
 ### 4.5 `edit`: your configuration files
+(Step 20.50: with AeroSpace on, the editor opens in workspace C, where you edit; setting `edit.workspace`, `""` = stay where you are.)
+
 `edit` lists the files of `conf/edit.json` (an emoji, a name, a grey description, the path). Type to filter; Enter opens the file in your editor.
 ```json
 [
@@ -159,8 +166,6 @@ The badge says **Terminal** or **Background**. Section `execute`: `shell` (defau
 |---|---|---|---|
 | `shutdown` | `shutdownmac --now`: the server, the Windows PC, then this Mac | yes | terminal |
 | `content_creation` | your zsh function: check and improve a Hugo page | no | terminal |
-| `prayer_website` | `ml daily-gospel-post`: today's prayer on your website | yes | terminal |
-| `prayer_facebook` | `ml daily-gospel-facebook`: today's prayer as a Facebook post | no | terminal |
 | `todo obsidian` | opens `Todo.md` in Obsidian, then goes to AeroSpace workspace **O** | no | background |
 | `daily obsidian` | opens *Daily Tasks, Basic recipes* (vault `docs`), then workspace **O** | no | background |
 | `maintain_mac` | `maintain-mac.sh --run --yes` (the script of `execute`) | yes | terminal |
@@ -174,8 +179,6 @@ The file, exactly as shipped:
 [
   {"description": "shutdown, switch off the server, the Windows PC and this Mac (my shutdownmac function)", "emoji": "🔌", "command": "shutdownmac --now", "terminal": true, "confirm": true},
   {"description": "content_creation, check and improve a Hugo page", "emoji": "✍️", "command": "content_creation", "terminal": true},
-  {"description": "prayer_website, publish today's prayer on my website (ml daily-gospel-post)", "emoji": "🌐", "command": "bash ~/macOS/mylauncher/cli/ml daily-gospel-post", "terminal": true, "confirm": true},
-  {"description": "prayer_facebook, today's prayer as a Facebook post (ml daily-gospel-facebook)", "emoji": "📘", "command": "bash ~/macOS/mylauncher/cli/ml daily-gospel-facebook", "terminal": true},
   {"description": "todo obsidian, my to-do list (Todo.md) in Obsidian", "emoji": "✅", "command": "open 'obsidian://open?path=%2FUsers%2Fnmaximo7%2FmacOS%2Fdocs%2Fassets%2FTodo.md'", "terminal": false, "workspace": "O"},
   {"description": "daily obsidian, Daily Tasks, Basic recipes in Obsidian", "emoji": "📅", "command": "open 'obsidian://open?vault=docs&file=assets%2FDaily%20Tasks%2C%20Basic%20recipes'", "terminal": false, "workspace": "O"},
   {"description": "maintain_mac, maintain the Mac (maintain-mac.sh --run --yes)", "emoji": "🧹", "command": "sh ~/macOS/scripts/maintain-mac.sh --run --yes", "terminal": true, "confirm": true},
@@ -190,9 +193,23 @@ The fields are those of `execute.json` (4.6): `description` (the words before th
 * **Your zsh functions work** (`shutdownmac`, `content_creation`, `start_remote_webserver`), because `~/.zsh_functions` is loaded first (`execute.source`). **Aliases do not**, so `ml` is written as the real command: `bash ~/macOS/mylauncher/cli/ml …` (what your `alias ml=` stands for).
 * **`confirm: true` replaces the question of the script.** The launcher asks "are you sure?" **before** anything starts, so `shutdownmac` and `maintain-mac.sh` run with `--now` / `--yes` (they would otherwise ask again).
 * **Why terminal or background.** A terminal is for what needs a keyboard or shows output you want to read (`ssh -t` with a sudo password, the Facebook *Press Post*, the maintenance logs). The four "open this page" ones are **background**: no window, but macOS shows a *finished* notification each time; if that bothers you, set `execute.notify` to `false` (it applies to every background command).
+* **The prayer posts are no longer favorites (Step 20.46):** they are `prayer website` and `prayer facebook`, see 4.13b and `prayer.md`. `python merge_conf.py` removes the two old rows from your `favorites.json` when you did not change them.
 * The real subcommands are `daily-gospel-post` and `daily-gospel-facebook` (with hyphens); the words typed in the launcher use underscores (`daily_gospel_post`).
 * **From a terminal:** `ml search -- favorites` shows the list; `ml run 'favorites gemini' --dry-run` shows what would run; `ml run 'favorites shutdown'` asks first. `ml run favorites` alone is refused ("say which one"): the list word alone would otherwise run the *first* entry, the shutdown.
 * To add a favorite: add one `{…}` to `conf/favorites.json` (no restart needed: it is read at every search). A mistake is reported with its position (`favorites.json[2].command must be text`), and `ml doctor` says how many entries it found.
+
+#### Favorites that are words of their own: `direct` (Step 20.47)
+A favorite normally needs the list word: `favorites gemini`. Add `"direct": true` to its entry in `conf/favorites.json` and it is ALSO a word of its own: type just `bankinter`, `facebook`, `gmail`, `antigravity` or `openclaw`, press Enter. (It still works as `favorites facebook` too; Tab writes the short word.) Shipped like this:
+
+| Word | What it does | Workspace |
+|---|---|---|
+| `bankinter` | opens the Bankinter login in Zen and copies `bankinterUsername;bankinterPassword` (`secrets.md` section 9) | Z |
+| `facebook` | `open -a Zen 'https://www.facebook.com/'` | Z |
+| `gmail` | `open -a Zen 'https://mail.google.com/mail/u/0/#inbox'`. Why that address: `/u/0/` means *your first signed-in Google account* (`/u/1/` is the second), `#inbox` is the folder. The quotes matter: in zsh an unquoted `#` starts a comment and the address would be cut. | Z |
+| `antigravity` | `open -a Gemini` (the Gemini.app desktop app, Google Antigravity) | G |
+| `openclaw` | `open -a OpenClaw` (the OpenClaw desktop app) | V |
+
+The workspace switch is the field `workspace` (needs `aerospace.enabled`). **If an app does not open:** `open -a NAME` needs the name exactly as in `/Applications`; check with `/bin/ls /Applications | grep -i -E "antigrav|openclaw"` and fix `command` in your `conf/favorites.json` (no restart needed). `python merge_conf.py` adds the new rows to your file and puts `"direct": true` on your existing `bankinter` row (only when it has no `direct` key; `"direct": false` is respected).
 
 #### Open KeePassXC with the password from the Keychain
 Yes, it is possible, and without the password ever being typed, shown or put on a command line. KeePassXC's own manual says: `--pw-stdin` *"Reads password of the database from stdin"*, and the files to open are given after the options (`keepassxc [options] [filename(s)]`). `ml secret keypasswd` prints **only the value** of the Keychain secret `keypasswd` (see 4.8), so a pipe connects them:
@@ -270,6 +287,8 @@ They use your local Ollama model (`ollama.model`, default `qwen3.8:27b`); the pr
 | `create image a red fox in the snow ~/Pictures/fox` | a terminal makes a 1920×1080 picture (mflux, FLUX.2 Klein; slow, best quality) and opens it. The last word is the folder if it starts with `/` or `~` |
 | `copy_image_topic ~/Pictures \| religious \| ~/Desktop/rel` | copies the pictures about a topic to a folder (the three parts separated by `\|`); or `copy_image_topic religious` with the `images` section |
 | `daily briefing` | a terminal prints your day: calendar and mail (gog) and to-do (qmd), written by the model |
+**Hosted versions (Step 20.45):** `explain_openrouter recursion`, `deep_study_openrouter entropy`, `describe_image_openrouter ~/Pictures/a.png` (no file = your newest screenshot; `explain-openrouter` with a dash works too). Same prompts, same terminal, but the answer comes from OpenRouter (section `openrouter` of the configuration; the key is in the Keychain). Everything is in [llm.md](llm.md).
+
 `find_image` has no launcher form (terminal only: `ml find-image`). `describe_image`, `find-image` and `copy_image_topic` keep what the model saw in a `README.md` in the scanned folder (date + one description per picture) and reuse it. If the model is missing the message gives the `ollama pull` line.
 
 ### 4.13 The prayer of the day: `daily_gospel`, `daily_gospel_image`, `daily_gospel_post`, `daily_gospel_facebook`
@@ -278,6 +297,22 @@ They use your local Ollama model (`ollama.model`, default `qwen3.8:27b`); the pr
 2. `daily_gospel_post` (asks first): writes the Hugo post `DATE.md` and copies post and pictures to your server. Then open **http://192.168.1.46:1313/prayer/DATE/** (for example `.../prayer/2026-11-25/`).
 3. `daily_gospel_facebook`: clipboard + Chrome (Playwright): you sign in, open *Create post → Photo/video*, press Enter in the terminal; the text and three pictures are added; **you press Post**.
 **Step 3 does not publish on your website**: only step 2 does. `daily_gospel_image` makes only the pictures.
+
+### 4.13d `quotes`: quotes for your articles (Step 20.51)
+`quotes create /path/page.md` + Enter: a terminal opens with quotes that fit that article. `quotes add The computer was born to solve problems that did not exist before. -- Anonymous` + Enter: the quote is added to your fortunes file (Anonymous if you write no `-- Author`). Details in `quotes.md`.
+
+### 4.13c `myollama`: your Espanso prompts on your document (Step 20.49)
+Type `myollama ;pmath` (or just `myollama pm` and pick the row) and Enter: a terminal opens, your prompt `;pmath` (from `prompt.yml` / `prompt2.yml`) and the text of `~/document.txt` go to Ollama, and the answer is written as it is produced. Details in `myollama.md`.
+
+### 4.13a `shortcuts`: the shortcuts window (Step 20.48)
+Type `shortcuts` and Enter: a big window with your shortcuts in sections (AeroSpace, launcher, favorites, functions, scripts) stays open until you press **Esc**. The sections and rows are in `conf/shortcuts.json`; see `shortcuts.md`.
+
+### 4.13b `prayer`: review and change the prayer before it is posted (Step 20.46)
+Type `prayer` and you see four rows (each runs `ml prayer ...` in a terminal):
+* **`prayer create`**: makes today's prayer and pictures (like `daily_gospel`) **and** your own editable copy, `DATE-prayer-revised.md`. It opens that file in VS Code, puts the text in the clipboard, and shows the prompt that made the pictures. Run it again and your edits are kept.
+* **`prayer image a lamb on a green hill`**: ONE new picture from your prompt, named `..._1NewVersion.jpg`, then `_2NewVersion`, `_3NewVersion`... at each call. Nothing old is deleted or replaced; the terminal lists every picture, where it is and which ones are in use.
+* **`prayer website`** (asks first) and **`prayer facebook`**: post **your revised document** and the pictures named in it.
+Everything, with an example day, is in `prayer.md`.
 
 ### 4.14 `screenshot`, `shutdown`, `reboot`
 > *Writing your own shutdown script (for example one that also switches off other computers over ssh)? Do **not** end it with `pkill -9 python`: macOS restarts the launcher at once and the shutdown stops at "Python failed to quit". Use `app/mylauncher-autostart stop` (or `launchctl bootout`) first. A complete, explained script is in `05-troubleshooting.md`, section "Python multiplies when I shut down my own way".*

@@ -1,0 +1,281 @@
+"""Step 20.46: `ml prayer create | image | website | facebook` (myrevise.py and cmd_prayer): review and change the prayer before it is posted."""
+
+import datetime
+import io
+import json
+import subprocess
+import types
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+import support  # noqa: F401
+import mylauncher as M
+import myrevise as R
+import test_step14 as T14
+
+FEED = T14.FEED
+
+
+class Pure(unittest.TestCase):
+    MD = "text\n\n![A_1.jpg](A_1.jpg)\n\nmore\n\n![B](/prayer/images/A_2.jpg)\n\n![x](https://e.org/z.png)\n"
+
+    def test_image_names_in_order_once(self):
+        self.assertEqual(R.image_names(self.MD + "![again](A_1.jpg)"), ["A_1.jpg", "A_2.jpg", "z.png"])
+
+    def test_plain_text_has_no_picture_lines_and_no_triple_blank_lines(self):
+        self.assertEqual(R.plain_text(self.MD), "text\n\nmore\n")
+
+    def test_site_markdown_only_changes_local_names(self):
+        site = R.site_markdown(self.MD, "/prayer/images")
+        self.assertIn("![A_1.jpg](/prayer/images/A_1.jpg)", site)
+        self.assertIn("![B](/prayer/images/A_2.jpg)", site)
+        self.assertIn("![x](https://e.org/z.png)", site)
+
+    def test_one_prompt_and_the_next_number(self):
+        self.assertEqual(R.one_prompt(["a lamb on", "a hill"]), "a lamb on a hill")
+        self.assertEqual(R.one_prompt(["  a fox  "]), "a fox")
+        with self.assertRaises(ValueError):
+            R.one_prompt([])
+        with self.assertRaises(ValueError):
+            R.one_prompt(["  "])
+        self.assertEqual([R.next_number({}), R.next_number({"image_versions": ["a"]}), R.next_number({"image_versions": ["a", "b"]})], [1, 2, 3])
+
+    def test_the_launcher_rows(self):
+        cfg = M.load_config(support.REAL_CONFIG)
+        rows = {i.id: i for i in M.tool_items(cfg, "prayer", "")}
+        self.assertEqual(sorted(rows), ["ai:prayer_create", "ai:prayer_facebook", "ai:prayer_website", "info:prayer_image"])
+        self.assertTrue(rows["ai:prayer_website"].confirm)
+        self.assertFalse(rows["ai:prayer_facebook"].confirm)
+        image = M.tool_items(cfg, "prayer", "image a lamb on a hill")[0]
+        self.assertTrue(image.target.endswith("prayer image 'a lamb on a hill'"), image.target)
+        self.assertEqual([i.id for i in M.tool_items(cfg, "prayer", "web")], ["ai:prayer_website"])
+
+
+class Flow(T14.PostFlow):
+    def setUp(self):
+        super().setUp()
+        self.cfg = self.cfg_post()  # prayer + three pictures made (2026-11-23)
+        self.folder = Path(self.cfg.gospel_image_folder)
+        self.log = []
+
+    def fakerun(self, fail_on=None):
+        def run(command, input_text=None):
+            self.log.append((command, input_text))
+            if "--output" in command:
+                Path(command[command.index("--output") + 1]).write_bytes(b"png")
+            bad = fail_on and fail_on in " ".join(command)
+            return subprocess.CompletedProcess(command, 255 if bad else 0, "", "denied" if bad else "")
+        return run
+
+    def prayer(self, action, *prompts, cfg=None, runner=None, **flags):
+        values = dict(action=action, prompts=list(prompts), refresh=False, no_edit=False, no_open=True, backend="", dry_run=False, no_upload=False, draft=False,
+                      new_title=False, copy_only=False, cdp=False, fetcher=lambda u, t: FEED)
+        values.update(flags)
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = M.cmd_prayer(types.SimpleNamespace(**values), cfg or self.cfg, runner=runner or self.fakerun(), opener=self._post_opener if hasattr(self, "_post_opener") else self.fake(),
+                                sleep=lambda s: None, today=self.today, out=out)
+        return code, out.getvalue(), err.getvalue()
+
+    def doc(self):
+        return self.folder / "2026-11-23-prayer-revised.md"
+
+    def test_create_makes_the_document_once_copies_the_text_and_opens_the_editor(self):
+        code, out, err = self.prayer("create")
+        self.assertEqual(code, 0, err)
+        self.assertTrue(self.doc().exists())
+        clip = [i for c, i in self.log if c == ["pbcopy"]]
+        self.assertEqual(len(clip), 1)
+        self.assertIn("Blessed are the poor", clip[0])
+        self.assertNotIn("![", clip[0])  # the clipboard has no picture lines
+        edits = [c for c, _ in self.log if c[:3] == ["open", "-a", "Visual Studio Code"]]
+        self.assertEqual(edits[0][3], str(self.doc()))
+        self.assertIn("The prompt that made the pictures", out)
+        self.assertIn('ml prayer image "your prompt"', out)
+        self.assertIn("(Saturday_Of_Week_33_1.png)   →   ![Saturday_Of_Week_33_1NewVersion.png]", out)
+        self.assertIn("✔ USED", out)
+
+    def test_create_never_overwrites_your_edits(self):
+        self.prayer("create")
+        self.doc().write_text("MY OWN TEXT\n\n![x](Lamb_1.jpg)\n")
+        code, out, _ = self.prayer("create")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.doc().read_text(), "MY OWN TEXT\n\n![x](Lamb_1.jpg)\n")
+        self.assertIn("ALREADY THERE", out)
+        self.assertIn("MY OWN TEXT", [i for c, i in self.log if c == ["pbcopy"]][-1])
+
+    def test_create_no_edit_does_not_start_the_editor(self):
+        self.prayer("create", no_edit=True)
+        self.assertFalse([c for c, _ in self.log if c[:2] == ["open", "-a"]])
+
+    def test_refresh_moves_everything_and_deletes_nothing(self):
+        self.prayer("create")
+        old = sorted(p.name for p in self.folder.iterdir() if p.is_file())
+        code, _, err = self.prayer("create", refresh=True)
+        self.assertEqual(code, 0, err)
+        moved = [p.name for d in (self.folder / "old").iterdir() for p in d.iterdir()]
+        for name in ("2026-11-23-prayer-revised.md", "2026-11-23-gospel.json"):
+            self.assertIn(name, moved)
+        self.assertTrue(all(n in moved or (self.folder / n).exists() for n in old))
+
+    def test_image_makes_one_new_version_per_command_and_keeps_the_old_ones(self):
+        self.prayer("create")
+        before = sorted(p.name for p in self.folder.glob("*.png"))
+        names = []
+        for number, prompt in enumerate(["a fox", "a lamb", "a dove", "a star"], 1):
+            code, out, err = self.prayer("image", prompt)
+            self.assertEqual(code, 0, err)
+            now = sorted(p.name for p in self.folder.glob("*.png"))
+            made = [n for n in now if n not in before and n not in names]
+            self.assertEqual(len(made), 1, made)  # ONE picture per command
+            self.assertRegex(made[0], rf"_{number}NewVersion\.png$")  # 1, 2, 3, 4 ... one more each time
+            names.append(made[0])
+        self.assertTrue(set(before) <= set(p.name for p in self.folder.glob("*.png")))  # nothing old is gone
+        data = json.loads((self.folder / "2026-11-23-gospel.json").read_text())
+        self.assertEqual([n["prompt"] for n in data["image_version_prompts"]], ["a fox", "a lamb", "a dove", "a star"])
+        self.assertIn("NEW VERSIONS", out)
+        self.assertIn('← "a star"', out)  # the report says which prompt made which picture
+        self.assertEqual(out.count("✔ USED  "), 3)  # still the three ORIGINAL ones: you decide
+        self.assertEqual(self.prayer("image", "words", "without", "quotes")[0], 0)
+        self.assertIn("words without quotes", json.loads((self.folder / "2026-11-23-gospel.json").read_text())["image_version_prompts"][-1]["prompt"])
+
+    def test_image_errors(self):
+        self.assertEqual(self.prayer("image")[0], 2)
+        self.assertEqual(self.prayer("website", "x")[0], 2)
+        empty = self.tmp / "nothing"
+        import dataclasses
+        code, _, err = self.prayer("image", "a", cfg=dataclasses.replace(self.cfg, gospel_image_folder=str(empty)))
+        self.assertEqual(code, 1)
+        self.assertIn("ml prayer create", err)
+
+    def test_the_document_decides_what_website_posts(self):
+        self.prayer("create")
+        names = [p.name for p in sorted(self.folder.glob("Lamb*_1.png"))] or [Path(i).name for i in json.loads((self.folder / "2026-11-23-gospel.json").read_text())["images"]]
+        first = names[0]
+        self.prayer("image", "a fox")
+        newest = sorted(p.name for p in self.folder.glob("*_1NewVersion*.png"))[0]
+        text = self.doc().read_text().replace(f"({first})", f"({newest})").replace("Blessed are the poor", "MY BETTER SENTENCE")
+        self.doc().write_text(text)
+        code, _, err = self.prayer("website", runner=self.recorder())
+        self.assertEqual(code, 0, err)
+        post = (self.folder / "2026-11-23.md").read_text()
+        self.assertIn("MY BETTER SENTENCE", post)
+        self.assertIn(f"/prayer/images/{newest}", post)
+        self.assertIn(f"featured_image: /prayer/images/{newest}", post)
+        uploaded = " ".join(" ".join(c) for c in self.cmds)
+        self.assertIn(newest, uploaded)
+        self.assertNotIn(f"/{first} ", uploaded + " ")
+
+    def test_website_dry_run_and_missing_picture(self):
+        self.prayer("create")
+        code, _, err = self.prayer("website", dry_run=True, runner=self.recorder())
+        self.assertEqual((code, self.cmds), (0, []))
+        self.doc().write_text(self.doc().read_text() + "\n![x](Nope_9.jpg)\n")
+        code, _, err = self.prayer("website", runner=self.recorder())
+        self.assertEqual(code, 1)
+        self.assertIn("Nope_9.jpg", err)
+
+    def test_facebook_uses_the_revised_text_without_pictures(self):
+        self.prayer("create")
+        self.doc().write_text(self.doc().read_text().replace("Blessed are the poor", "MY BETTER SENTENCE"))
+        self.log.clear()
+        code, _, err = self.prayer("facebook", copy_only=True)
+        self.assertEqual(code, 0, err)
+        text = (self.folder / "2026-11-23-facebook.txt").read_text()
+        self.assertIn("MY BETTER SENTENCE", text)
+        self.assertNotIn("![", text)
+        self.assertIn("MY BETTER SENTENCE", [i for c, i in self.log if c == ["pbcopy"]][0])
+
+    def test_website_without_a_document_makes_one_from_the_prayer(self):
+        code, _, err = self.prayer("website", runner=self.recorder())
+        self.assertEqual(code, 0, err)
+        self.assertTrue(self.doc().exists())
+        self.assertIn("no revised document yet", err)
+
+
+class Merge(unittest.TestCase):
+    def test_the_old_favorites_are_retired_only_when_untouched(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        import merge_conf
+        mine = [{"description": "prayer_website, x", "command": "bash ~/macOS/mylauncher/cli/ml daily-gospel-post"},
+                {"description": "prayer_facebook, mine", "command": "my own thing"}, {"description": "keep, me", "command": "true"}]
+        log = []
+        self.assertTrue(merge_conf.merge_favorites(mine, [], log))
+        self.assertEqual([e["description"].split(",")[0] for e in mine], ["prayer_facebook", "keep"])
+        self.assertTrue(any("prayer_website" in l for l in log))
+
+    def test_the_shipped_favorites_no_longer_have_them(self):
+        root = Path(__file__).resolve().parent.parent
+        for where in ("conf", "defaults"):
+            self.assertNotIn("prayer_", (root / where / "favorites.json").read_text())
+
+
+class Direct(unittest.TestCase):
+    """Step 20.47: favorites marked "direct": true are words of their own."""
+
+    def test_direct_favorites_are_rows_of_the_normal_search(self):
+        cfg = M.load_config(support.REAL_CONFIG)
+        rows = {i.id: i for i in M.build_items(cfg) if i.id.startswith("favorites:")}
+        self.assertEqual(sorted(rows), ["favorites:antigravity", "favorites:bankinter", "favorites:facebook", "favorites:gmail", "favorites:openclaw", "favorites:shortcuts"])
+        self.assertEqual(rows["favorites:facebook"].complete, "facebook")  # Tab writes the word, not `favorites facebook`
+        self.assertIn("https://www.facebook.com/", rows["favorites:facebook"].target)
+        self.assertIn("'https://mail.google.com/mail/u/0/#inbox'", rows["favorites:gmail"].target)
+        self.assertIn("open -a Gemini", rows["favorites:antigravity"].target)
+        self.assertIn("open -a OpenClaw", rows["favorites:openclaw"].target)
+        self.assertEqual([m.item.id for m in M._search(cfg, "gmail")][:1], ["favorites:gmail"])
+
+    def test_only_direct_ones_are_in_the_normal_search(self):
+        cfg = M.load_config(support.REAL_CONFIG)
+        self.assertNotIn("favorites:gemini", {i.id for i in M.build_items(cfg)})  # still `favorites gemini`
+
+    def test_direct_must_be_true_or_false(self):
+        import myexecute, myconfig
+        with self.assertRaises(myconfig.ConfigError):
+            myexecute.parse_execute([{"description": "x, y", "command": "true", "direct": "yes"}])
+
+    def test_merge_marks_your_row_direct_only_when_it_has_no_direct_key(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        import merge_conf
+        new = [{"description": "gmail, g", "command": "new", "direct": True}, {"description": "bankinter, b", "command": "new", "direct": True}]
+        mine = [{"description": "bankinter, mine", "command": "mine"}, {"description": "gmail, mine", "command": "mine", "direct": False}]
+        log = []
+        self.assertTrue(merge_conf.merge_favorites(mine, new, log))
+        self.assertTrue(mine[0]["direct"])
+        self.assertFalse(mine[1]["direct"])  # your explicit choice stays
+        self.assertEqual(mine[0]["command"], "mine")  # nothing else changed
+
+    def test_merge_corrects_the_antigravity_command_only_when_untouched(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        import merge_conf
+        mine = [{"description": "antigravity, a", "command": "open -a Antigravity"}, {"description": "antigravity, b", "command": "open -a Mine"}]
+        self.assertTrue(merge_conf.merge_favorites(mine, [], []))
+        self.assertEqual([e["command"] for e in mine], ["open -a Gemini", "open -a Mine"])
+
+    def test_copy_secrets_lengths_never_print_the_secret(self):
+        import contextlib
+        cfg = M.load_config(support.REAL_CONFIG)
+        values = {"u": "alice", "p": "s3cr3t;pass"}
+        def runner(command, input_text=None):
+            return subprocess.CompletedProcess(command, 0, values[command[command.index("-a") + 1]] + "\n", "") if command[0] == "security" else subprocess.CompletedProcess(command, 0, "", "")
+        err = io.StringIO()
+        args = types.SimpleNamespace(names=["u", "p"], sep=";", clear_after=0, lengths=True, json=False)
+        import myunlock
+        original = myunlock.copy_secrets
+        myunlock.copy_secrets = lambda *a, **k: (True, "copied")
+        try:
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(M.cmd_copy_secrets(args, cfg, runner=runner), 0)
+        finally:
+            myunlock.copy_secrets = original
+        self.assertIn("u: 5 characters", err.getvalue())
+        self.assertIn("p: 11 characters", err.getvalue())
+        self.assertIn("clipboard text: 17 characters", err.getvalue())
+        self.assertNotIn("s3cr3t", err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

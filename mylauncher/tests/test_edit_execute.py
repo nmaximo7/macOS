@@ -446,8 +446,8 @@ class Favorites(EditExecuteCase):
         for entry in self.LIST[2:]:
             self.assertIn(entry["command"].split()[-1], names)  # daily-gospel-post / daily-gospel-facebook exist (underscores would not)
 
-    SHIPPED = ["shutdown", "content_creation", "prayer_website", "prayer_facebook", "todo obsidian", "daily obsidian", "maintain_mac", "gemini",
-               "google flow", "webserver", "arch_maintain", "keepassxc", "passwords", "bankinter", "youtube"]
+    SHIPPED = ["shutdown", "content_creation", "todo obsidian", "daily obsidian", "maintain_mac", "gemini",
+               "google flow", "webserver", "arch_maintain", "keepassxc", "passwords", "bankinter", "facebook", "gmail", "antigravity", "openclaw", "shortcuts", "youtube"]
 
     def test_the_shipped_list(self):
         from myexecute import load_execute
@@ -456,10 +456,13 @@ class Favorites(EditExecuteCase):
             entries = {e.name: e for e in load_execute(root / where / "favorites.json")}
             self.assertEqual(list(entries), self.SHIPPED, where)
             # the dangerous or irreversible ones ask first; the harmless "open this page" ones do not
-            self.assertEqual({n for n, e in entries.items() if e.confirm}, {"shutdown", "prayer_website", "maintain_mac", "arch_maintain"}, where)
+            self.assertEqual({n for n, e in entries.items() if e.confirm}, {"shutdown", "maintain_mac", "arch_maintain"}, where)
             # Obsidian lives in AeroSpace workspace O, Zen in Z
             self.assertEqual({n: e.workspace for n, e in entries.items() if e.workspace},
-                             {"todo obsidian": "O", "daily obsidian": "O", "gemini": "Z", "google flow": "Z", "bankinter": "Z"}, where)
+                             {"todo obsidian": "O", "daily obsidian": "O", "gemini": "Z", "google flow": "Z", "bankinter": "Z", "facebook": "Z", "gmail": "Z", "antigravity": "G", "openclaw": "V"}, where)
+            # Step 20.47: these five are words of their own (type bankinter, not favorites bankinter)
+            self.assertEqual([n for n, e in entries.items() if e.direct], ["bankinter", "facebook", "gmail", "antigravity", "openclaw", "shortcuts"], where)
+            self.assertIn("'https://mail.google.com/mail/u/0/#inbox'", entries["gmail"].command)  # quoted: an unquoted # starts a comment in zsh
             self.assertIn("maintain-mac.sh --run --yes", entries["maintain_mac"].command)
             kp = entries["keepassxc"].command
             # Step 20.20: the password and the database path are NOT in the command any more: `ml unlock` reads them (Keychain + unlock.apps)

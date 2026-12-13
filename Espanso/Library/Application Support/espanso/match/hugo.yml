@@ -30,9 +30,7 @@ matches:
     replace: "```$|$\n\n```"
 
   - trigger: ";hhighlight"
-    replace: '{{< highlight "$|$" >}}
-
-    {{< /highlight >}}'
+    replace: '{{< highlight "$|$" >}}'
 
   - trigger: ";hborder"
     replace: "{{% pborder %}}\n$|$\n{{% /pborder %}}"

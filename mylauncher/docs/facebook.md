@@ -1,5 +1,7 @@
 # daily-gospel-facebook: today's prayer on Facebook
 
+> **Step 20.46:** `ml prayer facebook` does the same with YOUR revised text and pictures (`prayer.md` section 0).
+
 ```
 ml daily-gospel-facebook               clipboard + browser: text and 3 pictures into a new post; YOU press Post
 ml daily-gospel-facebook --copy-only   only the clipboard (and DATE-facebook.txt); no browser

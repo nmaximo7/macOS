@@ -1,5 +1,7 @@
 # post.md — the whole process: prayer → website (Hugo) → Facebook
 
+> **Step 20.46:** to correct the text or the pictures first, use `ml prayer create`, `ml prayer image ...`, then `ml prayer website` / `ml prayer facebook` (they post your revised document): see `prayer.md` section 0.
+
 For you (to edit and extend), for me (Claude, in a future session) and for anyone who reads the code later.
 Written for a novice programmer: every step says WHAT you type, WHAT happens and HOW to check it.
 Companions: `prayer.md` (how the prayer is made), `images.md` (the pictures), `facebook.md` (short reference of the Facebook command).

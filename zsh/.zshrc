@@ -209,3 +209,7 @@ if [[ -o interactive ]]; then
     /opt/homebrew/bin/cowsay "Everyone who seems stupid, is, and also half of those who don't seem so are, Quevedo"
   fi
 fi
+
+
+# Added by Antigravity CLI installer
+export PATH="/Users/nmaximo7/.local/bin:$PATH"

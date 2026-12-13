@@ -7,7 +7,7 @@ What it does, with the files of defaults/ (the configuration that ships with thi
   * myconfiguration.json: adds every setting / section / command that you do not have yet; a backup (.bak) is made first;
   * prompts.json: adds the prompts you do not have;
   * favorites.json: copied if you have none; otherwise the favorites you do not have yet (by name) are added at the end, yours are never touched;
-  * feeds.json, opening_prayers.md, closing_prayers.md: copied if you have none (they are yours to edit, never overwritten);
+  * feeds.json, opening_prayers.md, closing_prayers.md, shortcuts.json: copied if you have none (they are yours to edit, never overwritten);
   * UPDATES (listed in UPDATE below) take the new value even if you have an old one: they are settings whose old default was
     replaced on purpose in this version (the image size and quality, the picture description prompt).
   * PORTABLE PATHS (Step 20.23): the literal paths of this Mac ("~/macOS/scripts", "~/macOS/Espanso/...", "~/macOS/mylauncher/cli/ml") are REWRITTEN to the
@@ -136,10 +136,39 @@ OLD_SHIPPED = {"keepassxc": ("bash ~/macOS/mylauncher/cli/ml secret keypasswd | 
                "searx start": ("bash ~/macOS/scripts/searx.sh start",)}
 
 
+# Step 20.46: prayer_website and prayer_facebook moved into the launcher word `prayer` (prayer website / prayer facebook). The old rows are REMOVED from
+# your favorites.json only when they still have EXACTLY the old shipped command (a row you edited stays); nothing else is ever removed.
+# (compared by the END of the command, so the path in front - {mylauncher}, ~/macOS/mylauncher or the full path - does not matter)
+RETIRED = {"prayer_website": "cli/ml daily-gospel-post", "prayer_facebook": "cli/ml daily-gospel-facebook"}
+
+
+# Step 20.48: a shipped command that was WRONG is replaced in your row only when it is still exactly the old shipped text (the Antigravity app is called Gemini.app).
+CORRECTED = {"antigravity": ("open -a Antigravity", "open -a Gemini")}
+
+
 def merge_favorites(mine: list, new: list, log: list) -> bool:
-    """Add the favorites of the new version that YOU do not have (by name). Yours are never changed, reordered or removed."""
-    have = {favorite_name(e) for e in mine if isinstance(e, dict)}
+    """Add the favorites of the new version that YOU do not have (by name). Yours are never changed or reordered; only the RETIRED ones, untouched, go."""
     changed = False
+    for entry in list(mine):
+        if isinstance(entry, dict) and favorite_name(entry) in RETIRED and str(entry.get("command", "")).strip().endswith(RETIRED[favorite_name(entry)]):
+            mine.remove(entry)
+            log.append(f"  - favorite {favorite_name(entry)} (now the launcher word `prayer`: type  prayer )")
+            changed = True
+    # Step 20.47: a shipped favorite marked "direct": true (type `bankinter`, not `favorites bankinter`) gets the same mark in YOUR row when it has no
+    # "direct" key at all. Only that one key is added; if you wrote "direct": false it stays false.
+    for entry in mine:
+        old, fixed = CORRECTED.get(favorite_name(entry) if isinstance(entry, dict) else "", (None, None))
+        if old and str(entry.get("command", "")).strip() == old:
+            entry["command"] = fixed
+            log.append(f"  ~ favorite {favorite_name(entry)}: command corrected to  {fixed}")
+            changed = True
+    shipped_direct = {favorite_name(n) for n in new if isinstance(n, dict) and n.get("direct") is True}
+    for entry in mine:
+        if isinstance(entry, dict) and favorite_name(entry) in shipped_direct and "direct" not in entry:
+            entry["direct"] = True
+            log.append(f"  ~ favorite {favorite_name(entry)}: now also a word of its own (\"direct\": true)")
+            changed = True
+    have = {favorite_name(e) for e in mine if isinstance(e, dict)}
     for position, entry in enumerate(mine):
         if isinstance(entry, dict) and entry.get("command") in OLD_SHIPPED.get(favorite_name(entry), ()):
             replacement = next((n for n in new if favorite_name(n) == favorite_name(entry)), None)
@@ -203,7 +232,7 @@ def main(argv) -> int:
     keep_scripts_where_they_are(HERE / "conf" / "myconfiguration.json", dry)
     for name in ("myconfiguration.json", "favorites.json", "docker.json", "execute.json", "edit.json"):
         migrate_file(HERE / "conf" / name, dry, skip=("paths",) if name == "myconfiguration.json" else ())
-    for name in ("opening_prayers.md", "closing_prayers.md"):  # your own lists of prayers: copied only if you have none
+    for name in ("opening_prayers.md", "closing_prayers.md", "shortcuts.json"):  # your own lists (prayers, the shortcuts window): copied only if you have none
         mine_path, new_path = HERE / "conf" / name, HERE / "defaults" / name
         if new_path.exists() and not mine_path.exists():
             print(f"{name}: not there, copied")
