@@ -68,6 +68,18 @@ DEFAULT_SOURCE = ("~/.zsh_functions",)
 
 @dataclass(frozen=True)
 class ExecEntry:
+    """One row of execute.json or favorites.json: a command you can run from the launcher.
+
+    Attributes:
+        name: the word typed after `execute`/`favorites` (from the description before the comma).
+        description: the grey text under the name.
+        emoji: the icon.
+        command: the shell command; "{mylauncher}" and "{paths.NAME}" are already replaced.
+        terminal: True = run in a visible terminal, False = in the background, None = use the default of the settings.
+        confirm: True = ask before running.
+        workspace: an AeroSpace workspace to go to when the command has worked ("" = stay).
+        direct: True = (favorites only) the row is also a launcher word of its own, e.g. `bankinter`.
+    """
     name: str
     description: str
     emoji: str
@@ -82,6 +94,18 @@ class ExecEntry:
 
 
 def parse_execute(data, where: str = "execute.json") -> tuple:
+    """Check the content of execute.json / favorites.json and turn it into entries.
+
+    Args:
+        data: the decoded JSON (must be a list of objects).
+        where: the file name, used in error messages.
+
+    Returns:
+        A tuple of `ExecEntry`, in file order.
+
+    Raises:
+        ConfigError: the list or an entry has the wrong shape; the message names the entry, e.g. "favorites.json[3].command must be text".
+    """
     if not isinstance(data, list):
         raise ConfigError(f"{where} must be a list [ {{...}}, {{...}} ]")
     entries = []

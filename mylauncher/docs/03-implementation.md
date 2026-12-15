@@ -405,7 +405,7 @@ def cmd_something(args, config, runner=default_runner, **_) -> int:
 | `today` | today's date | a fixed date |
 | `out` | stderr (progress messages) | a buffer to inspect |
 
-This is why 865 tests run in about five seconds without ever opening an app, shutting anything down, touching the network or waiting.
+This is why about 1,200 tests (see `testing.md`) run in about fifteen seconds without ever opening an app, shutting anything down, touching the network or waiting.
 
 ### 5.3 `cmd_search` — what the window calls on every keystroke
 `ml search --json -- "yt lofi"` prints one JSON object:

@@ -67,6 +67,19 @@ def gather(config, runner) -> dict:
 
 
 def build_prompt(prompts: dict, answers: dict, today: str) -> str:
+    """Fill the briefing prompt with the date and the answers of the sources.
+
+    Args:
+        prompts: the dict of prompts.json (needs "daily_briefing").
+        answers: {"calendar"|"mail"|"todo": (ok, text)}; a missing source becomes "(not requested)".
+        today: the date text replacing {today}.
+
+    Returns:
+        The prompt ready for the model.
+
+    Raises:
+        myassistant.AssistantError: the prompts file has no "daily_briefing" entry.
+    """
     if "daily_briefing" not in prompts:
         raise myassistant.AssistantError("the prompts file has no 'daily_briefing' entry (see conf/prompts.json of this version)")
     prompt = prompts["daily_briefing"].replace("{today}", today)
@@ -76,6 +89,23 @@ def build_prompt(prompts: dict, answers: dict, today: str) -> str:
 
 
 def run(config, runner, raw: bool = False, save: bool = False, out=None, opener=urllib.request.urlopen, spawn=None, sleep=time.sleep, now=None) -> int:
+    """Run `ml daily-briefing`: gather your sources, ask the local model for a briefing, print (and maybe save) it.
+
+    Args:
+        config: the Config (briefing section, Ollama settings).
+        runner: runs the source commands.
+        raw: True = print what the sources returned, without the model.
+        save: True = also save the briefing even if briefing.save_folder is empty (then in the current folder).
+        out: where to print (default stdout).
+        opener, spawn, sleep: as in `myassistant.generate`.
+        now: Unix time (tests fix it).
+
+    Returns:
+        0 on success; 1 when no source answered or the model failed (messages on stderr).
+
+    Side effects:
+        Runs the source commands, calls Ollama (may start it), writes DATE-briefing.md when saving.
+    """
     out = out or sys.stdout
     now = now or time.time()
     today = time.strftime("%A %Y-%m-%d, %H:%M", time.localtime(now))

@@ -35,6 +35,7 @@ class FakeLaunchctl:
 
 class Base(support.TempDirCase):
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         super().setUp()
         data = support.good_config(autostart={"label": "com.test.launcher", "log_dir": str(self.tmp / "logs")})
         self.config_file = self.write_config(data)
@@ -46,7 +47,9 @@ class Base(support.TempDirCase):
 
 
 class Building(Base):
+    """Tests of "building" (test_autostart.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: plist content; keep alive can be switched off; xml round trip; file location and names."""
     def test_plist_content(self):
+        """Checks: Plist content."""
         agent = build_plist(self.config, "/venv/bin/python", self.config_file)
         self.assertEqual(agent["Label"], "com.test.launcher")
         self.assertEqual(agent["ProgramArguments"][:2], ["/venv/bin/python", str(APP_SCRIPT)])
@@ -58,22 +61,27 @@ class Building(Base):
         self.assertTrue(agent["StandardOutPath"].endswith("mylauncher.log"))
 
     def test_keep_alive_can_be_switched_off(self):
+        """Checks: Keep alive can be switched off."""
         data = support.good_config(autostart={"keep_alive": False})
         agent = build_plist(parse_config(data, Path("x")), "p", Path("x"))
         self.assertNotIn("KeepAlive", agent)
 
     def test_xml_round_trip(self):
+        """Checks: Xml round trip."""
         data = plistlib.loads(self.auto().plist_bytes())
         self.assertEqual(data["Label"], "com.test.launcher")
 
     def test_file_location_and_names(self):
+        """Checks: File location and names."""
         a = self.auto()
         self.assertEqual(plist_path(self.config, self.tmp), self.tmp / "Library/LaunchAgents/com.test.launcher.plist")
         self.assertEqual((a.domain, a.service), ("gui/501", "gui/501/com.test.launcher"))
 
 
 class Install(Base):
+    """Tests of "install" (test_autostart.py): 5 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: install writes the file and bootstraps; reinstall unloads first; dry run changes nothing; bootstrap failure is reported."""
     def test_install_writes_the_file_and_bootstraps(self):
+        """Checks: Install writes the file and bootstraps."""
         lines = self.auto().install()
         a = self.auto()
         self.assertEqual(plistlib.loads(a.file.read_bytes())["Label"], "com.test.launcher")
@@ -83,11 +91,13 @@ class Install(Base):
         self.assertTrue(any("Input Monitoring" in line for line in lines))
 
     def test_reinstall_unloads_first(self):
+        """Checks: Reinstall unloads first."""
         self.launchctl.loaded = True
         self.auto().install()
         self.assertEqual(self.launchctl.verbs(), ["print", "bootout", "bootstrap"])
 
     def test_dry_run_changes_nothing(self):
+        """Checks: Dry run changes nothing."""
         lines = self.auto(dry_run=True).install()
         self.assertFalse(self.auto().file.exists())
         self.assertFalse((self.tmp / "logs").exists())
@@ -95,12 +105,14 @@ class Install(Base):
         self.assertTrue(any("would run: launchctl bootstrap" in line for line in lines))
 
     def test_bootstrap_failure_is_reported(self):
+        """Checks: Bootstrap failure is reported."""
         self.launchctl.bootstrap_fails = True
         with self.assertRaises(RuntimeError) as ctx:
             self.auto().install()
         self.assertIn("Input/output error", str(ctx.exception))
 
     def test_no_launchctl_means_not_a_mac(self):
+        """Checks: No launchctl means not a mac."""
         def missing(command):
             raise FileNotFoundError()
 
@@ -110,7 +122,9 @@ class Install(Base):
 
 
 class Other(Base):
+    """Tests of "other" (test_autostart.py): 10 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: uninstall; uninstall when nothing is there; restart; stop unloads but keeps the file."""
     def test_uninstall(self):
+        """Checks: Uninstall."""
         a = self.auto()
         a.install()
         lines = self.auto().uninstall()
@@ -119,13 +133,16 @@ class Other(Base):
         self.assertTrue(any("deleted" in line for line in lines))
 
     def test_uninstall_when_nothing_is_there(self):
+        """Checks: Uninstall when nothing is there."""
         self.assertEqual(self.auto().uninstall(), ["nothing to uninstall"])
 
     def test_restart(self):
+        """Checks: Restart."""
         self.auto().restart()
         self.assertEqual(self.launchctl.calls, [["kickstart", "-k", "gui/501/com.test.launcher"]])
 
     def test_stop_unloads_but_keeps_the_file(self):
+        """Checks: Stop unloads but keeps the file."""
         a = self.auto()
         a.install()
         self.launchctl.calls.clear()
@@ -136,10 +153,12 @@ class Other(Base):
         self.assertTrue(any("next login" in line for line in lines))
 
     def test_stop_when_not_loaded_does_nothing(self):
+        """Checks: Stop when not loaded does nothing."""
         self.assertEqual(self.auto().stop(), ["not loaded: nothing to stop"])
         self.assertNotIn("bootout", [c[0] for c in self.launchctl.calls])
 
     def test_stop_dry_run_runs_nothing(self):
+        """Checks: Stop dry run runs nothing."""
         lines = Autostart(self.config, self.config_file, runner=self.launchctl, home=self.tmp, uid=501, dry_run=True).stop()
         self.assertTrue(lines[0].startswith("would run: launchctl bootout"))
         self.assertEqual(self.launchctl.calls, [])
@@ -151,9 +170,11 @@ class Other(Base):
         self.assertEqual(agent["KeepAlive"], {"SuccessfulExit": False})
 
     def test_status_not_loaded(self):
+        """Checks: Status not loaded."""
         self.assertIn("not loaded", self.auto().status()[-1])
 
     def test_status_parses_launchctl_print(self):
+        """Checks: Status parses launchctl print."""
         self.launchctl.loaded = True
         self.launchctl.print_output = "com.test.launcher = {\n\tstate = running\n\tpid = 4242\n\truns = 1\n}"
         text = "\n".join(self.auto().status())
@@ -161,6 +182,7 @@ class Other(Base):
         self.assertIn("pid 4242", text)
 
     def test_logs(self):
+        """Checks: Logs."""
         a = self.auto()
         self.assertIn("no log yet", a.logs()[0])
         (self.tmp / "logs").mkdir()
@@ -169,6 +191,7 @@ class Other(Base):
 
 
 class CommandLine(Base):
+    """Tests of "command line" (test_autostart.py): 3 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: show prints the file and changes nothing; install then status; errors exit 1 and bad config exit 2."""
     def run_main(self, *args):
         import contextlib
         import io
@@ -179,18 +202,21 @@ class CommandLine(Base):
         return code, out.getvalue(), err.getvalue()
 
     def test_show_prints_the_file_and_changes_nothing(self):
+        """Checks: Show prints the file and changes nothing."""
         code, out, _ = self.run_main("show")
         self.assertEqual(code, 0)
         self.assertIn("<key>RunAtLoad</key>", out)
         self.assertEqual(self.launchctl.calls, [])
 
     def test_install_then_status(self):
+        """Checks: Install then status."""
         self.assertEqual(self.run_main("install")[0], 0)
         code, out, _ = self.run_main("status")
         self.assertEqual(code, 0)
         self.assertIn("loaded", out)
 
     def test_errors_exit_1_and_bad_config_exit_2(self):
+        """Checks: Errors exit 1 and bad config exit 2."""
         self.launchctl.bootstrap_fails = True
         self.assertEqual(self.run_main("install")[0], 1)
         self.config_file.write_text("{}")
@@ -198,7 +224,9 @@ class CommandLine(Base):
 
 
 class Config(unittest.TestCase):
+    """Tests of "config" (test_autostart.py): 1 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: autostart section defaults and checks."""
     def test_autostart_section_defaults_and_checks(self):
+        """Checks: Autostart section defaults and checks."""
         defaults = parse_config(support.good_config(), Path("x"))
         self.assertEqual(defaults.autostart_label, "com.mylauncher.app")
         self.assertTrue(defaults.autostart_keep_alive)

@@ -39,6 +39,12 @@ MODE_LABELS = {
 
 @dataclass(frozen=True)
 class Theme:
+    """The look of the window: font and colours, from the settings (frozen, so it cannot change by accident).
+
+    Attributes:
+        font: font family. size: size of the search box text; rows use size-4 (min 12) and small texts size-8 (min 10).
+        background, input_background, text, muted, selection, command: colours as "#rrggbb".
+    """
     font: str
     size: int  # the text box; rows use size - 4, small grey texts size - 8 (never below 10)
     background: str
@@ -51,14 +57,24 @@ class Theme:
     # Sizes derived from the main one, with a FLOOR: max(size - 4, 12) is never below 12. Small fonts that cannot be read are a bug, not a preference.
     @property
     def row_size(self) -> int:
+        """Size of the text of the rows: the main size minus 4, never below 12."""
         return max(self.size - 4, 12)
 
     @property
     def small_size(self) -> int:
+        """Size of the small grey texts: the main size minus 8, never below 10."""
         return max(self.size - 8, 10)
 
 
 def make_theme(config) -> Theme:
+    """Build the Theme from the Config.
+
+    Args:
+        config: the Config (window_font, window_font_size, window_colors).
+
+    Returns:
+        A `Theme`.
+    """
     colors = config.window_colors
     return Theme(
         font=config.window_font,
@@ -91,6 +107,7 @@ def shorten(text: str, limit: int) -> str:
 
 
 def mode_label(mode: str) -> str:
+    """Return the label shown in the corner of the box for a mode ("run", "kill"...), or "" for an unknown one."""
     return MODE_LABELS.get(mode, "")  # dict.get(key, default): an unknown mode gives "" (no label) instead of a KeyError
 
 

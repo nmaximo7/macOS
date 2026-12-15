@@ -100,6 +100,17 @@ def yaml_scalar(value) -> str:
 
 
 def frontmatter(config, meta: dict, today, featured: str) -> str:
+    """Build the front matter (the `---` block) of the Hugo post.
+
+    Args:
+        config: the Config (post_draft, post_author, post_language, post_weight, post_categories).
+        meta: {"title", "description"} (JSON-quoted so quotes and accents are safe).
+        today: a date, written as YYYY-MM-DD.
+        featured: the featured image URL, or "" for none.
+
+    Returns:
+        The block from the first `---` to the last, ending with a newline.
+    """
     import json
     lines = ["---",
              f"title: {json.dumps(meta['title'], ensure_ascii=False)}",
@@ -119,6 +130,15 @@ def frontmatter(config, meta: dict, today, featured: str) -> str:
 
 
 def image_url(config, name: str) -> str:
+    """Make the public address of a picture.
+
+    Args:
+        config: the Config (post_image_prefix, e.g. "/img/prayer/").
+        name: the picture file name.
+
+    Returns:
+        prefix (without a trailing slash) + "/" + name.
+    """
     return config.post_image_prefix.rstrip("/") + "/" + name
 
 
@@ -142,12 +162,31 @@ class Plan:
 
 
 def ssh_options(config) -> list:
+    """Return the ssh/scp options used for every remote command.
+
+    Args:
+        config: the Config (post_ssh_timeout).
+
+    Returns:
+        ["-o", "BatchMode=yes", "-o", "ConnectTimeout=N"]: BatchMode makes ssh fail at once instead of waiting for a password nobody can see.
+    """
     # BatchMode: never wait for a password in a window that nobody sees; the key (or ssh-agent) must be set up
     # ssh may ask for a password and WAIT. Nobody sees that in a background run, so BatchMode=yes makes it fail at once instead; ConnectTimeout bounds the wait.
     return ["-o", "BatchMode=yes", "-o", f"ConnectTimeout={config.post_ssh_timeout}"]
 
 
 def plan_upload(config, images: list, post: Path) -> Plan:
+    """Plan the upload of pictures and post to the server (nothing is executed here).
+
+    Args:
+        config: the Config (post_remote_host, post_remote_images_dir, post_remote_post_dir, ssh timeout).
+        images: local picture paths.
+        post: the local post file.
+
+    Returns:
+        A `Plan` whose steps are (description, command list, error message): mkdir, copy, check, mkdir, copy, check. Remote paths are
+        quoted with shlex so spaces or `;` in names cannot run anything.
+    """
     host = config.post_remote_host
     img_dir, post_dir = config.post_remote_images_dir.rstrip("/"), config.post_remote_post_dir.rstrip("/")
     names = [Path(i).name for i in images]

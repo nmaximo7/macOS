@@ -89,6 +89,17 @@ def load_prompts(path) -> dict:
 
 
 def build_prompt(prompts: dict, kind: str, topic: str = "") -> str:
+    """Build the prompt text for an AI command.
+
+    Args:
+        prompts: the dict of prompts.json. kind: the entry name ("explain", "deep_study", "describe_image"...). topic: the concept for kinds that need {topic}.
+
+    Returns:
+        The prompt, with "{topic}" replaced by the topic where the kind needs one.
+
+    Raises:
+        AssistantError: no such entry, or the entry has no {topic} where one is needed.
+    """
     if kind not in prompts:
         raise AssistantError(f"the prompts file has no {kind!r} entry")
     # A prompt is a TEMPLATE with a hole: "Explain {topic} to a beginner..." and .replace("{topic}", "entropy") fills the hole.
@@ -111,6 +122,17 @@ def latest_image(folder, suffixes=IMAGE_SUFFIXES):
 
 
 def read_image(path) -> str:
+    """Read a picture for the model.
+
+    Args:
+        path: the picture path (quotes around it are ignored; "~" expanded).
+
+    Returns:
+        The file as base64 text (what Ollama's API expects).
+
+    Raises:
+        AssistantError: no such file, or a suffix Ollama cannot read (the message tells how to convert a HEIC with sips).
+    """
     path = Path(str(path).strip().strip("'\"")).expanduser()
     if not path.is_file():
         raise AssistantError(f"no image at {path}")
@@ -172,6 +194,7 @@ def stream(config, body: dict, out, opener=urllib.request.urlopen) -> str:
 # is_down tells "Ollama is simply not running" (connection refused: start it) from every other network problem (report it). A URLError WRAPS the real
 # reason in .reason, hence the first line.
 def is_down(exc: BaseException) -> bool:
+    """Tell whether an exception means "Ollama is not running" (connection refused) as opposed to another network problem."""
     reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
     return isinstance(reason, (ConnectionError, ConnectionRefusedError)) or isinstance(exc, ConnectionError)
 
@@ -302,6 +325,11 @@ def match_names(root, images: list, topic: str) -> list:
 
 
 def load_cache(path) -> dict:
+    """Read the description cache.
+
+    Returns:
+        The dict stored in the JSON file, or {} when missing, unreadable or not a dict.
+    """
     try:
         data = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
@@ -310,6 +338,11 @@ def load_cache(path) -> dict:
 
 
 def save_cache(path, cache: dict) -> None:
+    """Write the description cache safely.
+
+    Side effects:
+        Writes a .tmp file and renames it over the real one: never half a file, even on Ctrl-C. Creates the folder.
+    """
     path = Path(path).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")
@@ -320,11 +353,21 @@ def save_cache(path, cache: dict) -> None:
 # The key of a cache entry contains the path, the SIZE, the modification TIME and the MODEL: if you edit the picture or switch model, the key changes and the old
 # description is simply never found again. A cache that invalidates itself needs no "delete the cache" button.
 def cache_key(image: Path, model: str) -> str:
+    """Make the key under which a picture's description is remembered: path|size|modification second|model.
+
+    Raises:
+        OSError: the picture does not exist (stat fails).
+    """
     stat = image.stat()
     return f"{image}|{stat.st_size}|{int(stat.st_mtime)}|{model}"
 
 
 def quiet_generate(config, body, opener, spawn, sleep, err) -> str:
+    """Ask the model and return the whole answer without printing it.
+
+    Returns:
+        The answer text, stripped. Arguments as in `generate`; `err` is unused.
+    """
     return generate(config, body, io.StringIO(), opener, spawn, sleep).strip()
 
 
@@ -375,6 +418,14 @@ def find_images(config, folder, topic: str, prompts_path=None, names_only=False,
     print(f"{len(images)} image(s) in {root}: {len(images) - len([i for i in images if not myreadme.is_fresh(i, names[i], updated, entries)])} already in {readme}, {len(todo)} to look at (model {model})", file=err, flush=True)
 
     def save(finished: bool) -> None:
+        """Save the descriptions found so far into the README of the picture folder.
+
+        Args:
+            finished: True = the run is complete, so the "Updated" date moves to now; False = an interrupted run keeps the old date, so a picture that changed is not hidden.
+
+        Side effects:
+            Rewrites the managed block of the README.
+        """
         # the date moves on only after a COMPLETE run: an interrupted run must not hide a picture that changed
         stamp = time.time() if (finished or updated is None) else updated
         myreadme.write(root, readme, {names[i]: entries[names[i]] for i in images if names[i] in entries}, model, stamp)

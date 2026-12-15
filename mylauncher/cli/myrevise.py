@@ -60,6 +60,14 @@ def site_markdown(markdown: str, prefix: str) -> str:
     base = (prefix.rstrip("/") + "/") if prefix else ""
 
     def change(found) -> str:
+        """Rewrite one Markdown picture link of the revised prayer to its site address (callback of re.sub).
+
+        Args:
+            found: the match of `![alt](target)`: group 1 = alt text, group 2 = target.
+
+        Returns:
+            The link with only the file name of the target appended to `base`; links that are already absolute (start with / or http) are returned unchanged.
+        """
         alt, target = found.group(1), found.group(2)
         if target.startswith(("/", "http://", "https://")):
             return found.group(0)

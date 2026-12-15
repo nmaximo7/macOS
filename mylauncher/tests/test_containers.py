@@ -65,17 +65,21 @@ def go(action, key, docker, **kw):
 
 
 class Commands(unittest.TestCase):
+    """Tests of "commands" (test_containers.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: every container is removed when it stops; the images you asked for; web desktops only listen on this mac with their own port; shell containers are interactive."""
     def test_every_container_is_removed_when_it_stops(self):
+        """Checks: Every container is removed when it stops."""
         for spec in mycontainers.SPECS.values():
             self.assertIn("--rm", mycontainers.run_command(spec), spec.key)
             self.assertEqual(spec.name, f"ml-{spec.key}")
 
     def test_the_images_you_asked_for(self):
+        """Checks: The images you asked for."""
         images = {k: s.image for k, s in mycontainers.SPECS.items()}
         self.assertEqual(images, {"kasm": "kasmweb/ubuntu-noble-desktop:1.19.0", "tor-browser": "kasmweb/tor-browser:1.19.0", "gimp": "kasmweb/gimp:1.19.0",
                                   "ubuntu": "ubuntu:26.10", "hollywood": "bcbcarl/hollywood"})
 
     def test_web_desktops_only_listen_on_this_mac_with_their_own_port(self):
+        """Checks: Web desktops only listen on this mac with their own port."""
         ports = []
         for key in ("kasm", "tor-browser", "gimp"):
             cmd = mycontainers.run_command(mycontainers.SPECS[key])
@@ -89,12 +93,15 @@ class Commands(unittest.TestCase):
         self.assertEqual(ports[0], "127.0.0.1:6901:6901")
 
     def test_shell_containers_are_interactive(self):
+        """Checks: Shell containers are interactive."""
         self.assertEqual(mycontainers.run_command(mycontainers.SPECS["ubuntu"]), ["docker", "run", "--rm", "-it", "--name", "ml-ubuntu", "ubuntu:26.10", "bash"])
         self.assertEqual(mycontainers.run_command(mycontainers.SPECS["hollywood"]), ["docker", "run", "--rm", "-it", "--name", "ml-hollywood", "bcbcarl/hollywood"])
 
 
 class StartStop(unittest.TestCase):
+    """Tests of "start stop" (test_containers.py): 12 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: kasm start notifies with user and password then stop removes; start twice does not run twice; stop when nothing runs or docker is off; a container that takes a moment to disappear is waited for."""
     def test_kasm_start_notifies_with_user_and_password_then_stop_removes(self):
+        """Checks: Kasm start notifies with user and password then stop removes."""
         docker, notes = FakeDocker(), Notes()
         code, text = go("start", "kasm", docker, notify=notes)
         self.assertEqual(code, 0)
@@ -112,6 +119,7 @@ class StartStop(unittest.TestCase):
         self.assertIn(["docker", "rm", "-f", "ml-kasm"], docker.calls)
 
     def test_start_twice_does_not_run_twice(self):
+        """Checks: Start twice does not run twice."""
         docker, notes = FakeDocker(), Notes()
         go("start", "gimp", docker, notify=notes)
         runs = sum(1 for c in docker.calls if c[:2] == ["docker", "run"])
@@ -122,12 +130,14 @@ class StartStop(unittest.TestCase):
         self.assertIn("https://localhost:6903", text)
 
     def test_stop_when_nothing_runs_or_docker_is_off(self):
+        """Checks: Stop when nothing runs or docker is off."""
         self.assertIn("not running", go("stop", "tor-browser", FakeDocker())[1])
         code, text = go("stop", "tor-browser", FakeDocker(up=False))
         self.assertEqual(code, 0)
         self.assertIn("Docker is not running", text)
 
     def test_a_container_that_takes_a_moment_to_disappear_is_waited_for(self):
+        """Checks: A container that takes a moment to disappear is waited for."""
         docker = FakeDocker()
         go("start", "kasm", docker)
         real_exists = mycontainers.exists
@@ -145,6 +155,7 @@ class StartStop(unittest.TestCase):
         self.assertIn("removed", text)
 
     def test_delete_all_removes_every_container_and_nothing_else(self):
+        """Checks: Delete all removes every container and nothing else."""
         docker = FakeDocker()
         docker.exist |= {"ml-kasm", "searxng", "mylauncher-tor"}
         docker.running |= {"searxng"}
@@ -160,10 +171,12 @@ class StartStop(unittest.TestCase):
             self.assertNotIn("system", call)
 
     def test_delete_all_with_nothing_or_without_docker(self):
+        """Checks: Delete all with nothing or without docker."""
         self.assertIn("nothing to delete", go("delete-all", "", FakeDocker())[1])
         self.assertIn("Docker is not running", go("delete-all", "", FakeDocker(up=False))[1])
 
     def test_a_stubborn_container_is_reported(self):
+        """Checks: A stubborn container is reported."""
         docker = FakeDocker()
         go("start", "kasm", docker)
         docker.stubborn = True
@@ -172,16 +185,19 @@ class StartStop(unittest.TestCase):
         self.assertIn("docker rm -f ml-kasm", text)
 
     def test_docker_run_failure_is_a_message_not_a_traceback(self):
+        """Checks: Docker run failure is a message not a traceback."""
         code, text = go("start", "gimp", FakeDocker(fail_run=True))
         self.assertEqual(code, 1)
         self.assertIn("pull access denied", text)
 
     def test_the_port_never_answering_is_reported(self):
+        """Checks: The port never answering is reported."""
         code, text = go("start", "kasm", FakeDocker(), is_open=lambda h, p: False, wait=4)
         self.assertEqual(code, 1)
         self.assertIn("docker logs ml-kasm", text)
 
     def test_shell_container_runs_in_the_terminal_and_is_removed_after(self):
+        """Checks: Shell container runs in the terminal and is removed after."""
         docker, seen = FakeDocker(), []
         def interactive(cmd):
             seen.append(cmd)
@@ -194,6 +210,7 @@ class StartStop(unittest.TestCase):
         self.assertIn("removed", text)
 
     def test_a_shell_container_already_open_is_not_started_again(self):
+        """Checks: A shell container already open is not started again."""
         docker = FakeDocker()
         docker.exist.add("ml-hollywood"), docker.running.add("ml-hollywood")
         code, text = go("start", "hollywood", docker, interactive=lambda c: self.fail("must not run"))
@@ -201,12 +218,15 @@ class StartStop(unittest.TestCase):
         self.assertIn("docker hollywood stop", text)
 
     def test_unknown_name_and_action(self):
+        """Checks: Unknown name and action."""
         self.assertEqual(go("start", "nope", FakeDocker())[0], 2)
         self.assertEqual(go("restart", "kasm", FakeDocker())[0], 2)
 
 
 class Launcher(unittest.TestCase):
+    """Tests of "launcher" (test_containers.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: rows exist in both json files and use the placeholder; a row gets the real folder; delete all needs no name but start does; the cli knows the command."""
     def test_rows_exist_in_both_json_files_and_use_the_placeholder(self):
+        """Checks: Rows exist in both json files and use the placeholder."""
         for folder in ("conf", "defaults"):
             entries = {e["description"].split(",")[0]: e for e in json.loads((ROOT / folder / "docker.json").read_text(encoding="utf-8"))}
             for key in mycontainers.SPECS:
@@ -218,15 +238,18 @@ class Launcher(unittest.TestCase):
             self.assertEqual(entries["delete containers"]["command"], "bash {mylauncher}/cli/ml container delete-all")
 
     def test_a_row_gets_the_real_folder(self):
+        """Checks: A row gets the real folder."""
         done = subprocess.run([sys.executable, str(ROOT / "cli" / "mylauncher.py"), "run", "docker kasm stop", "--dry-run"], capture_output=True, text=True, cwd=str(ROOT))
         self.assertIn(f"bash {ROOT}/cli/ml container stop kasm", done.stdout)
 
     def test_delete_all_needs_no_name_but_start_does(self):
+        """Checks: Delete all needs no name but start does."""
         done = subprocess.run([sys.executable, str(ROOT / "cli" / "mylauncher.py"), "container", "start"], capture_output=True, text=True, cwd=str(ROOT))
         self.assertEqual(done.returncode, 2)
         self.assertIn("say which container", done.stderr)
 
     def test_the_cli_knows_the_command(self):
+        """Checks: The cli knows the command."""
         done = subprocess.run([sys.executable, str(ROOT / "cli" / "mylauncher.py"), "container", "start", "nope"], capture_output=True, text=True, cwd=str(ROOT))
         self.assertEqual(done.returncode, 2)
         self.assertIn("invalid choice", done.stderr)

@@ -99,6 +99,15 @@ class LauncherWindow:
     `style` (mychrome), `paste` (Command+V). Tests pass fakes for all four, so the whole window logic runs without a screen's help and without ever asking a human."""
 
     def __init__(self, root: tk.Tk, engine, config, front=bring_to_front, confirm=messagebox.askyesno, style=default_style, paste=press_command_v):
+        """Create the window object and build its widgets.
+
+        Args:
+            root: the Tk root. engine: the object that calls `ml` (`myengine.Engine`). config: the Config.
+            front: function that brings the window to the front (default `bring_to_front`).
+            confirm: function(title, message) -> bool asking before a dangerous action (default Tk's askyesno).
+            style: function(title, background) that applies the macOS window style (default `default_style`).
+            paste: function that presses Command+V in the previous app (used by snippets).
+        """
         self.root, self.engine, self.config = root, engine, config
         self.front, self.confirm, self.style, self.paste = front, confirm, style, paste
         self.theme = make_theme(config)
@@ -114,6 +123,11 @@ class LauncherWindow:
     # ---- building the widgets -------------------------------------------- #
 
     def _build(self) -> None:
+        """Create and arrange every widget: search bar and mode label, list, detail panel, status line; bind the keys (arrows, Tab, Enter, Esc...).
+
+        Side effects:
+            Changes the Tk root (title, size, colours) and creates widgets; called once from `__init__`.
+        """
         root, config, t = self.root, self.config, self.theme
         root.title(config.window_title)
         root.resizable(False, False)
@@ -178,11 +192,13 @@ class LauncherWindow:
         self.root.geometry(f"{self.config.window_width}x{self.root.winfo_reqheight()}+{x}+{y}")
 
     def hide(self) -> None:
+        """Hide the window (closing a detail panel first) and remember that it is not visible."""
         self._close_detail()
         self.root.withdraw()
         self.visible = False
 
     def toggle(self) -> None:
+        """Hide the window if it is visible, else show it (what the hotkey calls)."""
         self.hide() if self.visible else self.show()  # one-line "if": call hide() when visible, else show(). (Used as a statement, for its effect.)
 
     # ---- reacting to the user -------------------------------------------- #
@@ -235,6 +251,7 @@ class LauncherWindow:
             self.refresh()
 
     def _draw_list(self) -> None:
+        """Redraw the visible rows of the list from the state."""
         self.list.draw(self.state.visible, self.state.visible_selected)
 
     def _escape(self) -> None:
@@ -245,6 +262,14 @@ class LauncherWindow:
             self.hide()
 
     def _open_detail(self, item: dict) -> None:
+        """Replace the list with the full text of a row (e.g. a help topic).
+
+        Args:
+            item: the row dict (needs "icon", "title", "detail").
+
+        Side effects:
+            Hides the list, shows the detail panel above the status line, changes the status hint, resizes the window.
+        """
         self.detail_item = item
         self.detail.show(f"{item['icon']}  {item['title']}", item["detail"])
         self.list.frame.pack_forget()
@@ -254,6 +279,7 @@ class LauncherWindow:
         self._resize()
 
     def _close_detail(self) -> None:
+        """Close the detail panel (if open) and show the list again; no effect when no detail is open."""
         if self.detail_item is None:
             return
         self.detail_item = None
@@ -263,6 +289,14 @@ class LauncherWindow:
         self._resize()
 
     def _move(self, step: int) -> str:
+        """Handle Up/Down: scroll the detail text if one is open, else move the selection in the list.
+
+        Args:
+            step: -1 (up) or +1 (down).
+
+        Returns:
+            "break", which tells Tk not to handle the key itself.
+        """
         # `step * 3`: three lines per key press. Returning "break" (here and below) stops tkinter's own handling of the arrow keys in the text box.
         if self.detail_item is not None:  # the arrows scroll the text instead of moving in the list
             self.detail.scroll(step * 3)
@@ -272,11 +306,21 @@ class LauncherWindow:
         return "break"
 
     def _clicked(self, row: int) -> None:
+        """Handle a click on a row: select it and run it.
+
+        Args:
+            row: the index among the visible rows.
+        """
         self.state.select_visible(row)
         self._draw_list()
         self._run_selected()
 
     def _autocomplete(self) -> str:
+        """Handle Tab: write the completion of the selected row in the box.
+
+        Returns:
+            "break", so Tab does not jump to another widget.
+        """
         wanted = self.state.tab_text(self.input.get())
         if wanted != self.input.get():
             self.input.set(wanted)

@@ -48,7 +48,9 @@ class FakeEngine:
 
 @unittest.skipIf(tk is None, "tkinter is not installed")
 class Window(unittest.TestCase):
+    """Tests of "window" (test_window.py): 17 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: show lists everything and takes the focus; typing filters; down and up move the selection; tab autocompletes."""
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         try:
             self.root = tk.Tk()
         except tk.TclError:
@@ -77,17 +79,20 @@ class Window(unittest.TestCase):
         return [row[1] for row in self.window.list.texts()]
 
     def test_show_lists_everything_and_takes_the_focus(self):
+        """Checks: Show lists everything and takes the focus."""
         self.window.show()
         self.assertTrue(self.window.visible)
         self.assertEqual(self.listed(), ["Shutdown", "Run Obsidian", "Run Safari", "Close an app (kill <name>)"])
         self.assertEqual(self.fronted, [1])
 
     def test_typing_filters(self):
+        """Checks: Typing filters."""
         self.window.show()
         self.window.input.set("obs")
         self.assertEqual(self.listed(), ["Run Obsidian"])
 
     def test_down_and_up_move_the_selection(self):
+        """Checks: Down and up move the selection."""
         self.window.show()
         self.window._move(+1)
         self.assertEqual(self.window.state.selected, 1)
@@ -96,12 +101,14 @@ class Window(unittest.TestCase):
         self.assertEqual(self.window.state.selected, 3)  # wrapped to the last of the four items
 
     def test_tab_autocompletes(self):
+        """Checks: Tab autocompletes."""
         self.window.show()
         self.window.input.set("obs")
         self.assertEqual(self.window._autocomplete(), "break")
         self.assertEqual(self.window.input.get(), "run obsidian")
 
     def test_enter_runs_the_selected_item_and_hides(self):
+        """Checks: Enter runs the selected item and hides."""
         self.window.show()
         self.window.input.set("saf")
         self.window._run_selected()
@@ -110,6 +117,7 @@ class Window(unittest.TestCase):
         self.assertEqual(self.asked, [])  # apps do not ask
 
     def test_shutdown_asks_and_no_does_nothing(self):
+        """Checks: Shutdown asks and no does nothing."""
         self.window.show()
         self.window.input.set("shut")
         self.answers = [False]
@@ -119,6 +127,7 @@ class Window(unittest.TestCase):
         self.assertTrue(self.window.visible)
 
     def test_shutdown_yes_runs(self):
+        """Checks: Shutdown yes runs."""
         self.window.show()
         self.window.input.set("shut")
         self.answers = [True]
@@ -126,6 +135,7 @@ class Window(unittest.TestCase):
         self.assertEqual(self.engine.ran, ["cmd:shutdown"])
 
     def test_failure_is_shown_and_window_stays(self):
+        """Checks: Failure is shown and window stays."""
         self.engine.run_results = [RunResult(False, "boom")]
         self.window.show()
         self.window.input.set("saf")
@@ -134,6 +144,7 @@ class Window(unittest.TestCase):
         self.assertIn("boom", self.window.status.cget("text"))
 
     def test_snippet_text_is_shown_after_the_trigger(self):
+        """Checks: Snippet text is shown after the trigger."""
         self.engine.ITEMS = [*FakeEngine.ITEMS, {"id": "snip:;bsite", "title": ";bsite", "kind": "snippet", "confirm": False, "complete": ";bsite", "subtitle": "https://justtothepoint.com/", "icon": "✂️", "badge": "Snippet"}]
         self.window.show()
         self.window.input.set(";bs")
@@ -143,6 +154,7 @@ class Window(unittest.TestCase):
         self.assertEqual(self.window.list.texts(), [("✂️", ";bsite", "https://justtothepoint.com/", "Snippet")])
 
     def test_enter_on_a_hint_completes_instead_of_running(self):
+        """Checks: Enter on a hint completes instead of running."""
         self.window.show()
         self.window.input.set("kill")  # only the hint matches
         self.assertEqual(self.listed(), ["Close an app (kill <name>)"])
@@ -152,12 +164,14 @@ class Window(unittest.TestCase):
         self.assertTrue(self.window.visible)
 
     def test_the_typed_text_is_passed_to_the_engine(self):
+        """Checks: The typed text is passed to the engine."""
         self.window.show()
         self.window.input.set("saf")
         self.window._run_selected()
         self.assertEqual(self.engine.calls, [("app:Safari", "saf", False)])
 
     def test_frozen_app_asks_to_force_quit_and_yes_forces(self):
+        """Checks: Frozen app asks to force quit and yes forces."""
         self.engine.run_results = [RunResult(False, "Obsidian did not quit", needs_force=True), RunResult(True, "force quit")]
         self.window.show()
         self.window.input.set("obs")
@@ -168,6 +182,7 @@ class Window(unittest.TestCase):
         self.assertFalse(self.window.visible)
 
     def test_frozen_app_and_no_leaves_it_alone(self):
+        """Checks: Frozen app and no leaves it alone."""
         self.engine.run_results = [RunResult(False, "Obsidian did not quit", needs_force=True)]
         self.window.show()
         self.window.input.set("obs")
@@ -178,12 +193,14 @@ class Window(unittest.TestCase):
         self.assertIn("did not quit", self.window.status.cget("text"))
 
     def test_enter_with_no_suggestions_does_nothing(self):
+        """Checks: Enter with no suggestions does nothing."""
         self.window.show()
         self.window.input.set("qqq")
         self.window._run_selected()
         self.assertEqual(self.engine.ran, [])
 
     def test_engine_problem_is_shown_not_raised(self):
+        """Checks: Engine problem is shown not raised."""
         def broken(text):
             raise RuntimeError("engine down")
 
@@ -192,6 +209,7 @@ class Window(unittest.TestCase):
         self.assertIn("engine down", self.window.status.cget("text"))
 
     def test_escape_and_toggle(self):
+        """Checks: Escape and toggle."""
         self.window.show()
         self.window.hide()
         self.assertFalse(self.window.visible)
@@ -201,6 +219,7 @@ class Window(unittest.TestCase):
         self.assertFalse(self.window.visible)
 
     def test_show_resets_the_text(self):
+        """Checks: Show resets the text."""
         self.window.show()
         self.window.input.set("obs")
         self.window.hide()
@@ -213,11 +232,13 @@ class Look(Window):
     """The Raycast-like part: colours, rows with emoji, mode label, scrolling, no title-bar buttons."""
 
     def test_rows_have_emoji_title_info_and_label(self):
+        """Checks: Rows have emoji title info and label."""
         self.window.show()
         self.assertEqual(self.window.list.texts()[0], ("🔌", "Shutdown", "Turn the Mac off", "Command"))
         self.assertEqual(self.window.list.texts()[3], ("💀", "Close an app (kill <name>)", "", "Hint"))
 
     def test_the_recognised_command_is_painted(self):
+        """Checks: The recognised command is painted."""
         self.window.show()
         self.window.input.set("kill saf")
         ranges = self.window.input.text.tag_ranges("command")
@@ -228,27 +249,32 @@ class Look(Window):
         self.assertEqual(self.window.mode.cget("text"), "")
 
     def test_highlight_never_goes_past_the_text(self):
+        """Checks: Highlight never goes past the text."""
         self.window.show()
         self.window.input.set("run")  # the engine says 3 characters: that is all of it
         self.assertEqual([str(r) for r in self.window.input.text.tag_ranges("command")], ["1.0", "1.3"])
 
     def test_the_colour_comes_from_the_configuration(self):
+        """Checks: The colour comes from the configuration."""
         self.assertEqual(str(self.window.input.text.tag_cget("command", "foreground")), "#ff9f0a")
         self.assertEqual(self.window.root.cget("bg"), "#1c1c1f")
 
     def test_the_window_is_styled_once_without_title_bar_buttons(self):
+        """Checks: The window is styled once without title bar buttons."""
         self.window.show()
         self.window.hide()
         self.window.show()
         self.assertEqual(self.styled, [(self.config.window_title, "#1c1c1f")])
 
     def test_standard_style_leaves_the_normal_window(self):
+        """Checks: Standard style leaves the normal window."""
         config = parse_config(support.good_config(window={"style": "standard"}), Path("x"))
         window = LauncherWindow(self.root, self.engine, config, front=lambda: None, style=lambda *a: self.styled.append(a))
         window.show()
         self.assertEqual(self.styled, [])
 
     def test_a_failed_styling_is_tried_again_next_time(self):
+        """Checks: A failed styling is tried again next time."""
         calls = []
         window = LauncherWindow(self.root, self.engine, self.config, front=lambda: None, style=lambda *a: calls.append(a) and False)
         window.show()
@@ -257,12 +283,14 @@ class Look(Window):
         self.assertEqual(len(calls), 2)
 
     def test_the_window_is_as_tall_as_its_rows(self):
+        """Checks: The window is as tall as its rows."""
         self.window.show()
         tall = self.root.winfo_reqheight()
         self.window.input.set("shut")  # one result
         self.assertLess(self.root.winfo_reqheight(), tall)
 
     def test_a_long_list_scrolls_and_clicking_runs(self):
+        """Checks: A long list scrolls and clicking runs."""
         many = [{"id": f"app:A{i}", "title": f"Run A{i}", "kind": "app", "confirm": False, "complete": "", "icon": "🚀", "badge": "Application", "subtitle": ""} for i in range(20)]
         self.engine.ITEMS = many
         self.window.show()
@@ -275,6 +303,7 @@ class Look(Window):
         self.assertEqual(self.engine.ran, ["app:A2"])
 
     def test_a_long_subtitle_is_cut(self):
+        """Checks: A long subtitle is cut."""
         self.engine.ITEMS = [{"id": "snip:;x", "title": ";x", "kind": "snippet", "confirm": False, "complete": ";x", "subtitle": "word " * 200, "icon": "✂️", "badge": "Snippet"}]
         self.window.show()
         self.assertLess(len(self.window.list.texts()[0][2]), 100)
@@ -284,6 +313,7 @@ class Look(Window):
                 "badge": "Function", "subtitle": "rsync", "detail": "# Deploys\ndeploy() {\n  rsync\n}"}
 
     def test_enter_on_a_help_row_opens_the_full_text_and_enter_again_copies(self):
+        """Checks: Enter on a help row opens the full text and enter again copies."""
         self.engine.ITEMS = [self.HELP_ROW]
         self.window.show()
         self.window._run_selected()
@@ -296,6 +326,7 @@ class Look(Window):
         self.assertFalse(self.window.visible)
 
     def test_escape_goes_back_to_the_list_and_then_hides(self):
+        """Checks: Escape goes back to the list and then hides."""
         self.engine.ITEMS = [self.HELP_ROW]
         self.window.show()
         self.window._run_selected()
@@ -307,6 +338,7 @@ class Look(Window):
         self.assertFalse(self.window.visible)
 
     def test_typing_closes_the_full_text(self):
+        """Checks: Typing closes the full text."""
         self.engine.ITEMS = [self.HELP_ROW]
         self.window.show()
         self.window._run_selected()
@@ -314,6 +346,7 @@ class Look(Window):
         self.assertIsNone(self.window.detail_item)
 
     def test_arrows_scroll_the_full_text_instead_of_moving_the_selection(self):
+        """Checks: Arrows scroll the full text instead of moving the selection."""
         self.engine.ITEMS = [dict(self.HELP_ROW, detail="\n".join(f"line {i}" for i in range(100)))]
         self.window.show()
         self.window._run_selected()
@@ -322,12 +355,14 @@ class Look(Window):
         self.assertEqual(self.window.state.selected, 0)
 
     def test_a_help_row_without_detail_is_just_run(self):
+        """Checks: A help row without detail is just run."""
         self.engine.ITEMS = [dict(self.HELP_ROW, detail="")]
         self.window.show()
         self.window._run_selected()
         self.assertEqual(self.engine.ran, ["help:functions:deploy"])
 
     def test_enter_on_a_snippet_group_writes_the_group(self):
+        """Checks: Enter on a snippet group writes the group."""
         self.engine.ITEMS = [{"id": "group:;p", "title": ";p  prompts", "kind": "prefix", "confirm": False, "complete": ";p", "icon": "🧠", "badge": "Group", "subtitle": "3 snippet(s)"}]
         self.window.show()
         self.window._run_selected()
@@ -336,13 +371,16 @@ class Look(Window):
 
 @unittest.skipIf(tk is None, "tkinter is not installed")
 class FrontTrick(unittest.TestCase):
+    """Tests of "front trick" (test_window.py): 2 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: asks system events for our pid; missing osascript is not an error."""
     def test_asks_system_events_for_our_pid(self):
+        """Checks: Asks system events for our pid."""
         calls = []
         bring_to_front(runner=lambda command, **kw: calls.append(command), pid=4242)
         self.assertEqual(calls[0][0], "osascript")
         self.assertIn("unix id is 4242", calls[0][-1])
 
     def test_missing_osascript_is_not_an_error(self):
+        """Checks: Missing osascript is not an error."""
         def missing(command, **kw):
             raise FileNotFoundError()
 
@@ -355,10 +393,12 @@ if __name__ == "__main__":
 
 @unittest.skipIf(tk is None, "tkinter is not installed")
 class Toasts(Window):
+    """Tests of "toasts" (test_window.py): 13 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: a copy shows a toast with the message and it goes away; a snippet is pasted after the copy when paste is on; nothing is pasted when paste is off or the copy failed; a failing paste does not raise."""
     SECRET_ROW = {"id": "secret:KEY", "title": "KEY", "kind": "secret", "confirm": False, "complete": "secret KEY", "icon": "🔑",
                   "badge": "Secret", "subtitle": "••••••••abcd", "detail": "KEY\n\nsk-the-whole-value"}
 
     def test_a_copy_shows_a_toast_with_the_message_and_it_goes_away(self):
+        """Checks: A copy shows a toast with the message and it goes away."""
         self.engine.ITEMS = [dict(Look.HELP_ROW, detail="")]
         self.engine.run_results = [RunResult(True, "deploy copied to the clipboard")]
         self.window.show()
@@ -378,6 +418,7 @@ class Toasts(Window):
         return window
 
     def test_a_snippet_is_pasted_after_the_copy_when_paste_is_on(self):
+        """Checks: A snippet is pasted after the copy when paste is on."""
         self.engine.ITEMS = [self.SNIPPET_ROW]
         window = self.paste_window(True)
         window.show()
@@ -389,6 +430,7 @@ class Toasts(Window):
         self.assertEqual(self.pasted, [1])
 
     def test_nothing_is_pasted_when_paste_is_off_or_the_copy_failed(self):
+        """Checks: Nothing is pasted when paste is off or the copy failed."""
         self.engine.ITEMS = [self.SNIPPET_ROW]
         window = self.paste_window(False)
         window.show()
@@ -402,11 +444,13 @@ class Toasts(Window):
         self.assertEqual(self.pasted, [])
 
     def test_a_failing_paste_does_not_raise(self):
+        """Checks: A failing paste does not raise."""
         window = self.paste_window(True)
         window.paste = lambda: 1 / 0
         window._paste()
 
     def test_the_toast_closes_itself_after_the_configured_seconds(self):
+        """Checks: The toast closes itself after the configured seconds."""
         self.window.toast.seconds = 0.05
         self.window.toast.show("hi")
         self.root.update()
@@ -415,6 +459,7 @@ class Toasts(Window):
         self.assertIsNone(self.window.toast.window)
 
     def test_a_native_panel_is_used_when_there_is_one_and_closed_after(self):
+        """Checks: A native panel is used when there is one and closed after."""
         class Panel:
             closed = False
             def orderOut_(self, _): Panel.closed = True
@@ -428,12 +473,14 @@ class Toasts(Window):
         self.assertIsNone(toast.panel)
 
     def test_after_success_the_window_is_hidden(self):
+        """Checks: After success the window is hidden."""
         self.window.show()
         self.window.input.set("run saf")
         self.window._run_selected()
         self.assertFalse(self.window.visible)
 
     def test_when_the_engine_fails_the_window_stays_with_the_text_and_the_error(self):
+        """Checks: When the engine fails the window stays with the text and the error."""
         self.engine.run_results = [RunResult(False, "could not copy: boom")]
         self.window.show()
         self.window.input.set("run saf")
@@ -443,6 +490,7 @@ class Toasts(Window):
         self.assertIn("could not copy", self.window.status.cget("text"))
 
     def test_opening_an_app_shows_no_toast(self):
+        """Checks: Opening an app shows no toast."""
         self.engine.run_results = [RunResult(True, "opened Safari")]
         self.window.show()
         self.window.input.set("run saf")
@@ -450,11 +498,13 @@ class Toasts(Window):
         self.assertIsNone(self.window.toast.window)
 
     def test_toast_can_be_switched_off(self):
+        """Checks: Toast can be switched off."""
         config = parse_config(support.good_config(notifications={"toast": False}), Path("x"))
         window = LauncherWindow(self.root, self.engine, config, front=lambda: None, style=lambda *a: True)
         self.assertIsNone(window.toast)
 
     def test_a_named_secret_is_copied_with_one_enter(self):
+        """Checks: A named secret is copied with one enter."""
         self.engine.ITEMS = [self.SECRET_ROW]
         self.engine.run_results = [RunResult(True, "KEY copied to the clipboard (the clipboard is emptied in 30 s)")]
         self.window.show()
@@ -463,6 +513,7 @@ class Toasts(Window):
         self.assertIn("KEY copied", self.window.toast.window.winfo_children()[0].cget("text"))
 
     def test_the_all_row_still_opens_its_detail_first(self):
+        """Checks: The all row still opens its detail first."""
         self.engine.ITEMS = [dict(self.SECRET_ROW, id="secret:*all*", title="all")]
         self.window.show()
         self.window._run_selected()
@@ -470,13 +521,16 @@ class Toasts(Window):
         self.assertEqual(self.engine.ran, [])
 
     def test_the_masked_row_never_contains_the_value(self):
+        """Checks: The masked row never contains the value."""
         self.engine.ITEMS = [self.SECRET_ROW]
         self.window.show()
         self.assertNotIn("sk-the-whole-value", " ".join(" ".join(r) for r in self.window.list.texts()))
 
 
 class NotClosedByAccident(Window):
+    """Tests of "not closed by accident" (test_window.py): 2 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: a close request hides the window and the program goes on; a quit request is ignored and logged."""
     def test_a_close_request_hides_the_window_and_the_program_goes_on(self):
+        """Checks: A close request hides the window and the program goes on."""
         import mylauncher_app
         lines = []
         mylauncher_app.protect_from_closing(self.root, self.window, log=lines.append)
@@ -487,6 +541,7 @@ class NotClosedByAccident(Window):
         self.assertIn("CLOSE", lines[0])
 
     def test_a_quit_request_is_ignored_and_logged(self):
+        """Checks: A quit request is ignored and logged."""
         import mylauncher_app
         lines = []
         mylauncher_app.protect_from_closing(self.root, self.window, log=lines.append)
@@ -503,6 +558,7 @@ class CountdownAndResults(Window):
                 "subtitle": "3m timer", "detail": str(end)}
 
     def test_the_rows_count_down_second_by_second(self):
+        """Checks: The rows count down second by second."""
         self.engine.ITEMS = [self.running_row(1000)]
         self.window.show()
         self.window.input.set("")
@@ -515,6 +571,7 @@ class CountdownAndResults(Window):
         self.assertEqual(self.window.state.results[0]["title"], "00:00:01")
 
     def test_a_timer_that_rang_makes_the_window_ask_again(self):
+        """Checks: A timer that rang makes the window ask again."""
         self.engine.ITEMS = [self.running_row(1000)]
         self.window.show()
         self.window.refresh()
@@ -523,11 +580,13 @@ class CountdownAndResults(Window):
         self.assertGreater(len(self.engine.searches), before)
 
     def test_no_work_when_hidden_or_no_timer(self):
+        """Checks: No work when hidden or no timer."""
         self.window.tick(now=5)  # hidden: nothing happens, nothing fails
         self.window.show()
         self.window.tick(now=5)
 
     def test_starting_a_timer_keeps_the_window_open_on_the_list(self):
+        """Checks: Starting a timer keeps the window open on the list."""
         self.engine.ITEMS = [{"id": "timer:180", "title": "Timer: 3m", "kind": "timer", "confirm": False, "complete": "timer 180", "icon": "⏱️", "badge": "Timer", "subtitle": ""}]
         self.engine.run_results = [RunResult(True, "timer of 3m started: it rings at 12:03:00")]
         self.window.show()
@@ -539,6 +598,7 @@ class CountdownAndResults(Window):
         self.assertIn("rings at 12:03:00", self.window.status.cget("text"))
 
     def test_cancelling_a_row_keeps_the_window_open(self):
+        """Checks: Cancelling a row keeps the window open."""
         self.engine.ITEMS = [self.running_row(1000)]
         self.engine.run_results = [RunResult(True, "timer cancelled")]
         self.window.show()
@@ -547,6 +607,7 @@ class CountdownAndResults(Window):
         self.assertTrue(self.window.visible)
 
     def test_weather_stays_on_screen_and_enter_closes_it(self):
+        """Checks: Weather stays on screen and enter closes it."""
         self.engine.ITEMS = [{"id": "cmd:weather", "title": "weather", "kind": "command", "confirm": False, "complete": "", "icon": "🌤️", "badge": "Command", "subtitle": ""}]
         self.engine.run_results = [RunResult(True, "☀️ +21°C")]
         self.window.show()

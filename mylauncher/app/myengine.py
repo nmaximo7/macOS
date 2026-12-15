@@ -49,7 +49,18 @@ class EngineError(Exception):
 
 
 class Engine:
+    """The window's connection to the engine: each question is a run of `mylauncher.py <subcommand> --json`.
+
+    How to use: `Engine(config_path)`; the methods (search, run...) return dictionaries decoded from the JSON the command prints. Running
+    the engine as a separate process keeps the window simple and lets the same code serve the terminal.
+    """
     def __init__(self, config_path=None, runner=subprocess.run, python=None, script=CLI_SCRIPT):
+        """Create the engine client.
+
+        Args:
+            config_path: another myconfiguration.json (None = the default). runner: how to run commands (tests pass a fake; default subprocess.run).
+            python: the interpreter (default: the one running the window, so the same venv). script: the engine script (default cli/mylauncher.py).
+        """
         self.config_path = config_path
         self.runner = runner
         self.python = python or sys.executable

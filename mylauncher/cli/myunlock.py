@@ -66,6 +66,7 @@ class UnlockApp:
 
     @property
     def is_keepassxc(self) -> bool:
+        """True when this entry is KeePassXC (which needs its database path and has its own way to unlock)."""
         return self.app.lower() == "keepassxc"
 
 
@@ -79,6 +80,14 @@ def find_app(apps, name: str):
 
 
 def names(apps) -> str:
+    """List the app names for a message.
+
+    Args:
+        apps: UnlockApp entries.
+
+    Returns:
+        "KeePassXC, Passwords" or "(none)".
+    """
     return ", ".join(a.app for a in apps) or "(none)"
 
 

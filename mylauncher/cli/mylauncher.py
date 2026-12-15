@@ -1274,6 +1274,14 @@ def cmd_tor(args, config: Config, runner=default_runner, **_) -> int:
 def cmd_container(args, config: Config, runner=default_runner, **_) -> int:
     """ml container start|stop NAME (Step 20.42, see mycontainers.py): kasm, tor-browser, gimp, ubuntu, hollywood. Exit 0 fine, 1 a problem, 2 usage."""
     def notify(title: str, text: str) -> None:
+        """Show a notification with the configured method (callback used by the commands of the enclosing function).
+
+        Args:
+            title, text: what to show.
+
+        Side effects:
+            Runs the notification command (osascript or terminal-notifier, setting notifications.method).
+        """
         send_notification(runner, config.notify_method, "mylauncher", title, text)
 
     if args.action != "delete-all" and not args.name:
@@ -1502,6 +1510,16 @@ def cmd_timer(args, config: Config, runner=default_runner, spawn=default_spawn, 
 # collect arguments and call myassistant.py / mybriefing.py, which talk to the local Ollama model. `opener` is the
 # function that makes an HTTP request (real: urllib's urlopen; tests: a fake that returns a canned answer).
 def _cmd_ai(kind: str, text: str, config: Config, spawn, sleep, opener, refresh: bool = False, **_) -> int:
+    """Run explain/deep_study/describe_image with the local Ollama model (shared by their cmd_* functions).
+
+    Args:
+        kind: the prompt name in prompts.json. text: the topic or image path.
+        config, spawn, sleep, opener: as in `myassistant.ask` (spawn starts Ollama if needed).
+        refresh: describe_image only: ask the model again even if the README of the folder has a fresh description.
+
+    Returns:
+        The exit code from `myassistant.ask` (0 ok, 1 problem).
+    """
     return myassistant.ask(config, kind, text, opener=opener or myassistant.urllib.request.urlopen, spawn=spawn, sleep=sleep, refresh=refresh)
 
 
@@ -1529,6 +1547,11 @@ def cmd_describe_image(args, config: Config, spawn=default_spawn, sleep=time.sle
 
 
 def _cmd_router(kind: str, text: str, config: Config, sleep, opener, runner=None, refresh: bool = False) -> int:
+    """Run the OpenRouter twin of an AI command (same arguments as `_cmd_ai`, plus `runner` for the Keychain lookup).
+
+    Returns:
+        The exit code of `myopenrouter.ask`.
+    """
     return myopenrouter.ask(config, kind, text, opener=opener or myopenrouter.urllib.request.urlopen, runner=runner, sleep=sleep, refresh=refresh)
 
 
@@ -1644,6 +1667,15 @@ def cmd_create_image(args, config: Config, runner=default_runner, opener=None, *
     # real runner as a default argument so the inner function can still reach it.
     if runner is default_runner:  # in a terminal: let the model's progress bar show (the output is not captured)
         def runner(command, input_text=None, _real=default_runner):
+            """Run a command for `create-image` (the real runner in a terminal).
+
+            Args:
+                command: the command list. input_text: optional stdin text. _real: the captured runner for the small helpers.
+
+            Returns:
+                The captured result for `security` and `open`; for anything else (the slow image model) the command runs with its output NOT captured,
+                so you see its progress bar.
+            """
             if command and command[0] in ("security", "open"):
                 return _real(command, input_text)
             return subprocess.run(command, check=False)
@@ -1679,6 +1711,15 @@ def _live_runner(runner):
     clean_env = {k: v for k, v in os.environ.items() if not k.startswith("MallocStackLogging")}
 
     def live(command, input_text=None):
+        """Run a command in a terminal-friendly way (the runner `ml` uses in real life).
+
+        Args:
+            command: the command list. input_text: optional text for its standard input.
+
+        Returns:
+            For `security`, `open` and `sips` (small helpers whose output we need): the captured CompletedProcess of `default_runner`.
+            For anything else: the process run WITHOUT capturing output, so its progress bar shows, with the MallocStackLogging variables removed.
+        """
         return real(command, input_text) if command and command[0] in ("security", "open", "sips") else subprocess.run(command, check=False, env=clean_env)
     return live
 
@@ -1987,6 +2028,22 @@ def cmd_prayer(args, config: Config, runner=default_runner, spawn=default_spawn,
 
 
 def _prayer_create_report(args, config: Config, runner, folder: Path, day: str, data: dict, doc: Path, created: bool, markdown: str, status: int, out) -> int:
+    """Print what `ml prayer create` made and the next steps.
+
+    Args:
+        args: parsed arguments (`no_edit`). config: the Config (edit.editor). runner: runs commands.
+        folder, day, data, doc, markdown: the prayer folder, the date, the saved prayer data, the revised document path, its text.
+        created: True if the revised document was made now; False if it already existed (your edits are kept, never overwritten).
+        status: the exit status already decided by the caller (returned unchanged).
+        out: where to print.
+
+    Returns:
+        `status`.
+
+    Side effects:
+        Copies the plain text to the clipboard, opens the document in your editor (unless --no-edit), prints the theme, the image prompt,
+        the picture report and the next commands.
+    """
     text = myrevise.plain_text(markdown)
     copied = myfacebook.copy_to_clipboard(text, runner)
     opened = False
@@ -2056,6 +2113,18 @@ def _prayer_image(args, config: Config, runner, opener, today, out) -> int:
 
 
 def _prayer_facebook(args, config: Config, runner, data, folder: Path, day: str, markdown: str, images: list, out, ask, sync_playwright) -> int:
+    """`ml prayer facebook`: post YOUR revised prayer on Facebook (the browser fills it, YOU press Post).
+
+    Args:
+        args: `cdp`, `dry_run`, `copy_only` flags. config, runner: as usual. data, folder, day: the saved prayer.
+        markdown: the revised document. images: picture paths named in it. out: output. ask: how to wait for you. sync_playwright: Playwright entry (tests fake it).
+
+    Returns:
+        0 on success, 1 on a FacebookError (printed on stderr).
+
+    Side effects:
+        Writes DAY-facebook.txt (the plain text), copies it to the clipboard, opens a browser.
+    """
     from dataclasses import replace
     if getattr(args, "cdp", False):
         config = replace(config, facebook_mode="cdp")
@@ -2070,6 +2139,16 @@ def _prayer_facebook(args, config: Config, runner, data, folder: Path, day: str,
 
 
 def _prayer_website(args, config: Config, runner, spawn, sleep, opener, data, folder: Path, day: str, markdown: str, images: list, names: list, today, out) -> int:
+    """`ml prayer website`: write the Hugo post from YOUR revised document (the caller then uploads it).
+
+    Args:
+        args: `draft` (publish as draft), `new_title` (ask the model for a new title). config, runner, spawn, sleep, opener: as usual.
+        data, folder, day, markdown, images, names: the saved prayer, its folder, the date, the revised text, picture paths and names.
+        today: the date for the front matter. out: output.
+
+    Side effects:
+        May ask the local model once for a title and description (saved with the day); writes FOLDER/DAY.md. The upload steps follow in the caller.
+    """
     from dataclasses import replace
     if getattr(args, "draft", False):
         config = replace(config, post_draft=True)
@@ -2262,6 +2341,7 @@ def cmd_report(args, config: Config | None = None, config_error: str = "", runne
     from importlib import metadata
 
     def section(title):
+        """Print a section heading of `ml report`: a blank line and "== TITLE =="."""
         print(f"\n== {title} ==")
 
     print(f"mylauncher {VERSION} report, {time.strftime('%Y-%m-%d %H:%M:%S')}")

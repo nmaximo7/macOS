@@ -39,6 +39,14 @@ class ClockPanel:
     """A big rounded clock in the middle of the screen (a Cocoa panel)."""
 
     def __init__(self, theme):
+        """Create the panel and its label (150 pt monospaced digits, centred on the main screen, above other windows).
+
+        Args:
+            theme: the `Theme` (the text colour is used).
+
+        Raises:
+            ImportError or Cocoa errors when PyObjC/AppKit is missing (make_clock catches them).
+        """
         import AppKit as ak
         self.ak = ak
         self.label = ak.NSTextField.labelWithString_("00:00:00")
@@ -65,9 +73,11 @@ class ClockPanel:
         self.panel.orderFrontRegardless()
 
     def show(self, text: str) -> None:
+        """Show the text on the clock (and make the panel visible)."""
         self.label.setStringValue_(text)
 
     def close(self) -> None:
+        """Hide the panel."""
         self.panel.orderOut_(None)
 
 
@@ -75,6 +85,11 @@ class ConfettiPanel:
     """A full-screen, click-through panel with a CAEmitterLayer: coloured paper falls from the top edge."""
 
     def __init__(self):
+        """Create the full-screen transparent panel and start the emitter.
+
+        Raises:
+            ImportError or Cocoa errors when AppKit/Quartz is missing (make_confetti catches them).
+        """
         import AppKit as ak
         import Quartz as q
         screen = ak.NSScreen.mainScreen().frame()
@@ -120,13 +135,23 @@ class ConfettiPanel:
         self.panel.orderFrontRegardless()
 
     def stop_emitting(self) -> None:
+        """Stop creating new confetti; the pieces already in the air keep falling."""
         self.emitter.setBirthRate_(0)  # the paper already in the air keeps falling
 
     def close(self) -> None:
+        """Remove the confetti panel."""
         self.panel.orderOut_(None)
 
 
 def make_clock(theme):
+    """Create the big clock, or None when it cannot be made.
+
+    Args:
+        theme: the `Theme`.
+
+    Returns:
+        A `ClockPanel`, or None (not macOS, or PyObjC missing). The reason is printed once per kind of error, not every second.
+    """
     if sys.platform != "darwin":
         return None
     try:
@@ -141,6 +166,7 @@ def make_clock(theme):
 
 
 def make_confetti():
+    """Create the confetti, or None when it cannot be made (not macOS, or PyObjC missing; the reason is printed)."""
     if sys.platform != "darwin":
         return None
     try:
@@ -151,6 +177,11 @@ def make_confetti():
 
 
 class TimerDisplay:
+    """Shows the big clock in the last seconds of timers and confetti when one ends.
+
+    How to use: `TimerDisplay(config, theme, after)`; call `update(timers, now)` every second with `mytimer.running(...)`. The factories are
+    parameters so tests pass fakes. `after(ms, fn)` is Tk's root.after.
+    """
     def __init__(self, config, theme, after, clock_factory=make_clock, confetti_factory=make_confetti):
         """after(milliseconds, function): the Tk root.after (or a fake in the tests)."""
         self.config, self.theme, self.after = config, theme, after
@@ -177,6 +208,7 @@ class TimerDisplay:
             self._close_clock()
 
     def _show_clock(self, text: str) -> None:
+        """Show `text` on the big clock, creating the clock the first time; does nothing when no clock can be made."""
         if self.clock is None:
             self.clock = self.clock_factory(self.theme)
             if self.clock is None:
@@ -184,6 +216,7 @@ class TimerDisplay:
         self.clock.show(text)
 
     def _close_clock(self) -> None:
+        """Close the big clock if it is open."""
         if self.clock is not None:
             self.clock.close()
             self.clock = None
@@ -197,10 +230,12 @@ class TimerDisplay:
 
         # Two small closures (they see `confetti` of the enclosing method), scheduled with `after`. Each tests `is not None`: the confetti factory may have failed.
         def stop_emitting():
+            """Timer callback: stop creating new confetti."""
             if confetti is not None:
                 confetti.stop_emitting()
 
         def finish():
+            """Timer callback at the end of the celebration: remove the confetti and the clock, and allow the next celebration."""
             if confetti is not None:
                 confetti.close()
             self._close_clock()

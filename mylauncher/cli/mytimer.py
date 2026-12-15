@@ -72,6 +72,17 @@ def parse_duration(text: str):
 
 
 def format_duration(seconds: int) -> str:
+    """Write a duration in words.
+
+    Args:
+        seconds: whole seconds.
+
+    Returns:
+        "1h 30m 5s"; zero units are left out; "0s" for 0.
+
+    Example:
+        format_duration(5400) -> "1h 30m"
+    """
     hours, rest = divmod(seconds, 3600)
     minutes, secs = divmod(rest, 60)
     return " ".join(f"{n}{u}" for n, u in ((hours, "h"), (minutes, "m"), (secs, "s")) if n) or "0s"
@@ -87,6 +98,20 @@ def clock(seconds: float) -> str:
 
 
 def start_file(folder, seconds: int, now: float, label: str = "") -> Path:
+    """Create the file that represents a running timer.
+
+    Args:
+        folder: the timers folder (setting timer.folder); created if missing.
+        seconds: the duration.
+        now: current Unix time.
+        label: optional text shown with the timer.
+
+    Returns:
+        The path of the JSON file `{end}-{seconds}-{ms}.json` containing {"end", "seconds", "label"}. The file name (without .json) is the timer id.
+
+    Side effects:
+        Writes one file.
+    """
     folder = Path(folder).expanduser()
     folder.mkdir(parents=True, exist_ok=True)
     end = int(now) + int(seconds)
@@ -118,6 +143,15 @@ def running(folder, now: float) -> list:
 
 
 def cancel(folder, timer_id: str) -> bool:
+    """Cancel a timer by deleting its file.
+
+    Args:
+        folder: the timers folder.
+        timer_id: the id (file name without .json); only its last path part is used, so it cannot escape the folder.
+
+    Returns:
+        True if the timer existed, False if it did not.
+    """
     path = Path(folder).expanduser() / f"{Path(timer_id).name}.json"  # .name: no way out of the folder
     existed = path.exists()
     path.unlink(missing_ok=True)

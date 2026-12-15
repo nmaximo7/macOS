@@ -1,0 +1,2 @@
+# Documentation still to write: one `file::name` per line. This file only shrinks (tests/test_docstrings.py). Style: docs/docstrings.md
+

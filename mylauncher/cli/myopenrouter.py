@@ -59,6 +59,12 @@ class RouterError(Exception):
     """One line for the user (no traceback). The message NEVER contains the key. `retryable`: waiting and asking again can work."""
 
     def __init__(self, message: str, retryable: bool = False):
+        """Create the error.
+
+        Args:
+            message: the sentence shown to you.
+            retryable: True when trying again (or another free model) may work: busy model, rate limit, 5xx.
+        """
         super().__init__(message)
         self.retryable = retryable
 
@@ -79,6 +85,15 @@ def get_key(runner, service: str, user: str, env=None) -> str:
 
 
 def error_text(error: urllib.error.HTTPError) -> str:
+    """Turn an HTTP error of OpenRouter into one helpful sentence.
+
+    Args:
+        error: the HTTPError (JSON body {"error": {"message": ...}} is read when present).
+
+    Returns:
+        "OpenRouter answered HTTP N: message" plus a hint: 401/403 invalid key (ml secret-set OPENROUTER_API_KEY), 402 no credits,
+        429 rate limit.
+    """
     try:
         detail = json.loads(error.read().decode("utf-8", "replace")).get("error", {})
         text = detail.get("message") if isinstance(detail, dict) else str(detail)

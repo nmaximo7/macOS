@@ -22,9 +22,9 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-VERSION = "0.19.54"
-STEP = "Step 20.51"
-BUILT = "2026-11-26"
+VERSION = "0.19.55"
+STEP = "Step 20.52"
+BUILT = "2026-12-13"
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -48,5 +48,17 @@ def fingerprint(root: Path = ROOT) -> tuple:
 
 
 def one_line(root: Path = ROOT) -> str:
+    """Return the version in one line, for `ml about` and the report.
+
+    Args:
+        root: the project folder whose files are fingerprinted (default: this project).
+
+    Returns:
+        A line such as "0.19.55 (Step 20.52, 2026-12-13) files 123, fingerprint ab12cd34": version, step, build date, how many files were
+        counted and a short hash of their contents (two machines with the same hash run the same files).
+
+    Side effects:
+        Reads every project source file (to hash it).
+    """
     count, fp = fingerprint(root)
     return f"{VERSION} ({STEP}, {BUILT}) files {count}, fingerprint {fp}"

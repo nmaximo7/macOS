@@ -15,6 +15,10 @@ All of this is written for a novice programmer. If you only read one thing: **`u
 | The AI commands: `explain`, `deep_study`, `describe_image` with Ollama **and** OpenRouter (`explain_openrouter`...), prompts, API keys | **`llm.md`** |
 | Docker, Tor, SearXNG, the polite web search (`docker searx start`, `docker tor start`, `docker search_searx`) | **`docker.md`** |
 | find emoji, keep favorites | `emoji.md` |
+| where the project is and where it goes next (read first in a new session) | **`roadmap.md`** |
+| how the tests work, how to run and add one | **`testing.md`** |
+| settings, `.env` files, environment variables, where secrets live | **`environment.md`** |
+| how docstrings are written (and the test that checks them) | `docstrings.md` |
 | Quotes for an article and a new quote in your fortunes file (`ml quotes`) | `quotes.md` |
 | Espanso prompts on a document with Ollama (`ml myollama`) | `myollama.md` |
 | the shortcuts window (`ml shortcuts`, `shortcuts.json`) | `shortcuts.md` |

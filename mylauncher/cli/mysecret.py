@@ -91,6 +91,16 @@ NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
 # the Keychain); `problem` is a sentence when a Keychain value could not be read (the list then shows a hint row instead of a value).
 @dataclass(frozen=True)
 class Secret:
+    """One secret as the launcher shows it.
+
+    Attributes:
+        name: the Keychain account / the name in your secrets file (e.g. "google").
+        value: the secret itself. Never print it unless the person asked to see it.
+        comment: free text from the file, shown next to the name.
+        source: "file" (written in the secrets file) or "keychain" (read from the Keychain).
+        problem: why a Keychain value could not be read ("" = fine).
+        notes: `private_notes`, any number of lines, kept in the file.
+    """
     name: str
     value: str
     comment: str = ""
@@ -131,12 +141,24 @@ def split_notes(text: str) -> tuple:
     notes = {}
 
     def block(m):
+        """Remember the notes of a multi-line `NAME.private_notes` block (written between triple double quotes) and remove the block from the text (callback of re.sub).
+
+        Args:
+            m: the match; group 1 = NAME, group 2 = the notes.
+
+        Returns:
+            "" (so the notes vanish from the text that is parsed next).
+
+        Side effects:
+            Writes into the `notes` dict of `split_notes`.
+        """
         notes[m.group(1)] = m.group(2)
         return ""
 
     text = NOTES_BLOCK.sub(block, text)
 
     def line(m):
+        r"""Same as `block` for the one-line form `NAME.private_notes="line\\nline"`: "\\n" becomes a real line break."""
         notes[m.group(1)] = parse_value(m.group(2)).replace("\\n", "\n")
         return ""
 
@@ -144,6 +166,17 @@ def split_notes(text: str) -> tuple:
 
 
 def parse_secrets(text: str) -> list:
+    """Parse the secrets file into `Secret`s, with their private notes.
+
+    Args:
+        text: the whole content of secrets.env.
+
+    Returns:
+        A list of `Secret` in file order; each carries its notes (from NAME.private_notes=...) and the other fields set by `parse_all`.
+
+    Side effects:
+        None (pure).
+    """
     text, notes = split_notes(text)
     found = parse_all(text)
     return [Secret(s.name, s.value, s.comment, s.source, s.problem, notes.get(s.name, "")) for s in found]
@@ -269,6 +302,16 @@ def rewrite_values(text: str, mapping: dict) -> str:
 # sets them at creation, whereas writing first and chmod-ing after would leave a moment when others could read it.
 # Then the usual atomic swap with os.replace. (0o600 in binary groups: owner 6=rw-, group 0=---, others 0=---.)
 def _write_keeping_mode(path: Path, text: str) -> None:
+    """Write a file that holds secrets safely.
+
+    Args:
+        path: the destination.
+        text: the new content.
+
+    Side effects:
+        Writes `<name>.tmp` with permissions 600 (only you can read it) and renames it over the real file, so a crash never leaves
+        half a file and the file is never readable by others, even for a moment.
+    """
     tmp = path.with_name(path.name + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -413,6 +456,14 @@ def ensure_file(path) -> tuple:
 
 
 def indent_notes(notes: str) -> str:
+    """Indent private notes so they are readable under a secret in the list.
+
+    Args:
+        notes: the notes, several lines.
+
+    Returns:
+        Each line prefixed with "    │ ".
+    """
     return "\n".join("    │ " + line for line in notes.splitlines())
 
 
@@ -439,6 +490,19 @@ def table(secrets: list) -> str:
 # (3) "private_vault", (4) one row per secret. A secret's action is `copy_secret` (myactions.py): copy, then empty the clipboard
 # later ONLY if it still holds the secret. The subtitle uses small emoji as a legend: 🔒 value comes from the Keychain, 📝 has notes.
 def build_secret_items(config, runner=None) -> list:
+    """Build the launcher rows of the `secret` word.
+
+    Args:
+        config: the loaded Config (secret_file, secret_service, secret_word, secret_edit_word...).
+        runner: how to run `security` (None = read the file only; tests pass a fake).
+
+    Returns:
+        One "all" row (shows every value), then one row per secret; or a single "No secrets yet"/"Cannot read the secrets" row with the way to fix it,
+        plus a "not safe" row for each permission problem of the file.
+
+    Side effects:
+        Reads the secrets file and (with a runner) the Keychain; may move values written in the file into the Keychain (see `read_secrets`).
+    """
     secrets, problem = read_secrets(config.secret_file, runner, config.secret_service)
     path = tidy(Path(config.secret_file).expanduser())
     hint = f"type {config.secret_edit_word} to create and edit {path}"
@@ -472,6 +536,14 @@ def build_secret_items(config, runner=None) -> list:
 
 
 def edit_item(config) -> Item:
+    """Build the row of the `keep_secret` word (edit the secrets file).
+
+    Args:
+        config: the loaded Config.
+
+    Returns:
+        An Item with action "edit_secret" whose target is the secrets file (created with safe permissions if missing).
+    """
     path = tidy(Path(config.secret_file).expanduser())
     return Item(id="cmd:keep_secret", title=config.secret_edit_word, kind="command", action="edit_secret", target=str(Path(config.secret_file).expanduser()),
                 keywords=("secret", "api key", "edit"), subtitle=f"Edit {path} (created with safe permissions if missing)", icon="🔐",

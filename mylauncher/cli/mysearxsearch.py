@@ -69,20 +69,37 @@ class SearxProblem(Exception):
 
 @dataclass
 class Answer:
+    """What a SearXNG search found.
+
+    Attributes:
+        results: [(title, url, snippet)], after dropping excluded sites and duplicates.
+        notes: engine problems such as "brave: too many requests".
+        dropped: how many results were hidden because their site is in `searx.exclude`.
+    """
     results: list  # [(title, url, snippet)] after dropping the excluded sites
     notes: list  # "brave: too many requests"...
     dropped: int = 0  # results hidden because of `exclude`
 
 
 def is_denied(notes) -> bool:
+    """True when any note says an engine denied us (too many requests, blocked...)."""
     return any(BLOCKED.search(note) for note in notes)
 
 
 def has_captcha(notes) -> bool:
+    """True when any note mentions a CAPTCHA."""
     return any("captcha" in note.lower() for note in notes)
 
 
 def excluded(url: str, exclude) -> bool:
+    """Tell whether a URL belongs to an excluded site.
+
+    Args:
+        url: an address. exclude: domains such as ["justtothepoint.com"].
+
+    Returns:
+        True if the host equals a listed domain or is a subdomain of it.
+    """
     host = (urlparse(url).hostname or "").lower()
     return any(host == d or host.endswith("." + d) for d in exclude)
 
@@ -111,11 +128,25 @@ def fetch(query: str, settings: SearxSettings) -> dict:
 
 
 def clean(text, limit: int = 300) -> str:
+    """Make a text safe and short for display.
+
+    Args:
+        text: anything (None gives ""); HTML tags are replaced by spaces, whitespace squeezed.
+        limit: maximum length; longer text is cut and ends with "…".
+    """
     text = " ".join(re.sub(r"<[^>]+>", " ", str(text or "")).split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 def parse(data: dict, settings: SearxSettings) -> Answer:
+    """Turn SearXNG's JSON into an `Answer`.
+
+    Args:
+        data: the decoded JSON. settings: SearxSettings (exclude, result limit...).
+
+    Returns:
+        An Answer with clean (title, url, snippet) triples: only http(s) URLs with a title, no excluded site, no duplicate URL.
+    """
     results, seen, dropped = [], set(), 0
     for item in data.get("results") if isinstance(data.get("results"), list) else []:
         if not isinstance(item, dict):
@@ -146,6 +177,15 @@ def notify(text: str, run=subprocess.run) -> None:
 
 
 def open_url(url: str, browser: str, run=subprocess.run) -> None:
+    """Open a page in the browser (so you can solve a CAPTCHA).
+
+    Args:
+        url: the page. browser: an application name (`open -a`), or "" for the default browser.
+        run: how to run commands (tests pass a fake).
+
+    Side effects:
+        Runs `open`; a failure to start it is ignored.
+    """
     command = ["open", "-a", browser, url] if browser else ["open", url]
     try:
         run(command, capture_output=True, text=True)
@@ -154,6 +194,14 @@ def open_url(url: str, browser: str, run=subprocess.run) -> None:
 
 
 def captcha_page(notes, query: str) -> str:
+    """Choose the page where the CAPTCHA of the blocking engine can be solved.
+
+    Args:
+        notes: engine notes. query: the search, URL-quoted into the page address.
+
+    Returns:
+        The CAPTCHA page of the engine named in the first CAPTCHA note, or the DuckDuckGo one by default.
+    """
     for note in notes:
         if "captcha" in note.lower():
             engine = note.split(":")[0].strip().lower()
@@ -201,6 +249,14 @@ def search(query: str, settings: SearxSettings, *, fetch=fetch, sleep=time.sleep
 
 
 def format_answer(answer: Answer, query: str) -> str:
+    """Format an `Answer` as text for people.
+
+    Args:
+        answer: the Answer. query: what was searched.
+
+    Returns:
+        A numbered list (title, URL, snippet), plus notes about hidden results and engines that did not answer; or "No results for ..." with the reasons.
+    """
     if not answer.results:
         return f"No results for {query!r}." + ("\n(engines not responding: " + "; ".join(answer.notes) + ")" if answer.notes else "")
     lines = [f"SearXNG: {query!r}"]

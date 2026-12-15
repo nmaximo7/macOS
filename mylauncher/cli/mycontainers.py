@@ -47,6 +47,16 @@ class ContainerProblem(Exception):
 
 @dataclass(frozen=True)
 class Spec:
+    """One container the `docker` word can start (a row of the CONTAINERS table).
+
+    Attributes:
+        key: what you type, `docker KEY start`.
+        title: the name shown to you.
+        image: the Docker image.
+        kind: "web" = runs in the background and you use it in the browser (Kasm); "shell" = runs in this terminal.
+        port: web only, the port on this Mac (0 for shell).
+        command: shell only, the program run inside the container.
+    """
     key: str  # what you type: docker KEY start
     title: str
     image: str
@@ -56,10 +66,12 @@ class Spec:
 
     @property
     def name(self) -> str:
+        """The container's name for Docker: "ml-" + key (so `docker ps` shows which ones are ours)."""
         return f"ml-{self.key}"
 
     @property
     def url(self) -> str:
+        """The address of a web container: https://localhost:PORT (https, not http)."""
         return f"https://localhost:{self.port}"
 
 
@@ -76,6 +88,18 @@ SPECS = {
 
 
 def default_run(cmd, **kw):
+    """Run a command and capture its output (the real runner; tests pass a fake).
+
+    Args:
+        cmd: the command as a list, e.g. ["docker", "ps"].
+        **kw: passed to subprocess.run (timeout, input...).
+
+    Returns:
+        The subprocess.CompletedProcess (text mode, stdout and stderr captured; the exit code is NOT checked).
+
+    Note:
+        Same body as `mytor.default_run`.
+    """
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
 
 
@@ -93,11 +117,28 @@ def exists(spec: Spec, run=default_run) -> bool:
 
 
 def running(spec: Spec, run=default_run) -> bool:
+    """Tell whether the container of `spec` is running now.
+
+    Args:
+        spec: the container.
+        run: how to run commands (default: really run `docker`).
+
+    Returns:
+        True if `docker ps` lists a container with exactly that name; False if not, or if docker fails (not installed, Docker Desktop off).
+    """
     done = run(["docker", "ps", "-q", "--filter", f"name=^/{spec.name}$"])
     return done.returncode == 0 and bool((done.stdout or "").strip())
 
 
 def tail(done) -> str:
+    """Keep the last 6 lines of a command's output, for error messages.
+
+    Args:
+        done: a CompletedProcess.
+
+    Returns:
+        stderr (or stdout when stderr is empty), stripped, last 6 lines joined with newlines.
+    """
     return "\n".join((done.stderr or done.stdout or "").strip().splitlines()[-6:])
 
 
@@ -130,10 +171,31 @@ def start(spec: Spec, *, run=default_run, interactive=None, sleep=time.sleep, sa
 
 
 def access_text(spec: Spec) -> str:
+    """Say how to open a web container.
+
+    Args:
+        spec: the container.
+
+    Returns:
+        One line with the address, the user and the password. The password only protects a port that this Mac alone can reach.
+    """
     return f"Open {spec.url}  (https, NOT http)   user: {USER}   password: {PASSWORD}"
 
 
 def already_up(spec: Spec, notify, fresh: bool = False) -> str:
+    """Report that a web container is up, and notify.
+
+    Args:
+        spec: the container.
+        notify: a function (title, message) that shows a notification, or None for none.
+        fresh: True when we have just started it, False when it was already running (changes the wording).
+
+    Returns:
+        The text to print: state, access line, the certificate warning tip and how to stop it.
+
+    Side effects:
+        Calls `notify` once when it is given.
+    """
     text = access_text(spec)
     if notify:
         notify(f"{spec.title} is ready" if fresh else f"{spec.title} is already running", text)

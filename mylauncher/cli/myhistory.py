@@ -34,9 +34,20 @@ from pathlib import Path
 
 
 class History:
+    """The memory of what you open most often (most-used-first ordering).
+
+    How to use: `History(path, enabled)`, then `counts()` to read, `record(item_id)` to count one use, `top(...)`/`clear()` as needed.
+    The file is a small JSON {"version": 1, "counts": {item id: times}}; when `enabled` is False nothing is ever read or written.
+    """
     # `__init__` runs when you write History(path, True). `self` is the object being built; the first line stores
     # both values on it (a "tuple assignment": a, b = x, y). Methods read them back as self.path / self.enabled.
     def __init__(self, path, enabled: bool = True):
+        """Create the history object.
+
+        Args:
+            path: the JSON file (usually ~/Library/Application Support/mylauncher/usage.json); it is created on the first use.
+            enabled: False = ignore the file completely (setting usage.enabled).
+        """
         self.path, self.enabled = Path(path), enabled
 
     def counts(self) -> dict:
@@ -53,6 +64,17 @@ class History:
         return {k: v for k, v in counts.items() if isinstance(k, str) and isinstance(v, int) and v > 0}
 
     def _write(self, counts: dict) -> bool:
+        """Write the counts to disk safely.
+
+        Args:
+            counts: {item id: times used}.
+
+        Returns:
+            True when written, False on any OSError (the launcher keeps working without history).
+
+        Side effects:
+            Creates the folder, writes `<file>.tmp` and renames it over the real file (atomic: a crash cannot leave half a file).
+        """
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             temporary = self.path.with_name(self.path.name + ".tmp")
@@ -71,6 +93,11 @@ class History:
         return self._write(counts)
 
     def clear(self) -> None:
+        """Forget everything: delete the history file if it exists.
+
+        Side effects:
+            Removes one file. Never raises when the file is missing.
+        """
         if self.path.exists():
             self.path.unlink()
 

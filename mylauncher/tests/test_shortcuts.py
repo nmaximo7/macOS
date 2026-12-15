@@ -27,6 +27,7 @@ FUNCS = "# list big files\nbig() {\n  du -sh *\n}\nbare() {\n  echo hi\n}\n"
 
 class Case(unittest.TestCase):
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, self.dir, True)
         self.aero, self.funcs = self.dir / "a.toml", self.dir / ".zsh_functions"
@@ -40,7 +41,9 @@ class Case(unittest.TestCase):
 
 
 class Data(Case):
+    """Tests of "data" (test_shortcuts.py): 9 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: pretty key and humanize; load rows in order; aerospace auto rows and my row wins; functions auto rows."""
     def test_pretty_key_and_humanize(self):
+        """Checks: Pretty key and humanize."""
         self.assertEqual(S.pretty_key("alt-shift-o"), "Alt + Shift + O")
         self.assertEqual(S.pretty_key("alt-shift-slash"), "Alt + Shift + /")
         self.assertEqual(S.pretty_key("cmd-enter"), "Cmd + Enter")
@@ -49,6 +52,7 @@ class Data(Case):
         self.assertEqual(S.humanize("something-new x"), "something-new x")  # not recognised: shown as written
 
     def test_load_rows_in_order(self):
+        """Checks: Load rows in order."""
         path = self.write([{"section": "A", "shortcuts": [{"shortcut": "Alt + O", "description_action": "Obsidian"}]}, {"section": "B"}])
         sections = S.load(path)
         self.assertEqual([s.title for s in sections], ["A", "B"])
@@ -56,6 +60,7 @@ class Data(Case):
         self.assertEqual(sections[1].rows, [])
 
     def test_aerospace_auto_rows_and_my_row_wins(self):
+        """Checks: Aerospace auto rows and my row wins."""
         path = self.write([{"section": "AeroSpace", "auto": "aerospace", "shortcuts": [{"shortcut": "alt+o", "description_action": "MY Obsidian"}]}])
         rows = {r.shortcut: r.action for r in S.load(path, self.aero)[0].rows}
         self.assertEqual(rows["alt+o"], "MY Obsidian")
@@ -65,11 +70,13 @@ class Data(Case):
         self.assertEqual(rows["Alt + Shift + /"], "Run: ~/x/ml shortcuts")
 
     def test_functions_auto_rows(self):
+        """Checks: Functions auto rows."""
         rows = {r.shortcut: r.action for r in S.load(self.write([{"section": "F", "auto": "functions"}]), None, self.funcs)[0].rows}
         self.assertEqual(rows["big"], "list big files")
         self.assertEqual(rows["bare"], "echo hi")  # no comment: the first code line
 
     def test_auto_problems_are_notes_not_errors(self):
+        """Checks: Auto problems are notes not errors."""
         sec = S.load(self.write([{"section": "A", "auto": "aerospace"}]), self.dir / "missing.toml")[0]
         self.assertEqual(sec.rows, [])
         self.assertIn("file not found", sec.note)
@@ -77,6 +84,7 @@ class Data(Case):
         self.assertIn("no file is set", sec.note)
 
     def test_mistakes_have_sentences(self):
+        """Checks: Mistakes have sentences."""
         cases = [("[", "cannot read"), ('{"a": 1}', "must be a list"), ("[3]", "section 1 must be an object"), ('[{"x": 1}]', 'needs "section"'),
                  ('[{"section": "A", "auto": "tv"}]', '"auto" must be one of'), ('[{"section": "A", "shortcuts": 3}]', '"shortcuts" must be a list'),
                  ('[{"section": "A", "shortcuts": [{"shortcut": "x"}]}]', 'row 1: each row needs "shortcut" and "description_action"'),
@@ -88,6 +96,7 @@ class Data(Case):
             S.load(self.dir / "none.json")
 
     def test_layout(self):
+        """Checks: Layout."""
         self.assertEqual(S.columns_for(1800), 3)
         self.assertEqual(S.columns_for(300), 1)
         self.assertEqual(S.columns_for(1800, wanted=2), 2)
@@ -100,12 +109,14 @@ class Data(Case):
         self.assertEqual(S.balance([], 3), [[]])
 
     def test_as_text(self):
+        """Checks: As text."""
         text = S.as_text([S.Section("T", [S.Row("Alt + O", "Obsidian")], note="careful")])
         self.assertIn("== T ==   (careful)", text)
         self.assertIn("Alt + O", text)
         self.assertTrue(text.endswith("\n"))
 
     def test_the_shipped_file_is_valid_in_both_places(self):
+        """Checks: The shipped file is valid in both places."""
         for where in ("conf", "defaults"):
             sections = S.load(ROOT / where / "shortcuts.json", self.aero, self.funcs)
             titles = [s.title for s in sections]
@@ -116,6 +127,7 @@ class Data(Case):
 
 
 class Command(Case):
+    """Tests of "command" (test_shortcuts.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: print and json; the window is started as a separate program; a mistake is reported and nothing starts; the settings are checked."""
     def cfg(self, **changes):
         import dataclasses
         base = M.load_config(support.REAL_CONFIG)
@@ -130,6 +142,7 @@ class Command(Case):
         return code, out.getvalue(), err.getvalue(), spawned
 
     def test_print_and_json(self):
+        """Checks: Print and json."""
         code, out, _, spawned = self.run_cmd(**{"print": True})
         self.assertEqual((code, spawned), (0, []))
         self.assertIn("Cmd + D", out)
@@ -137,6 +150,7 @@ class Command(Case):
         self.assertEqual(json.loads(out)[0]["shortcuts"], [{"shortcut": "Cmd + D", "description_action": "launcher"}])
 
     def test_the_window_is_started_as_a_separate_program(self):
+        """Checks: The window is started as a separate program."""
         code, _, err, spawned = self.run_cmd()
         self.assertEqual(code, 0)
         command, log = spawned[0]
@@ -145,6 +159,7 @@ class Command(Case):
         self.assertEqual(log, self.dir / "logs" / "shortcuts.log")
 
     def test_a_mistake_is_reported_and_nothing_starts(self):
+        """Checks: A mistake is reported and nothing starts."""
         spawned, err = [], io.StringIO()
         with redirect_stderr(err):
             code = M.cmd_shortcuts(types.SimpleNamespace(print=False, json=False, config=None), self.cfg(data="["), spawn=lambda c, l: spawned.append(c))
@@ -152,6 +167,7 @@ class Command(Case):
         self.assertIn("cannot read", err.getvalue())
 
     def test_the_settings_are_checked(self):
+        """Checks: The settings are checked."""
         import myconfig
         data = json.loads((ROOT / "conf" / "myconfiguration.json").read_text())
         for bad in ({"columns": 9}, {"screen_percent": 10}, {"columns": "x"}):
@@ -170,6 +186,7 @@ class FakeTk(Case):
     """The drawing code run against a stand-in for tkinter: it cannot prove that it LOOKS right, but a typo, a wrong name or a bad argument fails here."""
 
     def test_build_and_show_with_a_fake_tk(self):
+        """Checks: Build and show with a fake tk."""
         from unittest import mock
         sys.path.insert(0, str(ROOT / "app"))
         import myshortcuts_app as W
@@ -190,6 +207,7 @@ class FakeTk(Case):
         self.assertIn("<Escape>", bound)
 
     def test_a_mistake_is_a_label_in_the_window(self):
+        """Checks: A mistake is a label in the window."""
         from unittest import mock
         sys.path.insert(0, str(ROOT / "app"))
         import myshortcuts_app as W
@@ -203,7 +221,9 @@ class FakeTk(Case):
 
 
 class Window(Case):
+    """Tests of "window" (test_shortcuts.py): 3 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: size for; it draws every section and row and esc closes; a mistake is shown in the window."""
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         super().setUp()
         sys.path.insert(0, str(ROOT / "app"))
         try:
@@ -214,10 +234,12 @@ class Window(Case):
         self.addCleanup(lambda: self.root.winfo_exists() and self.root.destroy())
 
     def test_size_for(self):
+        """Checks: Size for."""
         import myshortcuts_app as W
         self.assertEqual(W.size_for(2000, 1000, 90), (1800, 900, 100, 50))
 
     def test_it_draws_every_section_and_row_and_esc_closes(self):
+        """Checks: It draws every section and row and esc closes."""
         import dataclasses
         import myshortcuts_app as W
         cfg = dataclasses.replace(M.load_config(support.REAL_CONFIG), shortcuts_path=self.write([
@@ -238,6 +260,7 @@ class Window(Case):
         self.assertFalse(self.root.winfo_exists())
 
     def test_a_mistake_is_shown_in_the_window(self):
+        """Checks: A mistake is shown in the window."""
         import dataclasses
         import myshortcuts_app as W
         cfg = dataclasses.replace(M.load_config(support.REAL_CONFIG), shortcuts_path=self.write("["))

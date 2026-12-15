@@ -33,6 +33,7 @@ PAGE = "---\ntitle: Line integral\ncategories: Calculus maths\n---\n# The vector
 
 class Base(unittest.TestCase):
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -51,24 +52,29 @@ class Base(unittest.TestCase):
 
 
 class Parsing(Base):
+    """Tests of "parsing" (test_quotes.py): 5 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: parse and filter; topic and page; page words decide; used in site is excluded."""
     def test_parse_and_filter(self):
+        """Checks: Parse and filter."""
         quotes = Q.parse_fortunes(FORTUNES)
         self.assertEqual(len(quotes), 5)
         self.assertEqual(quotes[0].author, "Richard Feynman")
         self.assertEqual([q.author for q in quotes if Q.acceptable(q)], ["Richard Feynman", "Somebody Else", "Anonymous"])
 
     def test_topic_and_page(self):
+        """Checks: Topic and page."""
         self.assertEqual(Q.resolve_topic("tech").name, "technology")
         weights, front = Q.page_profile(self.page)
         self.assertIn("integral", weights)
         self.assertEqual(Q.resolve_topic("auto", front).name, "maths")
 
     def test_page_words_decide(self):
+        """Checks: Page words decide."""
         chosen, _n, topic = Q.propose(self.f, self.page, 1, "auto", None, random.Random(0))
         self.assertEqual(chosen[0].author, "Somebody Else")
         self.assertEqual(topic.name, "maths")
 
     def test_used_in_site_is_excluded(self):
+        """Checks: Used in site is excluded."""
         site = self.root / "content"
         site.mkdir()
         (site / "a.md").write_text("> A theorem about the integral of a vector field is a beautiful proof of nothing.")
@@ -76,6 +82,7 @@ class Parsing(Base):
         self.assertNotIn("Somebody Else", [q.author for q in chosen])
 
     def test_errors(self):
+        """Checks: Errors."""
         with self.assertRaises(Q.QuotesError):
             Q.propose(self.root / "none", "", 3)
         with self.assertRaises(Q.QuotesError):
@@ -83,7 +90,9 @@ class Parsing(Base):
 
 
 class Adding(Base):
+    """Tests of "adding" (test_quotes.py): 5 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: exact format and default author; author ways and no double separator; no newline at end is fixed; duplicate and bad input."""
     def test_exact_format_and_default_author(self):
+        """Checks: Exact format and default author."""
         before = self.f.read_text()
         Q.add_quote(self.f, "A brand new thought that is mine.")
         after = self.f.read_text()
@@ -91,6 +100,7 @@ class Adding(Base):
         self.assertEqual(after[len(before):], "%\nA brand new thought that is mine.\n    -- Anonymous\n")
 
     def test_author_ways_and_no_double_separator(self):
+        """Checks: Author ways and no double separator."""
         Q.add_quote(self.f, "Be kind to every person you meet. -- Plato")
         self.assertTrue(self.f.read_text().endswith("%\nBe kind to every person you meet.\n    -- Plato\n"))
         self.f.write_text("%\nOld one here with an author.\n    -- A\n%\n")
@@ -98,11 +108,13 @@ class Adding(Base):
         self.assertTrue(self.f.read_text().endswith("    -- A\n%\nAnother quote for the file.\n    -- Bob\n"))
 
     def test_no_newline_at_end_is_fixed(self):
+        """Checks: No newline at end is fixed."""
         self.f.write_text("%\nOld one here with an author.\n    -- A")
         Q.add_quote(self.f, "Second quote for the file.")
         self.assertIn("    -- A\n%\nSecond", self.f.read_text())
 
     def test_duplicate_and_bad_input(self):
+        """Checks: Duplicate and bad input."""
         with self.assertRaises(Q.QuotesError):
             Q.add_quote(self.f, "the computer was BORN to solve problems that did not exist before")
         with self.assertRaises(Q.QuotesError):
@@ -111,6 +123,7 @@ class Adding(Base):
             Q.add_quote(self.f, "one\n%\ntwo")
 
     def test_new_file_and_folder(self):
+        """Checks: New file and folder."""
         new = self.root / "sub" / "fortunes"
         Q.add_quote(new, "First line of a new file.")
         self.assertEqual(new.read_text(), "%\nFirst line of a new file.\n    -- Anonymous\n")
@@ -121,7 +134,9 @@ class Adding(Base):
 
 
 class Command(Base):
+    """Tests of "command" (test_quotes.py): 6 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: create prints and writes nothing; create without page; add and duplicate; missing file create."""
     def test_create_prints_and_writes_nothing(self):
+        """Checks: Create prints and writes nothing."""
         before = self.f.read_text()
         code, out, _ = self.run_cmd(text=[str(self.page)], count=2)
         self.assertEqual(code, 0)
@@ -130,11 +145,13 @@ class Command(Base):
         self.assertEqual(self.f.read_text(), before)
 
     def test_create_without_page(self):
+        """Checks: Create without page."""
         code, out, _ = self.run_cmd()
         self.assertEqual(code, 0)
         self.assertIn("(general)", out)
 
     def test_add_and_duplicate(self):
+        """Checks: Add and duplicate."""
         code, out, _ = self.run_cmd(action="add", text=["Fresh", "words", "of", "mine", "--", "Me"])
         self.assertEqual(code, 0)
         self.assertIn("Fresh words of mine", self.f.read_text())
@@ -143,12 +160,14 @@ class Command(Base):
         self.assertIn("already", err)
 
     def test_missing_file_create(self):
+        """Checks: Missing file create."""
         self.f.unlink()
         code, _o, err = self.run_cmd()
         self.assertEqual(code, 1)
         self.assertIn("not found", err)
 
     def test_launcher_rows(self):
+        """Checks: Launcher rows."""
         self.assertEqual([i.id for i in M.quotes_items(self.cfg, "")], ["ai:quotes_create", "info:quotes_add"])
         rows = M.quotes_items(self.cfg, "add My new thought")
         self.assertEqual(rows[0].id, "ai:quotes_add")
@@ -156,6 +175,7 @@ class Command(Base):
         self.assertEqual(M.quotes_items(self.cfg, "create /x/page.md")[0].id, "ai:quotes_create")
 
     def test_config(self):
+        """Checks: Config."""
         self.assertEqual(M.load_config(support.REAL_CONFIG).quotes_count, 3)
 
 

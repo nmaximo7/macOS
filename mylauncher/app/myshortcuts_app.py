@@ -120,6 +120,11 @@ def build(root, sections, theme, columns: int, problem: str = "", source: str = 
     canvas.bind("<Configure>", lambda event: canvas.itemconfigure(window_id, width=max(event.width, body.winfo_reqwidth())))
 
     def scroll(units: int) -> str:
+        """Scroll the canvas by `units` lines (mouse wheel, arrows, Page keys, Space) and stop Tk's own handling.
+
+        Returns:
+            "break".
+        """
         canvas.yview_scroll(units, "units")
         return "break"
 
@@ -162,6 +167,14 @@ def show(config, config_path=None, root=None, mainloop=True, log=print) -> int:
 
 
 def main(argv=None) -> int:
+    """Command line of `myshortcuts_app.py`: read the settings (--config FILE) and open the window.
+
+    Args:
+        argv: the arguments (None = sys.argv).
+
+    Returns:
+        The exit code: 2 for a settings error (message on stderr), else what `show` returns (2 if the shortcuts file had a problem, shown in the window, else 0).
+    """
     parser = argparse.ArgumentParser(description="the shortcuts window (Esc closes it)")
     parser.add_argument("--config", default="", help="another myconfiguration.json")
     args = parser.parse_args(argv)

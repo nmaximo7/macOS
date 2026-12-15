@@ -33,7 +33,7 @@ GUIDED TOUR: a program that EDITS THE SYSTEM, so it is written to be safe to loo
   Autostart                  one class; every action returns a LIST OF LINES to print (so tests compare text and nothing is printed from inside).
                              domain / service / file / log_file are @property: computed names, never stored twice.
                              _launchctl is the ONLY method that runs a program; in --dry-run it returns "would run: ..." and runs nothing.
-                             install, uninstall, restart, status, logs: the six commands of the header.
+                             install, uninstall, restart, stop, status, logs: six of the seven commands of the header (`show` is handled in main).
   make_parser / main         argparse with `choices=[...]` (an unknown command is refused by argparse itself). `getattr(auto, args.command)()` calls the method
                              NAMED by the typed word: "install" -> auto.install(). Short, but it only works because the choices were validated first.
 THE LESSON OF KeepAlive: {"SuccessfulExit": False} = "restart me if I exit with an ERROR or crash; leave me stopped if I exit cleanly (code 0)". That is why
@@ -63,6 +63,18 @@ WORK_DIR = Path(__file__).resolve().parent.parent
 
 
 def plist_path(config, home: Path | None = None) -> Path:
+    """Return where the launch-agent file lives: ~/Library/LaunchAgents/<label>.plist.
+
+    Args:
+        config: the loaded Config; only config.autostart_label (e.g. "com.me.mylauncher") is used.
+        home: folder to treat as the home directory. Default None = the real home (Path.home()); tests pass a temp folder.
+
+    Returns:
+        Path of the .plist file (it may not exist yet).
+
+    Side effects:
+        none (nothing is created).
+    """
     return (home or Path.home()) / "Library" / "LaunchAgents" / f"{config.autostart_label}.plist"
 
 
@@ -94,6 +106,21 @@ def real_python(python: str) -> str:
 
 
 def default_runner(command):
+    """Run one command line for real and capture its output (the default "runner" of Autostart).
+
+    Args:
+        command: list of strings, program first, e.g. ["launchctl", "print", "gui/501/com.me.x"].
+
+    Returns:
+        subprocess.CompletedProcess with .returncode, .stdout and .stderr as text.
+
+    Raises:
+        FileNotFoundError: the program does not exist (on Linux: no launchctl). Autostart._launchctl turns it into RuntimeError.
+        subprocess.TimeoutExpired: it ran longer than 30 seconds. Also turned into RuntimeError by _launchctl.
+
+    Side effects:
+        starts a process and waits for it (up to 30 s). Tests replace this function with a fake so nothing real runs.
+    """
     return subprocess.run(command, capture_output=True, text=True, timeout=30)
 
 
@@ -101,6 +128,17 @@ class Autostart:
     """Everything that touches the system is here, with the runner, home and user id injectable."""
 
     def __init__(self, config, config_path, python=None, runner=default_runner, home=None, uid=None, dry_run=False):
+        """Store the settings; nothing is read or run yet.
+
+        Args:
+            config: the loaded Config (autostart_label, autostart_log_dir, autostart_keep_alive are used).
+            config_path: path of the configuration file; written into the agent so the launched app reads the same file.
+            python: Python program the agent will run. Default None = the one running this script (sys.executable).
+            runner: function that runs a command list and returns a CompletedProcess. Default = default_runner; tests inject a fake.
+            home: home folder override for the agent file. Default None = the real home.
+            uid: numeric macOS user id used in "gui/<uid>". Default None = os.getuid().
+            dry_run: True = never write files or run launchctl, only describe ("would run: ..."). Default False.
+        """
         self.config, self.config_path = config, Path(config_path)
         self.python = python or sys.executable
         self.runner, self.home, self.dry_run = runner, home, dry_run
@@ -109,25 +147,45 @@ class Autostart:
     # ---- names ----------------------------------------------------------- #
     @property
     def domain(self) -> str:
+        """The launchd domain of this user's graphical session, e.g. "gui/501"."""
         return f"gui/{self.uid}"
 
     @property
     def service(self) -> str:
+        """The full launchd name of our agent, e.g. "gui/501/com.me.mylauncher" (domain + label)."""
         return f"{self.domain}/{self.config.autostart_label}"
 
     @property
     def file(self) -> Path:
+        """Path of the agent .plist file (see plist_path); it may not exist yet."""
         return plist_path(self.config, self.home)
 
     @property
     def log_file(self) -> Path:
+        """Path of the log file that receives the app's stdout and stderr (same name build_plist uses)."""
         return self.config.autostart_log_dir / "mylauncher.log"
 
     def plist_bytes(self) -> bytes:
+        """Return the agent file content as XML bytes (build_plist + plistlib.dumps). Pure: writes nothing."""
         return plistlib.dumps(build_plist(self.config, self.python, self.config_path))
 
     # ---- launchctl ------------------------------------------------------- #
     def _launchctl(self, *arguments):
+        """Run `launchctl <arguments>` through the runner: the ONLY place where a program is started.
+
+        Args:
+            *arguments: the words after "launchctl", e.g. "print", "gui/501/com.me.x".
+
+        Returns:
+            A pair (done, text). done is the CompletedProcess (None in --dry-run); text is a sentence to show
+            ("ran: launchctl ..." or "would run: launchctl ...").
+
+        Raises:
+            RuntimeError: launchctl is missing (not macOS) or took longer than the runner's timeout.
+
+        Side effects:
+            runs launchctl (changes the launchd state for bootstrap/bootout/kickstart) unless dry_run is on.
+        """
         command = ["launchctl", *arguments]
         if self.dry_run:
             return None, f"would run: {' '.join(command)}"
@@ -140,11 +198,32 @@ class Autostart:
         return done, f"ran: {' '.join(command)}"
 
     def is_loaded(self) -> bool:
+        """Ask launchd whether our agent is currently loaded (`launchctl print` succeeds).
+
+        Returns:
+            True if loaded. False if not loaded, and also always False in --dry-run (nothing is asked).
+
+        Raises:
+            RuntimeError: from _launchctl (no launchctl, or timeout).
+        """
         done, _ = self._launchctl("print", self.service)
         return bool(done and done.returncode == 0)
 
     # ---- the commands ---------------------------------------------------- #
     def install(self) -> list:
+        """Write the agent file, (re)load it into launchd so the app starts now and at every login.
+
+        Returns:
+            Lines to print: what was written or would be written, the launchctl commands, and the permission hint
+            (which Python file to add to Accessibility and Input Monitoring).
+
+        Raises:
+            RuntimeError: `launchctl bootstrap` returned an error, or launchctl is missing / too slow.
+
+        Side effects:
+            creates the log folder and ~/Library/LaunchAgents, writes the .plist, may `bootout` an older loaded copy,
+            then `bootstrap` (which starts the app). None of this happens in --dry-run. macOS only; never run on a real Mac.
+        """
         lines = []
         if self.dry_run:
             # `lines += [a, b]` appends several items to a list. plistlib.dumps returns BYTES; .decode() turns them into text so it can be printed.
@@ -185,6 +264,18 @@ class Autostart:
         return lines
 
     def uninstall(self) -> list:
+        """Unload the agent (if loaded) and delete its .plist file.
+
+        Returns:
+            Lines to print: what was unloaded / deleted, or "nothing to uninstall".
+
+        Raises:
+            RuntimeError: from _launchctl (no launchctl, or timeout).
+
+        Side effects:
+            `launchctl bootout` (stops the app) and deletes the file. In --dry-run only says "would ...".
+            Note: in --dry-run the bootout line is always shown, because is_loaded() is not asked.
+        """
         lines = []
         if self.dry_run or self.is_loaded():
             lines.append(self._launchctl("bootout", self.service)[1])
@@ -199,12 +290,32 @@ class Autostart:
         return lines
 
     def restart(self) -> list:
+        """Stop and start the loaded agent at once (`launchctl kickstart -k`), e.g. after editing the configuration.
+
+        Returns:
+            One line: the command that ran (or "would run: ...").
+
+        Raises:
+            RuntimeError: kickstart failed (usually: not installed yet), or launchctl missing / too slow.
+
+        Side effects:
+            kills the running app and starts a new one. Not run on a real Mac.
+        """
         done, text = self._launchctl("kickstart", "-k", self.service)
         if done is not None and done.returncode != 0:
             raise RuntimeError("could not restart (is it installed? try: install)")
         return [text]
 
     def status(self) -> list:
+        """Report whether the agent file exists and whether launchd has it loaded.
+
+        Returns:
+            Lines to print: the file line, then either "not loaded" or "loaded" with state / pid / last exit code / runs,
+            and the log path. In --dry-run it always says "not loaded" (nothing is asked).
+
+        Side effects:
+            runs `launchctl print` (read-only).
+        """
         lines = [f"agent file: {self.file} ({'exists' if self.file.exists() else 'MISSING: run install'})"]
         done, _ = self._launchctl("print", self.service)
         if done is None or done.returncode != 0:
@@ -221,12 +332,28 @@ class Autostart:
         return lines
 
     def logs(self, count: int = 30) -> list:
+        """Return the last lines of the log file.
+
+        Args:
+            count: how many lines from the end. Default 30.
+
+        Returns:
+            List of lines, or one "no log yet: <path>" line if the file does not exist.
+
+        Side effects:
+            reads the log file (bad bytes are replaced, never an error).
+        """
         if not self.log_file.exists():
             return [f"no log yet: {self.log_file}"]
         return self.log_file.read_text(encoding="utf-8", errors="replace").splitlines()[-count:]
 
 
 def make_parser() -> argparse.ArgumentParser:
+    """Build the command-line parser: one command word, plus --config FILE and --dry-run.
+
+    Returns:
+        An argparse.ArgumentParser. An unknown command word makes argparse print an error and exit with code 2.
+    """
     parser = argparse.ArgumentParser(prog="mylauncher-autostart", description="start mylauncher at login")
     parser.add_argument("command", choices=["show", "install", "uninstall", "restart", "stop", "status", "logs"])
     parser.add_argument("--config", metavar="FILE")
@@ -235,6 +362,18 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None, runner=default_runner, home=None, uid=None, python=None) -> int:
+    """Run one autostart command from the command line and print its lines.
+
+    Args:
+        argv: list of arguments. Default None = sys.argv[1:].
+        runner, home, uid, python: passed to Autostart; they exist so tests can inject fakes. Defaults = the real system.
+
+    Returns:
+        Exit code: 0 ok, 1 a RuntimeError from launchctl, 2 the configuration could not be loaded.
+
+    Side effects:
+        prints to stdout / stderr; "show" changes nothing, the others may write files and run launchctl (see Autostart).
+    """
     args = make_parser().parse_args(argv)
     config_path = find_config_path(args.config)
     try:

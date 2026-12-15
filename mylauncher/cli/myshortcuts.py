@@ -49,12 +49,25 @@ class ShortcutsError(Exception):
 
 @dataclass(frozen=True)
 class Row:
+    """One line of the shortcuts window.
+
+    Attributes:
+        shortcut: the keys or the word to type, e.g. "Alt + T" or "myollama ;pmath".
+        action: what it does, e.g. "Go to workspace T (Ghostty)".
+    """
     shortcut: str
     action: str
 
 
 @dataclass
 class Section:
+    """One block of the shortcuts window (a title and its rows).
+
+    Attributes:
+        title: the section heading.
+        rows: the list of `Row`s, in the order shown.
+        note: a problem of an automatic source (aerospace.toml missing...), shown under the title; it never stops the window.
+    """
     title: str
     rows: list = field(default_factory=list)
     note: str = ""  # a problem of an automatic source, shown under the title (never an exception)

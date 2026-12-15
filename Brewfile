@@ -7,6 +7,8 @@ brew "bat"
 brew "btop"
 # Console Matrix
 brew "cmatrix"
+# Apjanke's fork of the classic cowsay project
+brew "cowsay"
 # Command-line interface for SQLite
 brew "sqlite"
 # Modern, maintained replacement for ls
@@ -21,6 +23,16 @@ brew "ffmpeg"
 brew "fortune"
 # Command-line fuzzy finder written in Go
 brew "fzf"
+# Open-source, cross-platform JavaScript runtime environment
+brew "node"
+# Interact with Google Gemini AI models from the command-line
+brew "gemini-cli"
+# Quickly rewrite git repository history
+brew "git-filter-repo"
+# Configurable static site generator
+brew "hugo"
+# Mac App Store command-line interface
+brew "mas"
 # Interpreted, interactive, object-oriented programming language
 brew "python@3.15"
 # Feature-rich command-line audio/video downloader
@@ -29,16 +41,24 @@ brew "yt-dlp"
 brew "mpv"
 # Ambitious Vim-fork focused on extensibility and agility
 brew "neovim"
-# Open-source, cross-platform JavaScript runtime environment
-brew "node"
+# Interpreted, interactive, object-oriented programming language
+brew "python@3.13"
+# Python interface to Tcl/Tk
+brew "python-tk@3.13"
+# Python interface to Tcl/Tk
+brew "python-tk@3.15"
 # Search tool like grep and The Silver Searcher
 brew "ripgrep"
 # Utility that provides fast incremental file transfer
 brew "rsync"
+# Extremely fast Python linter, written in Rust
+brew "ruff"
 # Cross-shell prompt for astronauts
 brew "starship"
 # Organize software neatly under a single directory tree (e.g. /usr/local)
 brew "stow"
+# Send macOS User Notifications from the command-line
+brew "terminal-notifier"
 # Terminal multiplexer
 brew "tmux"
 # Display directories as trees (with optional color/HTML output)
@@ -57,17 +77,23 @@ brew "zsh-syntax-highlighting"
 brew "openclaw/tap/gogcli", trusted: true
 # AeroSpace is an i3-like tiling window manager for macOS
 cask "nikitabobko/tap/aerospace", trusted: true
+# OpenAI's official ChatGPT desktop app
+cask "chatgpt"
 # Mouse and keyboard sharing utility
 cask "deskflow/tap/deskflow"
 # App to build and share containerised applications and microservices
 cask "docker-desktop"
+# Monospaced coding face with a tall lowercase and programming ligatures
 cask "font-jetbrains-mono"
+# JetBrains Mono patched with Nerd Fonts developer icons
 cask "font-jetbrains-mono-nerd-font"
+# Meslo LG patched with Nerd Fonts developer icons
 cask "font-meslo-lg-nerd-font"
+# Monospaced Adobe typeface designed for coding
 cask "font-source-code-pro"
 # Terminal emulator that uses platform-native UI and GPU acceleration
 cask "ghostty"
-# Web browser by Google (the mylauncher youtube favorite needs the real Chrome)
+# Web browser
 cask "google-chrome"
 # Password manager app
 cask "keepassxc"
@@ -83,6 +109,8 @@ cask "ollama-app"
 cask "syncthing-app"
 # Mesh VPN based on WireGuard
 cask "tailscale-app"
+# Open-source BitTorrent client
+cask "transmission"
 # Open-source code editor
 cask "visual-studio-code"
 # Multimedia player
@@ -91,34 +119,25 @@ cask "vlc"
 cask "vorssaint"
 # Gecko based web browser
 cask "zen"
+mas "GarageBand", id: 682658836
+mas "iMovie", id: 408981434
+mas "Keynote", id: 361285480
+mas "Numbers", id: 361304891
+mas "Pages", id: 361309726
 vscode "charliermarsh.ruff"
 vscode "continue.continue"
 vscode "github.vscode-github-actions"
+vscode "google.gemini-cli-vscode-ide-companion"
+vscode "ms-azuretools.vscode-containers"
 vscode "ms-python.debugpy"
 vscode "ms-python.python"
 vscode "ms-python.vscode-pylance"
 vscode "ms-python.vscode-python-envs"
+vscode "ms-vscode-remote.remote-containers"
 vscode "oderwat.indent-rainbow"
 vscode "pkief.material-icon-theme"
 vscode "streetsidesoftware.code-spell-checker"
 vscode "streetsidesoftware.code-spell-checker-spanish"
+uv "mflux"
 npm "@tobilu/qmd"
-# Python 3.13 and its tkinter: the mylauncher window needs exactly these (setup.sh)
-brew "python@3.13"
-brew "python-tk@3.13"
-# tkinter for Python 3.15
-brew "python-tk@3.15"
-# Desktop notifications from the terminal (mylauncher)
-brew "terminal-notifier"
-# Static website generator (the Hugo site)
-brew "hugo"
-# A cow that says things
-brew "cowsay"
-# BitTorrent client
-cask "transmission"
-# VS Code: Docker and remote containers
-vscode "ms-azuretools.vscode-containers"
-vscode "ms-vscode-remote.remote-containers"
-# ChatGPT desktop app by OpenAI
-cask "chatgpt"
 npm "openclaw"

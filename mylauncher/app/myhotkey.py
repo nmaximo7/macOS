@@ -79,6 +79,11 @@ class HotkeyMatcher:
     """Feed it every press and release; it calls `callback` when the hotkey is pressed."""
 
     def __init__(self, modifiers, key: str, callback):
+        """Create the matcher.
+
+        Args:
+            modifiers: names of the modifier keys that must be down, e.g. ["command", "shift"]. key: the letter, e.g. "d". callback: function called on a match.
+        """
         self.modifiers, self.key, self.callback = frozenset(modifiers), key.lower(), callback
         # frozenset = a set that cannot change; set operations make the rule short: `self.held == self.modifiers` compares two sets, order never matters.
         self.held = set()  # modifiers currently down
@@ -86,6 +91,14 @@ class HotkeyMatcher:
         self.last_attempt = 0.0  # when the key was last seen down; if its key-up was lost we do not stay disarmed for ever
 
     def press(self, raw_key) -> None:
+        """Register a key going down.
+
+        Args:
+            raw_key: the key object from the listener (translated by `normalise`; unknown keys are ignored).
+
+        Side effects:
+            Updates the set of held modifiers; calls `trigger()` when the key matches and exactly the wanted modifiers are held.
+        """
         kind = normalise(raw_key)
         if kind is None:
             return
@@ -108,6 +121,7 @@ class HotkeyMatcher:
         return True
 
     def release(self, raw_key) -> None:
+        """Register a key going up: forget a released modifier, or re-arm the hotkey when the main key is released."""
         kind = normalise(raw_key)
         if kind is None:
             return
@@ -161,6 +175,11 @@ class QuartzTap:
     """
 
     def __init__(self, intercept, listen_only=False):
+        """Prepare the tap (nothing runs until `start`).
+
+        Args:
+            intercept: function(event_type, event) called for every keyboard event. listen_only: True = only watch, never swallow.
+        """
         self._intercept = intercept
         self._listen_only = listen_only
         self._tap = None
@@ -170,6 +189,15 @@ class QuartzTap:
         self._stopped = False
 
     def start(self) -> None:
+        """Start the tap thread and wait up to 5 seconds for it to say it exists.
+
+        Raises:
+            RuntimeError: Quartz (PyObjC) is not installed for this Python (names the fix: use the project's virtual environment), or the tap could not
+            be created (usually missing Accessibility / Input Monitoring permission).
+
+        Side effects:
+            Starts a daemon thread named "hotkey-tap".
+        """
         import threading
 
         # Step 20.15: check for Quartz HERE, in the calling thread, BEFORE starting the tap thread. Seen on a real Mac: started with Homebrew's own python (no PyObjC),
@@ -190,6 +218,11 @@ class QuartzTap:
             raise RuntimeError("macOS did not create the keyboard tap (Accessibility / Input Monitoring permission?)")
 
     def _run(self) -> None:
+        """Body of the tap thread: create the event tap, add it to a run loop and run until `stop()`.
+
+        Side effects:
+            Calls Quartz; sets `_tap`/`_loop`; any failure is reported to `start()` through `_ready`. Never raises out of the thread.
+        """
         try:
             import Quartz
 
@@ -199,6 +232,14 @@ class QuartzTap:
             # and CGEventTapEnable(None, ...) is a segmentation fault (crash report 2026-11-17 12:28).
 
             def callback(proxy, event_type, event, refcon):
+                """Quartz callback for every keyboard event (runs in the tap thread).
+
+                Args:
+                    proxy, event_type, event, refcon: as defined by Quartz.
+
+                Returns:
+                    The event (pass it on) or None (swallow it). If macOS disabled the tap, it is enabled again at once.
+                """
                 if self._stopped:
                     return event
                 if event_type in TAP_DISABLED:
@@ -225,9 +266,11 @@ class QuartzTap:
             self._ready.set()
 
     def is_alive(self) -> bool:
+        """True while the tap thread is running."""
         return bool(self._thread and self._thread.is_alive())
 
     def stop(self) -> None:
+        """Stop the tap: pass every event through from now on, disable and invalidate the tap, stop its run loop. Never raises (errors are printed)."""
         try:
             import Quartz
 
@@ -241,6 +284,7 @@ class QuartzTap:
             print(f"[hotkey] stop: {type(exc).__name__}: {exc}", flush=True)
 
     def join(self) -> None:
+        """Wait for the tap thread to end (does nothing if it never started)."""
         if self._thread:
             self._thread.join()
 
@@ -255,6 +299,12 @@ class HotkeyListener:
     """
 
     def __init__(self, modifiers, key, callback, factory=None, swallow=False, reader=quartz_reader, key_age=hid_key_age):
+        """Create the listener (not started).
+
+        Args:
+            modifiers, key, callback: as for `HotkeyMatcher`. factory: a fake listener maker for tests (None = the real Quartz tap).
+            swallow: True = take the hotkey away from the app in front. reader, key_age: functions that read key events / the age of the last hardware key (replaced in tests).
+        """
         self.matcher = HotkeyMatcher(modifiers, key, callback)  # callback runs in pynput's thread!
         self._factory = factory  # tests give a fake; normally None = the real pynput
         self._listener = None
@@ -296,6 +346,7 @@ class HotkeyListener:
         # A WATCHER THREAD. `loop` runs forever in its own thread: sleep, check, repair if needed, `continue` (= skip to the next lap). minimum_gap stops it
         # from restarting every 1.5 s if restarting does not help. Its try/except means the guard itself can never die; it logs and tries again.
         def loop():
+            """Body of the guard thread: every `every` seconds, if the listener is dead and the last restart was long enough ago, start a new listener (errors are logged, never fatal)."""
             while True:
                 time.sleep(every)
                 try:
@@ -354,6 +405,11 @@ class HotkeyListener:
         return event
 
     def start(self) -> None:
+        """Start listening (the real Quartz tap unless a test factory was given).
+
+        Raises:
+            RuntimeError (from `QuartzTap.start`): PyObjC missing or permission problem; the half-started listener is forgotten so the guard does not retry for ever.
+        """
         factory = self._factory
         if factory is None:
             self._listener = QuartzTap(self.intercept, listen_only=not self._swallow)
@@ -379,6 +435,7 @@ class HotkeyListener:
         self._listener.start()
 
     def stop(self) -> None:
+        """Stop listening (does nothing if not started)."""
         if self._listener is not None:
             self._listener.stop()
             self._listener = None

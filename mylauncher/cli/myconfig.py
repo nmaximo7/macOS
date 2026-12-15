@@ -468,6 +468,17 @@ def parse_searx(section) -> SearxSettings:
         raise ConfigError('setting "searx.url" must start with http:// or https://, for example "http://localhost:8080"')
 
     def number(name, default, low, high, whole=False):
+        """Read one numeric setting of the section `searx`.
+
+        Args:
+            name: the key. default: used when absent. low, high: allowed range. whole: True = must be a whole number.
+
+        Returns:
+            int if `whole`, else float.
+
+        Raises:
+            ConfigError: not a number (booleans are refused), outside the range, or not whole when required.
+        """
         value = section.get(name, default)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high or (whole and int(value) != value):
             raise ConfigError(f'setting "searx.{name}" must be {"a whole number" if whole else "a number"} between {low} and {high}')
@@ -488,6 +499,14 @@ def parse_tor(section) -> TorSettings:
     compose_file = _check(section.get("compose_file", ""), str, "tor.compose_file").strip()
 
     def number(name, default, low, high, whole=False):
+        """Read one numeric setting of the section `tor` (same rules as the `number` of the section `searx`).
+
+        Returns:
+            int if `whole`, else float.
+
+        Raises:
+            ConfigError: wrong type or outside [low, high].
+        """
         value = section.get(name, default)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high or (whole and int(value) != value):
             raise ConfigError(f'setting "tor.{name}" must be {"a whole number" if whole else "a number"} between {low} and {high}')
@@ -683,6 +702,17 @@ def parse_config(data, path: Path) -> Config:
     if gospel_timeout < 1 or not 1 <= gospel_count <= 12:
         raise ConfigError("gospel: timeout_seconds >= 1 and image_count between 1 and 12")
     def _beside(value, label):  # a file next to the configuration unless it is an absolute path
+        """Resolve a file named in the settings.
+
+        Args:
+            value: the text in the JSON. label: its setting name for error messages.
+
+        Returns:
+            The path with "~" expanded; a relative path means "next to myconfiguration.json".
+
+        Raises:
+            ConfigError: the value is not text.
+        """
         file = Path(_check(value, str, label)).expanduser()
         return file if file.is_absolute() else Path(path).parent / file
     gospel_image_format = _check(gs.get("image_format", "jpg"), str, "gospel.image_format").strip().lower().lstrip(".")

@@ -29,6 +29,17 @@ import sys
 import unicodedata
 
 def R(*ranges):
+    """Build a set of code points.
+
+    Args:
+        *ranges: integers, or (first, last) tuples meaning an inclusive range.
+
+    Returns:
+        The set of all the code points named.
+
+    Example:
+        R((1, 3), 7) -> {1, 2, 3, 7}
+    """
     out = set()
     for r in ranges:
         if isinstance(r, tuple):
@@ -78,6 +89,14 @@ ALIASES = {
 }
 
 def main(dump_path):
+    """Build the emoji data file from a dump of the emoji list.
+
+    Args:
+        dump_path: the JSON written by dump_emoji.mjs ("cps": list of [code point, presentation]).
+
+    Side effects:
+        Names each emoji with Python's Unicode data (newer emoji that Python does not know are skipped), classifies it into a category and writes the data file for `ml emoji`.
+    """
     dump = json.load(open(dump_path))
     rows = []
     seen = set()

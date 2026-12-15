@@ -59,10 +59,31 @@ def split_folder(text: str, default_folder: str) -> tuple:
 
 # slug: "A red fox, in SNOW!" -> "a-red-fox-in-snow": lower-case, every run of characters that is not a-z or 0-9 becomes ONE dash, trimmed, at most 40 characters.
 def slug(prompt: str) -> str:
+    """Make a short file-name piece from a prompt.
+
+    Args:
+        prompt: the text typed by you.
+
+    Returns:
+        Lower case, letters and digits only, other runs replaced by "-", cut at 40 characters; "image" when nothing is left.
+
+    Example:
+        slug("A Lamb on a Hill!") -> "a-lamb-on-a-hill"
+    """
     return re.sub(r"[^a-z0-9]+", "-", prompt.lower()).strip("-")[:40] or "image"
 
 
 def unique_path(folder: Path, name: str, suffix: str) -> Path:
+    """Find a file name that does not exist yet (never overwrite a picture).
+
+    Args:
+        folder: where the file will be.
+        name: the name without suffix.
+        suffix: ".png", ".jpg"...
+
+    Returns:
+        folder/name+suffix, or name_2, name_3... until free.
+    """
     path = folder / f"{name}{suffix}"
     n = 2
     while path.exists():  # never overwrite
@@ -74,6 +95,22 @@ def unique_path(folder: Path, name: str, suffix: str) -> Path:
 # The key lookup order: Keychain first, then the environment variable, else a message saying how to fix it. The key is NEVER printed, logged or put in an
 # error message (see ImageError's docstring): it only travels in the Authorization header.
 def get_key(runner, service: str, user: str, env=None) -> str:
+    """Get the OpenRouter key: Keychain first, then the environment.
+
+    Args:
+        runner: how to run commands (for `security find-generic-password`).
+        service, user: the Keychain service and account names.
+        env: environment dict (default: the real one) where OPENROUTER_API_KEY may be.
+
+    Returns:
+        The key. The caller must never print it.
+
+    Raises:
+        ImageError: no key anywhere (the message says how to save it).
+
+    Note:
+        Same logic as `myopenrouter.get_key`; kept separate only because the error class differs.
+    """
     env = os.environ if env is None else env
     try:
         done = runner(["security", "find-generic-password", "-s", service, "-a", user, "-w"])
@@ -88,6 +125,14 @@ def get_key(runner, service: str, user: str, env=None) -> str:
 
 
 def error_message(error: urllib.error.HTTPError) -> str:
+    """Turn an HTTP error of OpenRouter into one helpful sentence.
+
+    Args:
+        error: the HTTPError (its body is read; JSON {"error": {"message": ...}} is used when present).
+
+    Returns:
+        "OpenRouter answered HTTP 401: message (is the key valid? ...)"; hints for 401, 402 (no credits) and 429 (rate limit).
+    """
     try:
         detail = json.loads(error.read().decode("utf-8", "replace")).get("error", {})
         text = detail.get("message") if isinstance(detail, dict) else str(detail)
@@ -98,6 +143,25 @@ def error_message(error: urllib.error.HTTPError) -> str:
 
 
 def via_openrouter(config, prompt: str, folder: Path, runner, opener, now: float) -> list:
+    """Make a picture with OpenRouter and save it.
+
+    Args:
+        config: the Config (create_image_* settings).
+        prompt: what to draw.
+        folder: where to save.
+        runner: runs commands (Keychain lookup).
+        opener: how to open the URL (default urllib's urlopen; tests pass a fake).
+        now: Unix time, used for the file name (a parameter so tests get predictable names).
+
+    Returns:
+        The list of saved picture paths (usually one).
+
+    Raises:
+        ImageError: no key, HTTP error, network down, answer not JSON, no picture in the answer.
+
+    Side effects:
+        Network call (the prompt leaves your Mac); writes files into `folder` (created if needed).
+    """
     key = get_key(runner, config.create_image_keychain_service, config.create_image_keychain_user)
     body = json.dumps({"model": config.create_image_openrouter_model, "prompt": prompt, "n": 1}).encode("utf-8")
     request = urllib.request.Request(API_URL, data=body, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
@@ -167,6 +231,24 @@ def via_mflux(config, prompt: str, folder: Path, runner, now: float, name: str =
 
 
 def via_ollama(config, prompt: str, folder: Path, runner, now: float) -> list:
+    """Make a picture with a local Ollama image model.
+
+    Args:
+        config: the Config (ollama_command, create_image_ollama_model).
+        prompt: what to draw.
+        folder: where Ollama will write the picture (it is run inside this folder).
+        runner: runs the shell command (tests pass a fake).
+        now: unused here (kept for the same signature as `via_openrouter`).
+
+    Returns:
+        The new picture paths, sorted: files that did not exist before or were modified by this run.
+
+    Raises:
+        ImageError: /bin/sh missing, ollama failed (the message hints at needing a recent Ollama), or no new picture appeared.
+
+    Side effects:
+        Creates `folder`; runs `ollama run MODEL PROMPT` (can take minutes).
+    """
     folder.mkdir(parents=True, exist_ok=True)
     before = {p.name: p.stat().st_mtime for p in folder.iterdir() if p.suffix.lower() in IMAGE_SUFFIXES}
     script = f"cd {shlex.quote(str(folder))} && {shlex.quote(config.ollama_command)} run {shlex.quote(config.create_image_ollama_model)} {shlex.quote(prompt)}"

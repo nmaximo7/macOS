@@ -61,6 +61,7 @@ COMMENT_RE = re.compile(r"(@\S+)\s*•\s*([^\n]+)\n([^\n]+)")
 
 @dataclass
 class Comment:
+    """One comment of your YouTube channel: author, when (as shown by YouTube) and text."""
     author: str
     when: str
     text: str
@@ -98,6 +99,7 @@ def render(stats: Stats, *, color: bool = False, width: int = 76, now: "str | No
     """The pretty summary. `color=True` adds ANSI colours (the terminal reads \\033[1m as "bold"); False gives plain text (pipes, tests)."""
 
     def paint(code: str, text: str) -> str:
+        """Colour a text with an ANSI code, only when the output is a terminal (`color` of the enclosing function)."""
         return f"\033[{code}m{text}\033[0m" if color else text
 
     stamp = now or time.strftime("%Y-%m-%d %H:%M")
@@ -178,6 +180,14 @@ def run(profile_dir: Path, *, max_comments: int = 5, keep_open: bool = False, as
 
 
 def main(argv=None) -> int:
+    """Command line of the YouTube statistics tool.
+
+    Args:
+        argv: the arguments (None = sys.argv): --profile, --comments N (1-20), --keep-open, --yes, --json.
+
+    Side effects:
+        Opens Chrome with your profile and reads YouTube Studio; prints a summary or JSON.
+    """
     parser = argparse.ArgumentParser(prog="youtube_stats.py", description="Views, subscribers and latest comments of your YouTube Studio (needs Google Chrome).")
     parser.add_argument("--profile", type=Path, default=DEFAULT_PROFILE, help=f"Chrome profile folder (default {DEFAULT_PROFILE}); it holds your Google cookies: never share it")
     parser.add_argument("--comments", type=int, default=5, help="how many comments to show (default 5)")

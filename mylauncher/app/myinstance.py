@@ -85,6 +85,11 @@ def stray_pids(ps_text: str, me: int, marker: str = MARKER) -> list:
 
 
 def list_processes() -> str:
+    """List the running processes.
+
+    Returns:
+        The output of `ps -axo pid=,command=` (one "PID command" per line), or "" if ps fails or times out.
+    """
     import subprocess
     try:
         return subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=10).stdout
@@ -99,6 +104,14 @@ def terminate(pids, kill=os.kill, alive=None, sleep=None, patience: float = 4.0)
     sleep = sleep or time.sleep
 
     def is_alive(pid):
+        """Tell whether a process exists.
+
+        Args:
+            pid: the process number.
+
+        Returns:
+            True if it exists (also when we lack permission to signal it), False if there is no such process.
+        """
         try:
             kill(pid, 0)
             return True

@@ -69,7 +69,18 @@ def native_panel(text: str, theme, top: int):
 
 
 class Toast:
+    """A short message that appears for a few seconds and disappears (used when a command was done).
+
+    How to use: `Toast(root, theme, seconds, top)`; `show(text)` shows it (replacing a previous one), `close()` removes it. It tries a native macOS panel
+    that never takes the keyboard; if that is not possible it uses a small borderless Tk window.
+    """
     def __init__(self, root, theme, seconds: float, top: int, native=native_panel):
+        """Prepare the toast.
+
+        Args:
+            root: the Tk root. theme: colours. seconds: how long it stays. top: distance in pixels from the top of the screen.
+            native: function that makes the native panel (tests pass a fake; default `native_panel`).
+        """
         self.root, self.theme, self.seconds, self.top = root, theme, seconds, top
         self.native = native
         self.panel = None  # the Cocoa panel, when it could be made
@@ -77,6 +88,7 @@ class Toast:
         self._timer = None
 
     def show(self, text: str) -> None:
+        """Show `text` (shortened to fit), replacing the previous toast, and schedule its closing after `seconds`."""
         self.close()
         text = shorten(text, WIDTH_CHARACTERS)
         t = self.theme
@@ -97,6 +109,7 @@ class Toast:
         self._timer = self.root.after(int(self.seconds * 1000), self.close)
 
     def close(self) -> None:
+        """Remove the toast and cancel its timer (so an old timer cannot close a newer toast too early)."""
         # after_cancel cancels a pending root.after job: without it, an OLD timer from a previous toast could close a NEW toast too early.
         if self._timer is not None:
             self.root.after_cancel(self._timer)

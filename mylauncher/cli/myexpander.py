@@ -63,6 +63,14 @@ YAML_SUFFIXES = (".yml", ".yaml")
 
 @dataclass(frozen=True)
 class Snippet:
+    """One Espanso snippet that can be copied from the launcher.
+
+    Attributes:
+        trigger: what Espanso expands, e.g. ";bsite".
+        text: what gets copied (the cursor marker is removed when expander.strip_cursor_marker is true).
+        label: optional description from the YAML file (also searched).
+        source: the file name, used in messages.
+    """
     trigger: str  # ";bsite"
     text: str  # what gets copied
     label: str = ""  # optional description from the file (searched too)
@@ -111,6 +119,18 @@ def yaml_loader():
 
 
 def clean_text(text: str, strip_cursor: bool = True) -> str:
+    """Remove Espanso's cursor marker from a snippet text.
+
+    Args:
+        text: the snippet text.
+        strip_cursor: True (default) removes the marker `$|$` (where Espanso would put the cursor); False keeps the text as it is.
+
+    Returns:
+        The cleaned text.
+
+    Example:
+        clean_text("Hello $|$ world") -> "Hello  world"
+    """
     return text.replace(CURSOR_MARKER, "") if strip_cursor else text
 
 

@@ -134,6 +134,14 @@ def _counted(count: int, noun: str) -> tuple:
 
 
 def _step_frontmatter(page: Path, show_ok: bool) -> tuple:
+    """Step "front matter": print the proposed Hugo front matter (values in red are new or changed).
+
+    Args:
+        page: the article. show_ok: unused for this step.
+
+    Returns:
+        (PROPOSAL, short message). Writes nothing.
+    """
     from content_frontmatter import check_hugo_frontmatter
 
     check_hugo_frontmatter(page)  # prints the proposed front matter
@@ -141,6 +149,7 @@ def _step_frontmatter(page: Path, show_ok: bool) -> tuple:
 
 
 def _step_latex(page: Path, show_ok: bool) -> tuple:
+    """Step "latex": print the lines that need a LaTeX fix. Returns (PROPOSAL, message); writes nothing."""
     from content_latex import check_latex
 
     check_latex(page)  # prints the lines that need a LaTeX fix
@@ -148,18 +157,21 @@ def _step_latex(page: Path, show_ok: bool) -> tuple:
 
 
 def _step_links(page: Path, show_ok: bool) -> tuple:
+    """Step "links": check the links of the page. Returns the (status, message) made by `_counted` from the number of broken links (-1 = could not check)."""
     from content_links import check_links
 
     return _counted(check_links(page, show_ok=show_ok), "link")
 
 
 def _step_images(page: Path, show_ok: bool) -> tuple:
+    """Step "images": check the images of the page. Returns (status, message) from the number of problems (-1 = could not check)."""
     from content_images import check_images
 
     return _counted(check_images(page, show_ok=show_ok), "image")
 
 
 def _step_quotes(page: Path, show_ok: bool) -> tuple:
+    """Step "quotes": print quotes suited to the page (content_quotes.provide_quotes). Returns (PROPOSAL, "N quote(s) proposed"); writes nothing."""
     from content_quotes import provide_quotes
 
     quotes = provide_quotes(page)  # prints the quotes and returns them
@@ -167,6 +179,7 @@ def _step_quotes(page: Path, show_ok: bool) -> tuple:
 
 
 def _step_render(page: Path, show_ok: bool) -> tuple:
+    """Step "render": check how the page renders. Returns (status, message) from the number of problems (-1 = could not check)."""
     from content_render import check_render
 
     return _counted(check_render(page, show_ok=show_ok), "render")
@@ -179,6 +192,12 @@ _expand_options = dict(_EXPAND_DEFAULTS)
 
 
 def _step_expand(page: Path, show_ok: bool) -> tuple:
+    """Step "expand": ask the model to expand the article (content_expand).
+
+    Returns:
+        (UNCHECKED, first line of the error) if the expansion fails; (PROBLEMS, message) if the rewrite has serious issues; else a message with
+        where it was saved and any warnings. The page itself is never overwritten by this step.
+    """
     from content_expand import ExpandError, expand_article
 
     try:

@@ -72,6 +72,7 @@ def keychain_runner(key=KEY):
 
 class Base(unittest.TestCase):
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name)
@@ -92,7 +93,9 @@ class Base(unittest.TestCase):
 
 
 class Settings(Base):
+    """Tests of "settings" (test_openrouter.py): 3 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: defaults and the shared prompts file; a bad value is refused with its name; both shipped configurations have the section."""
     def test_defaults_and_the_shared_prompts_file(self):
+        """Checks: Defaults and the shared prompts file."""
         c = myconfig.load_config(support.REAL_CONFIG)
         self.assertEqual((c.openrouter_model, c.openrouter_vision_model, c.openrouter_timeout, c.openrouter_max_tokens, c.openrouter_retries),
                          ("openrouter/free", "", 300, 0, 2))
@@ -101,6 +104,7 @@ class Settings(Base):
         self.assertEqual((c.openrouter_keychain_service, c.openrouter_keychain_user), ("justtothepoint-toolkit", "OPENROUTER_API_KEY"))
 
     def test_a_bad_value_is_refused_with_its_name(self):
+        """Checks: A bad value is refused with its name."""
         data = json.loads(support.REAL_CONFIG.read_text(encoding="utf-8"))
         for key, value in (("temperature", 3), ("temperature", True), ("retries", 99), ("timeout_seconds", 1), ("max_tokens", -1), ("model", " ")):
             bad = json.loads(json.dumps(data))
@@ -112,6 +116,7 @@ class Settings(Base):
             self.assertIn("openrouter." + key, str(raised.exception))
 
     def test_both_shipped_configurations_have_the_section(self):
+        """Checks: Both shipped configurations have the section."""
         for folder in ("conf", "defaults"):
             data = json.loads((support.ROOT / folder / "myconfiguration.json").read_text(encoding="utf-8"))
             self.assertEqual(data["openrouter"]["model"], "openrouter/free", folder)
@@ -119,7 +124,9 @@ class Settings(Base):
 
 
 class Key(Base):
+    """Tests of "key" (test_openrouter.py): 3 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: keychain first then environment then a helpful message; not a mac is the same as no keychain; the key goes only in the header and never in any output."""
     def test_keychain_first_then_environment_then_a_helpful_message(self):
+        """Checks: Keychain first then environment then a helpful message."""
         self.assertEqual(R.get_key(keychain_runner("kc"), "s", "u", env={"OPENROUTER_API_KEY": "env"}), "kc")
         self.assertEqual(R.get_key(keychain_runner(None), "s", "u", env={"OPENROUTER_API_KEY": " env "}), "env")
         with self.assertRaises(R.RouterError) as raised:
@@ -127,11 +134,13 @@ class Key(Base):
         self.assertIn("ml secret-set OPENROUTER_API_KEY", str(raised.exception))
 
     def test_not_a_mac_is_the_same_as_no_keychain(self):
+        """Checks: Not a mac is the same as no keychain."""
         def runner(cmd):
             raise FileNotFoundError("security")
         self.assertEqual(R.get_key(runner, "s", "u", env={"OPENROUTER_API_KEY": "env"}), "env")
 
     def test_the_key_goes_only_in_the_header_and_never_in_any_output(self):
+        """Checks: The key goes only in the header and never in any output."""
         opener = Opener(sse("hello"))
         code, out, err = self.run_ask("explain", "entropy", opener)
         self.assertEqual(code, 0)
@@ -145,17 +154,21 @@ class Key(Base):
 
 
 class Body(Base):
+    """Tests of "body" (test_openrouter.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: text body; options are sent only when set; a picture is a data url part; picture problems are messages."""
     def test_text_body(self):
+        """Checks: Text body."""
         body = R.payload(self.config, "hello")
         self.assertEqual(body, {"model": "openrouter/free", "messages": [{"role": "user", "content": "hello"}], "stream": True, "temperature": 0.7})
 
     def test_options_are_sent_only_when_set(self):
+        """Checks: Options are sent only when set."""
         config = dataclasses.replace(self.config, openrouter_temperature=None, openrouter_max_tokens=500)
         body = R.payload(config, "hi")
         self.assertNotIn("temperature", body)
         self.assertEqual(body["max_tokens"], 500)
 
     def test_a_picture_is_a_data_url_part(self):
+        """Checks: A picture is a data url part."""
         part = R.image_part(self.image())
         self.assertEqual(part["type"], "image_url")
         self.assertTrue(part["image_url"]["url"].startswith("data:image/png;base64,"))
@@ -164,6 +177,7 @@ class Body(Base):
         self.assertEqual([p["type"] for p in body["messages"][0]["content"]], ["text", "image_url"])
 
     def test_picture_problems_are_messages(self):
+        """Checks: Picture problems are messages."""
         with self.assertRaises(R.RouterError):
             R.image_part(self.dir / "missing.png")
         bad = self.dir / "x.heic"
@@ -174,7 +188,9 @@ class Body(Base):
 
 
 class Streaming(Base):
+    """Tests of "streaming" (test_openrouter.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: the answer is printed as it arrives and the real model is shown; the prompt of prompts json is used; no topic is a message not a request; a missing key is reported before any request."""
     def test_the_answer_is_printed_as_it_arrives_and_the_real_model_is_shown(self):
+        """Checks: The answer is printed as it arrives and the real model is shown."""
         code, out, err = self.run_ask("explain", "entropy", Opener(sse("Entropy ", "is disorder.", model="vendor/chosen:free")))
         self.assertEqual((code, err), (0, ""))
         self.assertIn("Entropy is disorder.", out)
@@ -183,6 +199,7 @@ class Streaming(Base):
         self.assertNotIn("PROCESSING", out)  # the keep-alive comment is skipped
 
     def test_the_prompt_of_prompts_json_is_used(self):
+        """Checks: The prompt of prompts json is used."""
         opener = Opener(sse("ok"))
         self.run_ask("deep_study", "entropy", opener)
         sent = json.loads(opener.requests[0][0].data)
@@ -190,6 +207,7 @@ class Streaming(Base):
         self.assertTrue(sent["stream"])
 
     def test_no_topic_is_a_message_not_a_request(self):
+        """Checks: No topic is a message not a request."""
         opener = Opener()
         code, out, err = self.run_ask("explain", "  ", opener)
         self.assertEqual(code, 1)
@@ -197,6 +215,7 @@ class Streaming(Base):
         self.assertEqual(opener.requests, [])
 
     def test_a_missing_key_is_reported_before_any_request(self):
+        """Checks: A missing key is reported before any request."""
         opener = Opener()
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("OPENROUTER_API_KEY", None)
@@ -207,7 +226,9 @@ class Streaming(Base):
 
 
 class Retries(Base):
+    """Tests of "retries" (test_openrouter.py): 7 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: a busy model is asked again with growing pauses; a wrong key or no credits is not retried; the hints for 402 and 429; an empty answer is retried then reported."""
     def test_a_busy_model_is_asked_again_with_growing_pauses(self):
+        """Checks: A busy model is asked again with growing pauses."""
         opener = Opener(http_error(429), http_error(503), sse("finally"))
         code, out, err = self.run_ask("explain", "x", opener)
         self.assertEqual(code, 0)
@@ -217,6 +238,7 @@ class Retries(Base):
         self.assertIn("trying again in 3 s, 1/2", out)
 
     def test_a_wrong_key_or_no_credits_is_not_retried(self):
+        """Checks: A wrong key or no credits is not retried."""
         for code in (401, 402, 400):
             opener = Opener(http_error(code), sse("never"))
             self.assertEqual(self.run_ask("explain", "x", opener)[0], 1)
@@ -224,10 +246,12 @@ class Retries(Base):
         self.assertEqual(self.sleeps, [])
 
     def test_the_hints_for_402_and_429(self):
+        """Checks: The hints for 402 and 429."""
         self.assertIn("no credits", R.error_text(http_error(402)))
         self.assertIn("rate limit", R.error_text(http_error(429)))
 
     def test_an_empty_answer_is_retried_then_reported(self):
+        """Checks: An empty answer is retried then reported."""
         opener = Opener(sse(""), sse(" "), sse(""))
         code, out, err = self.run_ask("explain", "x", opener)
         self.assertEqual(code, 1)
@@ -235,18 +259,21 @@ class Retries(Base):
         self.assertEqual(len(opener.requests), 3)  # 1 + retries(2)
 
     def test_an_error_in_the_middle_of_the_stream_before_any_text_is_retried(self):
+        """Checks: An error in the middle of the stream before any text is retried."""
         error = [b'data: {"error": {"message": "Provider returned error"}, "choices": [{"finish_reason": "error"}]}\n']
         code, out, err = self.run_ask("explain", "x", Opener(error, sse("fine")))
         self.assertEqual(code, 0)
         self.assertIn("fine", out)
 
     def test_a_network_problem_is_retried_then_reported(self):
+        """Checks: A network problem is retried then reported."""
         opener = Opener(urllib.error.URLError(ConnectionError("down")), urllib.error.URLError(ConnectionError("down")), urllib.error.URLError(ConnectionError("down")))
         code, out, err = self.run_ask("explain", "x", opener)
         self.assertEqual(code, 1)
         self.assertIn("Could not reach openrouter.ai", err)
 
     def test_retries_zero_means_one_request(self):
+        """Checks: Retries zero means one request."""
         self.config = dataclasses.replace(self.config, openrouter_retries=0)
         opener = Opener(http_error(503), sse("x"))
         self.assertEqual(self.run_ask("explain", "x", opener)[0], 1)
@@ -254,7 +281,9 @@ class Retries(Base):
 
 
 class Describe(Base):
+    """Tests of "describe" (test_openrouter.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: describe sends the picture to the vision model and remembers the answer; the second time comes from the readme without a request; a description by ollama is not taken for an openrouter one; thinking blocks are not saved in the readme."""
     def test_describe_sends_the_picture_to_the_vision_model_and_remembers_the_answer(self):
+        """Checks: Describe sends the picture to the vision model and remembers the answer."""
         image = self.image()
         self.config = dataclasses.replace(self.config, openrouter_vision_model="vendor/vision:free")
         opener = Opener(sse("A tiny test image."))
@@ -268,6 +297,7 @@ class Describe(Base):
         self.assertIn("openrouter:vendor/vision:free", readme)
 
     def test_the_second_time_comes_from_the_readme_without_a_request(self):
+        """Checks: The second time comes from the readme without a request."""
         image = self.image()
         self.run_ask("describe_image", str(image), Opener(sse("First answer.")))
         opener = Opener()
@@ -280,6 +310,7 @@ class Describe(Base):
         self.assertEqual(len(again.requests), 1)
 
     def test_a_description_by_ollama_is_not_taken_for_an_openrouter_one(self):
+        """Checks: A description by ollama is not taken for an openrouter one."""
         image = self.image()
         import myreadme
         myreadme.write(self.dir, "README.md", {image.name: "From Ollama."}, "qwen3.8:27b", image.stat().st_mtime + 5)
@@ -289,6 +320,7 @@ class Describe(Base):
         self.assertIn("From OpenRouter.", out)
 
     def test_thinking_blocks_are_not_saved_in_the_readme(self):
+        """Checks: Thinking blocks are not saved in the readme."""
         image = self.image()
         self.run_ask("describe_image", str(image), Opener(sse("<think>hmm</think>A dog.")))
         readme = (self.dir / "README.md").read_text(encoding="utf-8")
@@ -297,7 +329,9 @@ class Describe(Base):
 
 
 class Launcher(Base):
+    """Tests of "launcher" (test_openrouter.py): 6 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: rows in the launcher; the plain commands still use ollama; the words are tool words; the commands run with a fake opener."""
     def test_rows_in_the_launcher(self):
+        """Checks: Rows in the launcher."""
         rows = M.tool_items(self.config, "explain_openrouter", "entropy")
         self.assertEqual(len(rows), 1)
         self.assertIn("explain-openrouter", rows[0].target)
@@ -311,17 +345,20 @@ class Launcher(Base):
         self.assertIn(self.config.openrouter_model, rows[0].subtitle)
 
     def test_the_plain_commands_still_use_ollama(self):
+        """Checks: The plain commands still use ollama."""
         row = M.tool_items(self.config, "explain", "entropy")[0]
         self.assertIn(self.config.ollama_model, row.subtitle)
         self.assertTrue(row.target.endswith("explain -- entropy") or "explain-openrouter" not in row.target)
 
     def test_the_words_are_tool_words(self):
+        """Checks: The words are tool words."""
         for word in ("explain_openrouter", "explain-openrouter", "deep_study_openrouter", "describe-image-openrouter"):
             self.assertIn(word, M.TOOL_WORDS)
             mode, length = M.detect_mode(self.config, f"{word} entropy")
             self.assertEqual((mode, length), ("tool", len(word)))
 
     def test_the_commands_run_with_a_fake_opener(self):
+        """Checks: The commands run with a fake opener."""
         out, err = io.StringIO(), io.StringIO()
         args = SimpleNamespace(topic=["quantum", "entanglement"])
         with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": KEY}), contextlib.redirect_stdout(out):
@@ -330,11 +367,13 @@ class Launcher(Base):
         self.assertIn(code, (0,))
 
     def test_cli_names_and_aliases(self):
+        """Checks: Cli names and aliases."""
         parser = M.make_parser()
         for name in ("explain-openrouter", "explain_openrouter", "deep-study-openrouter", "describe-image-openrouter", "describe_image_openrouter"):
             self.assertIsNotNone(parser.parse_args([name, "x"]).func, name)
 
     def test_the_catalog_and_the_docs_know_them(self):
+        """Checks: The catalog and the docs know them."""
         import mycatalog
         words = mycatalog.words(self.config)
         for word in ("explain_openrouter", "deep_study_openrouter", "describe_image_openrouter", "explain-openrouter"):

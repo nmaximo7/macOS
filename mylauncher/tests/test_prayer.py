@@ -18,21 +18,26 @@ FEED = T14.FEED
 
 
 class Pure(unittest.TestCase):
+    """Tests of "pure" (test_prayer.py): 5 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: image names in order once; plain text has no picture lines and no triple blank lines; site markdown only changes local names; one prompt and the next number."""
     MD = "text\n\n![A_1.jpg](A_1.jpg)\n\nmore\n\n![B](/prayer/images/A_2.jpg)\n\n![x](https://e.org/z.png)\n"
 
     def test_image_names_in_order_once(self):
+        """Checks: Image names in order once."""
         self.assertEqual(R.image_names(self.MD + "![again](A_1.jpg)"), ["A_1.jpg", "A_2.jpg", "z.png"])
 
     def test_plain_text_has_no_picture_lines_and_no_triple_blank_lines(self):
+        """Checks: Plain text has no picture lines and no triple blank lines."""
         self.assertEqual(R.plain_text(self.MD), "text\n\nmore\n")
 
     def test_site_markdown_only_changes_local_names(self):
+        """Checks: Site markdown only changes local names."""
         site = R.site_markdown(self.MD, "/prayer/images")
         self.assertIn("![A_1.jpg](/prayer/images/A_1.jpg)", site)
         self.assertIn("![B](/prayer/images/A_2.jpg)", site)
         self.assertIn("![x](https://e.org/z.png)", site)
 
     def test_one_prompt_and_the_next_number(self):
+        """Checks: One prompt and the next number."""
         self.assertEqual(R.one_prompt(["a lamb on", "a hill"]), "a lamb on a hill")
         self.assertEqual(R.one_prompt(["  a fox  "]), "a fox")
         with self.assertRaises(ValueError):
@@ -42,6 +47,7 @@ class Pure(unittest.TestCase):
         self.assertEqual([R.next_number({}), R.next_number({"image_versions": ["a"]}), R.next_number({"image_versions": ["a", "b"]})], [1, 2, 3])
 
     def test_the_launcher_rows(self):
+        """Checks: The launcher rows."""
         cfg = M.load_config(support.REAL_CONFIG)
         rows = {i.id: i for i in M.tool_items(cfg, "prayer", "")}
         self.assertEqual(sorted(rows), ["ai:prayer_create", "ai:prayer_facebook", "ai:prayer_website", "info:prayer_image"])
@@ -53,7 +59,9 @@ class Pure(unittest.TestCase):
 
 
 class Flow(T14.PostFlow):
+    """Tests of "flow" (test_prayer.py): 10 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: create makes the document once copies the text and opens the editor; create never overwrites your edits; create no edit does not start the editor; refresh moves everything and deletes nothing."""
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         super().setUp()
         self.cfg = self.cfg_post()  # prayer + three pictures made (2026-11-23)
         self.folder = Path(self.cfg.gospel_image_folder)
@@ -82,6 +90,7 @@ class Flow(T14.PostFlow):
         return self.folder / "2026-11-23-prayer-revised.md"
 
     def test_create_makes_the_document_once_copies_the_text_and_opens_the_editor(self):
+        """Checks: Create makes the document once copies the text and opens the editor."""
         code, out, err = self.prayer("create")
         self.assertEqual(code, 0, err)
         self.assertTrue(self.doc().exists())
@@ -97,6 +106,7 @@ class Flow(T14.PostFlow):
         self.assertIn("✔ USED", out)
 
     def test_create_never_overwrites_your_edits(self):
+        """Checks: Create never overwrites your edits."""
         self.prayer("create")
         self.doc().write_text("MY OWN TEXT\n\n![x](Lamb_1.jpg)\n")
         code, out, _ = self.prayer("create")
@@ -106,10 +116,12 @@ class Flow(T14.PostFlow):
         self.assertIn("MY OWN TEXT", [i for c, i in self.log if c == ["pbcopy"]][-1])
 
     def test_create_no_edit_does_not_start_the_editor(self):
+        """Checks: Create no edit does not start the editor."""
         self.prayer("create", no_edit=True)
         self.assertFalse([c for c, _ in self.log if c[:2] == ["open", "-a"]])
 
     def test_refresh_moves_everything_and_deletes_nothing(self):
+        """Checks: Refresh moves everything and deletes nothing."""
         self.prayer("create")
         old = sorted(p.name for p in self.folder.iterdir() if p.is_file())
         code, _, err = self.prayer("create", refresh=True)
@@ -120,6 +132,7 @@ class Flow(T14.PostFlow):
         self.assertTrue(all(n in moved or (self.folder / n).exists() for n in old))
 
     def test_image_makes_one_new_version_per_command_and_keeps_the_old_ones(self):
+        """Checks: Image makes one new version per command and keeps the old ones."""
         self.prayer("create")
         before = sorted(p.name for p in self.folder.glob("*.png"))
         names = []
@@ -141,6 +154,7 @@ class Flow(T14.PostFlow):
         self.assertIn("words without quotes", json.loads((self.folder / "2026-11-23-gospel.json").read_text())["image_version_prompts"][-1]["prompt"])
 
     def test_image_errors(self):
+        """Checks: Image errors."""
         self.assertEqual(self.prayer("image")[0], 2)
         self.assertEqual(self.prayer("website", "x")[0], 2)
         empty = self.tmp / "nothing"
@@ -150,6 +164,7 @@ class Flow(T14.PostFlow):
         self.assertIn("ml prayer create", err)
 
     def test_the_document_decides_what_website_posts(self):
+        """Checks: The document decides what website posts."""
         self.prayer("create")
         names = [p.name for p in sorted(self.folder.glob("Lamb*_1.png"))] or [Path(i).name for i in json.loads((self.folder / "2026-11-23-gospel.json").read_text())["images"]]
         first = names[0]
@@ -168,6 +183,7 @@ class Flow(T14.PostFlow):
         self.assertNotIn(f"/{first} ", uploaded + " ")
 
     def test_website_dry_run_and_missing_picture(self):
+        """Checks: Website dry run and missing picture."""
         self.prayer("create")
         code, _, err = self.prayer("website", dry_run=True, runner=self.recorder())
         self.assertEqual((code, self.cmds), (0, []))
@@ -177,6 +193,7 @@ class Flow(T14.PostFlow):
         self.assertIn("Nope_9.jpg", err)
 
     def test_facebook_uses_the_revised_text_without_pictures(self):
+        """Checks: Facebook uses the revised text without pictures."""
         self.prayer("create")
         self.doc().write_text(self.doc().read_text().replace("Blessed are the poor", "MY BETTER SENTENCE"))
         self.log.clear()
@@ -188,6 +205,7 @@ class Flow(T14.PostFlow):
         self.assertIn("MY BETTER SENTENCE", [i for c, i in self.log if c == ["pbcopy"]][0])
 
     def test_website_without_a_document_makes_one_from_the_prayer(self):
+        """Checks: Website without a document makes one from the prayer."""
         code, _, err = self.prayer("website", runner=self.recorder())
         self.assertEqual(code, 0, err)
         self.assertTrue(self.doc().exists())
@@ -195,7 +213,9 @@ class Flow(T14.PostFlow):
 
 
 class Merge(unittest.TestCase):
+    """Tests of "merge" (test_prayer.py): 2 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: the old favorites are retired only when untouched; the shipped favorites no longer have them."""
     def test_the_old_favorites_are_retired_only_when_untouched(self):
+        """Checks: The old favorites are retired only when untouched."""
         import sys
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
         import merge_conf
@@ -207,6 +227,7 @@ class Merge(unittest.TestCase):
         self.assertTrue(any("prayer_website" in l for l in log))
 
     def test_the_shipped_favorites_no_longer_have_them(self):
+        """Checks: The shipped favorites no longer have them."""
         root = Path(__file__).resolve().parent.parent
         for where in ("conf", "defaults"):
             self.assertNotIn("prayer_", (root / where / "favorites.json").read_text())
@@ -216,6 +237,7 @@ class Direct(unittest.TestCase):
     """Step 20.47: favorites marked "direct": true are words of their own."""
 
     def test_direct_favorites_are_rows_of_the_normal_search(self):
+        """Checks: Direct favorites are rows of the normal search."""
         cfg = M.load_config(support.REAL_CONFIG)
         rows = {i.id: i for i in M.build_items(cfg) if i.id.startswith("favorites:")}
         self.assertEqual(sorted(rows), ["favorites:antigravity", "favorites:bankinter", "favorites:facebook", "favorites:gmail", "favorites:openclaw", "favorites:shortcuts"])
@@ -227,15 +249,18 @@ class Direct(unittest.TestCase):
         self.assertEqual([m.item.id for m in M._search(cfg, "gmail")][:1], ["favorites:gmail"])
 
     def test_only_direct_ones_are_in_the_normal_search(self):
+        """Checks: Only direct ones are in the normal search."""
         cfg = M.load_config(support.REAL_CONFIG)
         self.assertNotIn("favorites:gemini", {i.id for i in M.build_items(cfg)})  # still `favorites gemini`
 
     def test_direct_must_be_true_or_false(self):
+        """Checks: Direct must be true or false."""
         import myexecute, myconfig
         with self.assertRaises(myconfig.ConfigError):
             myexecute.parse_execute([{"description": "x, y", "command": "true", "direct": "yes"}])
 
     def test_merge_marks_your_row_direct_only_when_it_has_no_direct_key(self):
+        """Checks: Merge marks your row direct only when it has no direct key."""
         import sys
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
         import merge_conf
@@ -248,6 +273,7 @@ class Direct(unittest.TestCase):
         self.assertEqual(mine[0]["command"], "mine")  # nothing else changed
 
     def test_merge_corrects_the_antigravity_command_only_when_untouched(self):
+        """Checks: Merge corrects the antigravity command only when untouched."""
         import sys
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
         import merge_conf
@@ -256,6 +282,7 @@ class Direct(unittest.TestCase):
         self.assertEqual([e["command"] for e in mine], ["open -a Gemini", "open -a Mine"])
 
     def test_copy_secrets_lengths_never_print_the_secret(self):
+        """Checks: Copy secrets lengths never print the secret."""
         import contextlib
         cfg = M.load_config(support.REAL_CONFIG)
         values = {"u": "alice", "p": "s3cr3t;pass"}

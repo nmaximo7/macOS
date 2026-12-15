@@ -26,6 +26,23 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Entry:
+    """One row of the command catalog: a command, how to use it in the launcher and in the terminal.
+
+    Create it with positional arguments in the order of the fields below, e.g.
+    Entry("weather", "the weather now", "weather", "ml run weather --yes", "Shown in the window.", "weather").
+    It is frozen (read-only) so a help screen can never change the catalog by accident.
+
+    Attributes:
+        word: what you type in the launcher; "" when the command exists only in the terminal.
+        summary: one line saying what the command does.
+        launcher: how to use it in the launcher window ("GUI" text shown by `help <word>`).
+        cli: the same thing in a terminal with `ml`; "" means launcher only.
+        text: the longer explanation (may be empty).
+        section: the part of conf/myconfiguration.json that changes this command (may be empty).
+
+    Used by: entries() below, myhelp.launcher_rows and the tests.
+    """
+
     # (the GUI / CLI / example lines are shown by `help <word>`; see EXAMPLES below)
     word: str  # what you type in the launcher (or "" when it is terminal only)
     summary: str  # one line
@@ -36,6 +53,19 @@ class Entry:
 
 
 def entries(config) -> list:
+    """Build the full list of command Entry objects, using the (possibly renamed) words of the config.
+
+    Args:
+        config: the loaded Config (myconfig.Config). Only its *_word attributes are read, such as
+            run_word, kill_word, help_word, secret_word. They are the words the user may rename in
+            the settings, so the help text always shows the words that really work.
+
+    Returns:
+        list of Entry, in the order `help launcher` shows them. A new list on every call.
+
+    Side effects:
+        none (pure).
+    """
     c = config
     return [
         Entry(c.run_word, "list and open applications", f"{c.run_word}   (all)   ·   {c.run_word} saf   ·   or just type part of a name",

@@ -185,6 +185,18 @@ def merge_favorites(mine: list, new: list, log: list) -> bool:
 
 
 def main(argv) -> int:
+    """Command line of merge_conf.py: bring the settings of your conf/ up to date with defaults/ without losing your changes.
+
+    Args:
+        argv: the arguments; `--dry-run` shows what would change and writes nothing.
+
+    Returns:
+        0 on success.
+
+    Side effects:
+        For myconfiguration.json, prompts.json and feeds.json (and the lists copied when missing): copies a file you do not have, adds the new
+        settings/rows, applies the CORRECTED and RETIRED maps only to rows that are still untouched; never overwrites a value you changed.
+    """
     dry = "--dry-run" in argv
     for name in ("myconfiguration.json", "prompts.json", "feeds.json"):
         mine_path, new_path = HERE / "conf" / name, HERE / "defaults" / name

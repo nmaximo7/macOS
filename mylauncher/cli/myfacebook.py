@@ -51,6 +51,15 @@ def facebook_text(g: dict) -> str:
 
 
 def copy_to_clipboard(text: str, runner) -> bool:
+    """Copy text to the macOS clipboard with `pbcopy`.
+
+    Args:
+        text: what to copy (given as the program's input, not as an argument).
+        runner: runs commands, accepts (command, input_text).
+
+    Returns:
+        True if pbcopy succeeded, False if it failed or does not exist (not a Mac).
+    """
     try:
         return runner(["pbcopy"], text).returncode == 0  # the text is passed as the program's INPUT, not as an argument
     except FileNotFoundError:  # not a Mac
@@ -58,6 +67,14 @@ def copy_to_clipboard(text: str, runner) -> bool:
 
 
 def load_playwright():
+    """Import Playwright only when needed.
+
+    Returns:
+        The `sync_playwright` function.
+
+    Raises:
+        FacebookError: Playwright is not installed (the message gives the pip and playwright install commands for the launcher's venv).
+    """
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -102,6 +119,25 @@ def fill_post(page, text: str, images: list, keyboard_paste: bool = True) -> str
 
 
 def run(config, g: dict, images: list, runner, ask=input, out=None, sync_playwright=None, dry_run: bool = False, copy_only: bool = False, text: str = "") -> int:
+    """Prepare the Facebook post and, unless told otherwise, fill it in the browser. YOU press Post.
+
+    Args:
+        config: the Config (facebook_* settings).
+        g: the day's prayer data (used for the text when `text` is empty).
+        images: picture paths to attach.
+        runner: runs commands (pbcopy).
+        ask: how to wait for you (default input(); tests pass a fake).
+        out: where to print progress (default stderr).
+        sync_playwright: the Playwright entry (tests pass a fake).
+        dry_run, copy_only: True = copy the text to the clipboard only, never open the browser.
+        text: the post text; "" = built from `g`. `ml prayer facebook` passes your revised text.
+
+    Returns:
+        0 (problems raise FacebookError from the helpers).
+
+    Side effects:
+        Clipboard; opens a browser and types into Facebook; waits for Enter twice (sign in; read and press Post). Never posts by itself.
+    """
     import sys
     out = out or sys.stderr
     text = text or facebook_text(g)  # `ml prayer facebook` passes the text of YOUR revised document

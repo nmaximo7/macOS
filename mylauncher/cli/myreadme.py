@@ -76,6 +76,19 @@ def read(folder, name: str = "README.md") -> tuple:
 
 
 def block(entries: dict, model: str, stamp: float) -> str:
+    """Build the managed block of the README.md that remembers image descriptions.
+
+    Args:
+        entries: {picture file name: description}; written sorted by name, each description squeezed to one line.
+        model: the model that wrote them (shown as "Model: ...", used later to decide if an answer is still fresh).
+        stamp: Unix time of the update (shown as "Updated: ...").
+
+    Returns:
+        The text from the START marker to the END marker, ready to be put in the README (the rest of the README is never touched).
+
+    Side effects:
+        None (pure).
+    """
     lines = [START, "## Image descriptions", f"Updated: {time.strftime(STAMP, time.localtime(stamp))}", f"Model: {model}", ""]
     lines += [f"- `{name}`: {one_line(entries[name])}" for name in sorted(entries)]
     lines.append(END)

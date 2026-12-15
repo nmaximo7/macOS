@@ -82,6 +82,14 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def print_permissions() -> None:
+    """Print the macOS permission report (one line per permission, with a status symbol) to the terminal / log.
+
+    Why: when the hotkey does nothing, the cause is almost always a missing permission (Accessibility, Input Monitoring).
+    Used by keys_test, hotkey_test and run (so the log of a login start shows the permissions).
+
+    Side effects:
+        Prints one line per entry of myhotkey.permission_report() to stdout.
+    """
     for symbol, text in permission_report():
         print(f" {symbol} {text}")
 
@@ -114,6 +122,11 @@ def timer_test(config) -> int:
     start = time.time()
 
     def step():
+        """Redraw the test timer once, then schedule the next redraw (called by timer_test and by root.after).
+
+        Counts down 6 seconds, then passes an empty timer list (the timer "vanishes" and the confetti starts), and closes
+        the hidden root 10 seconds later, which ends root.mainloop().
+        """
         left = 6 - (time.time() - start)
         display.update([{"id": "test", "remaining": left}] if left > 0 else [], time.time())
         if left > -10:
@@ -163,6 +176,24 @@ def hotkey_test(config) -> int:
 
 
 def run(config, config_path, show: bool, keep_old: bool = False) -> int:
+    """Run the real launcher: lock, window, hotkey, menu bar icon, timers; block in Tk's main loop until quit.
+
+    Args:
+        config: the loaded Config (from myconfig.load_config).
+        config_path: Path of the settings file; given to the Engine so searches use the same file.
+        show: True = show the window right at start (handy without the hotkey).
+        keep_old: False (default) = this newest copy stops the older copies and takes over; True = if another copy
+            is running, this one ends instead.
+
+    Returns:
+        Exit code for the shell: 0 = normal end (or "already running" with keep_old), 1 = tkinter missing or the
+        old copy could not be replaced.
+
+    Side effects:
+        Creates/locks app.lock next to the usage file; may send SIGTERM/SIGKILL to old copies; installs a SIGTERM handler;
+        starts the hotkey thread, a menu bar icon (macOS) and repeating Tk jobs; prints progress to stdout/stderr (the log).
+        Note: only tested by reading on Linux; the Tk/macOS parts were never run on a real Mac by the author of this docstring.
+    """
     try:
         import tkinter as tk
     except ImportError:
@@ -196,7 +227,16 @@ def run(config, config_path, show: bool, keep_old: bool = False) -> int:
 
     # A SIGNAL is a message the operating system sends to a program (SIGTERM = "please end"). signal.signal(SIGTERM, function) says which function to call.
     # os._exit(0) leaves IMMEDIATELY, without clean-up: right when the Mac is shutting down, or `kill` is used. Exit code 0 = "finished normally".
-    def quit_now(signum, frame):  # `kill`, a newer copy of the launcher, launchd at shutdown: leave at once and CLEANLY (exit 0: launchd does not restart it)
+    def quit_now(signum, frame):
+        """Handle SIGTERM: log it and end the process at once with exit code 0.
+
+        Args:
+            signum: the signal number (Python passes it; 15 for SIGTERM).
+            frame: the interrupted stack frame (Python passes it; not used).
+
+        Side effects:
+            Prints a line, then os._exit(0): no clean-up runs (no atexit, no finally).
+        """  # `kill`, a newer copy of the launcher, launchd at shutdown: leave at once and CLEANLY (exit 0: launchd does not restart it)
         print(f"[app] signal {signum}: leaving", flush=True)
         os._exit(0)
 
@@ -214,6 +254,13 @@ def run(config, config_path, show: bool, keep_old: bool = False) -> int:
     leaving = {"now": False}
 
     def power_off_started() -> None:
+        """Leave immediately because macOS announced a restart, shutdown or logout.
+
+        Called by mypoweroff's observer (see mypoweroff.watch) when macOS sends that notification.
+
+        Side effects:
+            Sets leaving["now"] = True (read by the Quit handler in protect_from_closing), then os._exit(0).
+        """
         print("[app] the Mac is restarting / shutting down / logging out: leaving at once", flush=True)
         leaving["now"] = True
         os._exit(0)  # no clean-up needed, and nothing may delay the restart
@@ -287,6 +334,12 @@ def run(config, config_path, show: bool, keep_old: bool = False) -> int:
     root.after(1000, tick)
 
     def poll() -> None:
+        """Handle all waiting messages from the hotkey and menu bar threads, then schedule itself again.
+
+        Called by root.after every POLL_MS (100 ms) in the main thread, the only thread allowed to touch Tk.
+        "quit" stops the main loop (and ends the chain); any other message ("toggle") shows/hides the window.
+        An error while handling a message is logged and the window hidden, but the polling continues.
+        """
         # Empty the queue completely each time (while True ... break on Empty). get_nowait raises queue.Empty instead of waiting, so we never block.
         while True:
             try:
@@ -336,10 +389,20 @@ def protect_from_closing(root, window, log=print, may_quit=lambda: False) -> Non
     the "quit" Apple event. Both are answered here: logged, and ignored.
     """
     def ignore_close():
+        """Answer the window's close button (Tk calls it for WM_DELETE_WINDOW): log it and hide the window instead of ending."""
         log("[app] a request to CLOSE the window was ignored (the window is hidden instead)")
         window.hide()
 
     def ignore_quit(*_):
+        """Answer the macOS "quit" Apple event (Command+Q, Dock menu > Quit), which Tk calls through ::tk::mac::Quit.
+
+        Args:
+            *_: any arguments Tk passes; ignored.
+
+        Side effects:
+            Normally only logs that the request was ignored. If may_quit() says the Mac is restarting / shutting down,
+            it calls root.quit() so the program does not hold the restart back.
+        """
         if may_quit():  # the Mac is restarting / shutting down / logging out: do not be the one that says "no"
             log("[app] a QUIT request from macOS during a restart / shutdown: leaving")
             root.quit()
@@ -358,6 +421,12 @@ def log_exit_calls() -> None:
 
     # An AUDIT HOOK is a function Python calls for sensitive events (opening files, exiting...). We only care about "sys.exit": print who called it.
     def hook(event, args):
+        """Audit hook: Python calls it for every audit event; we react only to "sys.exit" and print the call stack.
+
+        Args:
+            event: name of the audit event, e.g. "sys.exit".
+            args: the event's arguments; for "sys.exit" args[0] is the exit code or message.
+        """
         if event == "sys.exit":
             print(f"[app] sys.exit({args[0]!r}) called from:\n{''.join(traceback.format_stack(limit=12))}", flush=True)
 
@@ -384,6 +453,18 @@ def enable_stack_dumps() -> None:
 
 
 def main(argv=None) -> int:
+    """Entry point: read the options and the settings, switch on the safety nets, then run ONE job.
+
+    Args:
+        argv: list of command-line words without the program name; None = use sys.argv (the normal case, tests pass a list).
+
+    Returns:
+        Exit code for sys.exit: 2 = the settings file is wrong (message printed), otherwise the job's code
+        (0 = ok, non-zero = problem). The job is --keys, --toast-test, --timer-test, --hotkey-test or the real launcher (run).
+
+    Side effects:
+        Reads the settings file; enables faulthandler and the sys.exit audit hook (see enable_stack_dumps, log_exit_calls).
+    """
     args = make_parser().parse_args(argv)
     config_path = find_config_path(args.config)
     try:

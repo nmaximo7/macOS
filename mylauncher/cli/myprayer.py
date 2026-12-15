@@ -48,6 +48,17 @@ def split_prayers(text: str) -> list:
 
 
 def load_prayers(path) -> list:
+    """Read the file of prayers (the opening or closing prayers) and split it.
+
+    Args:
+        path: a text file with prayers separated by a line containing only `---`.
+
+    Returns:
+        The list of prayers (strings).
+
+    Raises:
+        PrayerError: the file is missing/unreadable or contains no prayer (the message says how the file must look).
+    """
     try:
         prayers = split_prayers(Path(path).read_text(encoding="utf-8"))
     except OSError:  # file missing, unreadable... `from None` hides the technical OSError: the person gets only our sentence
@@ -82,6 +93,18 @@ def ask_model(config, prompt: str, opener, spawn, sleep) -> str:
 
 
 def prompt_for(prompts: dict, name: str):
+    """Get one named prompt from the prompts file.
+
+    Args:
+        prompts: the dict loaded from prompts.json.
+        name: the entry wanted, e.g. "gospel_reflection".
+
+    Returns:
+        The prompt (str or list of lines, as stored).
+
+    Raises:
+        PrayerError: there is no such entry (advises `python merge_conf.py`).
+    """
     if name not in prompts:
         raise PrayerError(f"the prompts file has no '{name}' entry (copy it from defaults/prompts.json: python merge_conf.py)")
     return prompts[name]
@@ -117,6 +140,14 @@ def compose(config, gospel: dict, opener, spawn, sleep, err=None) -> dict:
 
 
 def _text(prompt) -> str:
+    """Turn a prompt into one text.
+
+    Args:
+        prompt: a string, or a list of lines (prompts.json allows both).
+
+    Returns:
+        The text; a list is joined with newlines.
+    """
     return "\n".join(prompt) if isinstance(prompt, list) else str(prompt)
 
 
@@ -255,6 +286,15 @@ def render_html(g: dict, title: str = "Daily Gospel") -> str:
 # Three files per day, named by the date: 2026-11-26-gospel-prayer.md (Markdown), -gospel.json (the data), -gospel-prayer.html (the page).
 # The .json is the "memory": if it exists and is complete, `ml daily-gospel` does not ask the model again.
 def day_files(folder, day: str) -> dict:
+    """Name the three files of one day's prayer.
+
+    Args:
+        folder: the gospel folder (setting gospel.image_folder); "~" is expanded.
+        day: the date as "YYYY-MM-DD".
+
+    Returns:
+        {"md": DAY-gospel-prayer.md, "json": DAY-gospel.json, "html": DAY-gospel-prayer.html}, as Paths. Nothing is created.
+    """
     folder = Path(folder).expanduser()
     return {"md": folder / f"{day}-gospel-prayer.md", "json": folder / f"{day}-gospel.json", "html": folder / f"{day}-gospel-prayer.html"}
 
@@ -271,10 +311,29 @@ def load_day(folder, day: str):
 # prayer_done: complete = opening AND closing AND at least one reflection question AND no notes (a note means something failed, so it is worth retrying).
 # `bool(data) and ...` : `and` stops at the first false part, so data.get is never called on None.
 def prayer_done(data) -> bool:
+    """Tell whether a saved day already has a complete prayer.
+
+    Args:
+        data: the saved day (dict) or None.
+
+    Returns:
+        True if opening, closing and at least one reflection paragraph exist and there are no "notes" (problems) recorded; False otherwise,
+        so an incomplete prayer is made again.
+    """
     return bool(data) and bool(data.get("opening")) and bool(data.get("closing")) and len(data.get("reflection") or []) >= 1 and not data.get("notes")
 
 
 def images_done(data, folder, count: int) -> bool:
+    """Tell whether the pictures of a saved day are all there.
+
+    Args:
+        data: the saved day (dict) or None.
+        folder: unused (kept so callers pass the same arguments as for the other checks).
+        count: how many pictures are wanted.
+
+    Returns:
+        True if at least `count` picture paths are recorded and every one of those files exists.
+    """
     images = [Path(i) for i in (data or {}).get("images") or []]
     return len(images) >= count and all(i.exists() for i in images)
 

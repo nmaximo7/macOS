@@ -17,12 +17,15 @@ HAVE_BASH = shutil.which("bash") is not None
 
 @unittest.skipUnless(HAVE_BASH, "bash needed")
 class InventoryIsReadOnly(unittest.TestCase):
+    """Tests of "inventory is read only" (test_migration.py): 9 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: syntax; no command that changes anything; runs in a fake home writes only its report and never leaks secret values; files in stow local ignore are not reported missing."""
     def test_syntax(self):
+        """Checks: Syntax."""
         r = subprocess.run(["bash", "-n", str(INVENTORY)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_no_command_that_changes_anything(self):
         # Static check of the CODE (comments removed): the script must not contain any of these.
+        """Checks: No command that changes anything."""
         code = "\n".join(line for line in INVENTORY.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#"))
         # A command word counts only where a command can START (line start, after ; & | ( or $( ), so the
         # explanatory text inside note "..." strings does not trigger it.
@@ -36,6 +39,7 @@ class InventoryIsReadOnly(unittest.TestCase):
         self.assertEqual(hits, [], "inventory.sh must stay read-only; found: " + ", ".join(hits))
 
     def test_runs_in_a_fake_home_writes_only_its_report_and_never_leaks_secret_values(self):
+        """Checks: Runs in a fake home writes only its report and never leaks secret values."""
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             repo = home / "macOS"
@@ -76,6 +80,7 @@ class InventoryIsReadOnly(unittest.TestCase):
 
     def test_files_in_stow_local_ignore_are_not_reported_missing(self):
         # Found on the real report of 2026-11-30: code/vs-code-extensions.txt is MEANT not to be linked.
+        """Checks: Files in stow local ignore are not reported missing."""
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             pkg = home / "macOS" / "code"
@@ -90,6 +95,7 @@ class InventoryIsReadOnly(unittest.TestCase):
     @unittest.skipUnless(HAVE_GIT, "git needed")
     def test_deny_by_default_is_judged_by_a_file_inside_an_allowed_folder(self):
         # Found on the real report: a new TOP-LEVEL name is ignored on purpose, that is not a problem.
+        """Checks: Deny by default is judged by a file inside an allowed folder."""
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             repo = home / "macOS"
@@ -106,6 +112,7 @@ class InventoryIsReadOnly(unittest.TestCase):
             self.assertIn("PROBLEM: a new file inside scripts/ would be IGNORED", text)
 
     def test_syncthing_default_folder_is_skipped_and_git_credentials_never_read(self):
+        """Checks: Syncthing default folder is skipped and git credentials never read."""
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             cfg = home / "Library" / "Application Support" / "Syncthing"
@@ -120,6 +127,7 @@ class InventoryIsReadOnly(unittest.TestCase):
             self.assertNotIn("SECRETTOKENVALUE", text)
 
     def test_openclaw_section_lists_names_and_versions_but_never_contents(self):
+        """Checks: Openclaw section lists names and versions but never contents."""
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             oc = home / ".openclaw"
@@ -146,6 +154,7 @@ class InventoryIsReadOnly(unittest.TestCase):
                 self.assertNotIn(leaked, text)  # ...but never anything inside it
 
     def test_the_secret_scan_warns(self):
+        """Checks: The secret scan warns."""
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             (home / ".config" / "mylauncher").mkdir(parents=True)
@@ -157,16 +166,19 @@ class InventoryIsReadOnly(unittest.TestCase):
             self.assertIn("WARNING", r.stdout)
 
     def test_bad_option(self):
+        """Checks: Bad option."""
         r = subprocess.run(["bash", str(INVENTORY), "--nope"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)
 
 
 @unittest.skipUnless(HAVE_GIT, "git needed")
 class GitignoreTemplate(unittest.TestCase):
+    """Tests of "gitignore template" (test_migration.py): 2 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: deny by default with an allow list and a safety net; template lists every folder the guide says the repo has."""
     def ignored(self, repo, path):
         return subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", "--", path]).returncode == 0
 
     def test_deny_by_default_with_an_allow_list_and_a_safety_net(self):
+        """Checks: Deny by default with an allow list and a safety net."""
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             subprocess.run(["git", "init", "-q", str(repo)], check=True)
@@ -192,6 +204,7 @@ class GitignoreTemplate(unittest.TestCase):
                 self.assertNotIn(private, added.replace(".env.example", ""))
 
     def test_template_lists_every_folder_the_guide_says_the_repo_has(self):
+        """Checks: Template lists every folder the guide says the repo has."""
         text = TEMPLATE.read_text(encoding="utf-8")
         for name in ("Espanso", "aerospace", "btop", "code", "continue", "ghostty", "git", "launchagents", "mylauncher", "myPython", "scripts", "ssh", "zsh"):
             self.assertIn(f"!/{name}/", text)
@@ -201,6 +214,7 @@ class GitignoreTemplate(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_BASH, "bash needed")
 class AfterBrew(unittest.TestCase):
+    """Tests of "after brew" (test_migration.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: dry run installs nothing; run installs only what is missing; refuses when the disk is too small and when ollama is off; the shipped list and script are sane."""
     SCRIPT = ROOT / "migration" / "after-brew.sh"
 
     def fake_bin(self, tmp, uv_has="", ollama_has="", ollama_running=True):
@@ -229,6 +243,7 @@ if [ "$1" = "list" ]; then printf 'NAME ID SIZE MODIFIED\n'; printf '%s\n' '{oll
         return subprocess.run(["bash", str(self.SCRIPT), "--list", str(lst), *args], capture_output=True, text=True, env=env, timeout=60)
 
     def test_dry_run_installs_nothing(self):
+        """Checks: Dry run installs nothing."""
         with tempfile.TemporaryDirectory() as tmp:
             bindir, log = self.fake_bin(tmp)
             r = self.run_script(tmp, bindir, "uv-tool mflux\nollama m1:1b 1\nmanual Do this by hand\n")
@@ -242,6 +257,7 @@ if [ "$1" = "list" ]; then printf 'NAME ID SIZE MODIFIED\n'; printf '%s\n' '{oll
             self.assertNotIn("pull", calls)
 
     def test_run_installs_only_what_is_missing(self):
+        """Checks: Run installs only what is missing."""
         with tempfile.TemporaryDirectory() as tmp:
             bindir, log = self.fake_bin(tmp, uv_has="mflux v0.24.0", ollama_has="have:1b 1 GB now")
             r = self.run_script(tmp, bindir, "uv-tool mflux\nuv-tool ruff\nollama have:1b 1\nollama new:1b 1\n", "--run")
@@ -255,6 +271,7 @@ if [ "$1" = "list" ]; then printf 'NAME ID SIZE MODIFIED\n'; printf '%s\n' '{oll
             self.assertIn("already downloaded", r.stdout)
 
     def test_refuses_when_the_disk_is_too_small_and_when_ollama_is_off(self):
+        """Checks: Refuses when the disk is too small and when ollama is off."""
         with tempfile.TemporaryDirectory() as tmp:
             bindir, log = self.fake_bin(tmp)
             r = self.run_script(tmp, bindir, "ollama huge:1t 99999999\n", "--run")
@@ -267,6 +284,7 @@ if [ "$1" = "list" ]; then printf 'NAME ID SIZE MODIFIED\n'; printf '%s\n' '{oll
             self.assertNotIn("pull", log.read_text())
 
     def test_the_shipped_list_and_script_are_sane(self):
+        """Checks: The shipped list and script are sane."""
         self.assertEqual(subprocess.run(["bash", "-n", str(self.SCRIPT)]).returncode, 0)
         text = (ROOT / "migration" / "after-brew.list").read_text(encoding="utf-8")
         for needed in ("uv-tool  mflux", "qwen3.8:27b", "qwen3.6:27b", "nomic-embed-text:latest", "manual   OpenClaw"):
@@ -280,15 +298,19 @@ if [ "$1" = "list" ]; then printf 'NAME ID SIZE MODIFIED\n'; printf '%s\n' '{oll
 
 
 class StignoreTemplate(unittest.TestCase):
+    """Tests of "stignore template" (test_migration.py): 3 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: ignores the environments and junk; nothing dangerous is active; every line is a comment or a plain pattern."""
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         self.lines = (ROOT / "migration" / "stignore.template").read_text(encoding="utf-8").splitlines()
         self.active = [l for l in self.lines if l.strip() and not l.startswith("//")]
 
     def test_ignores_the_environments_and_junk(self):
+        """Checks: Ignores the environments and junk."""
         for must in (".venv", "venv", "node_modules", "__pycache__", "*.pyc", ".DS_Store"):
             self.assertIn(must, self.active)
 
     def test_nothing_dangerous_is_active(self):
+        """Checks: Nothing dangerous is active."""
         self.assertNotIn(".git", self.active, ".git is an OPTIONAL decision: it must stay commented")
         self.assertNotIn("/tools", self.active)
         self.assertFalse([l for l in self.active if "(?d)" in l], "(?d) can delete files: never in the template")
@@ -297,19 +319,24 @@ class StignoreTemplate(unittest.TestCase):
             self.assertNotIn(folder, " ".join(self.active), f"{folder} holds data that must keep syncing")
 
     def test_every_line_is_a_comment_or_a_plain_pattern(self):
+        """Checks: Every line is a comment or a plain pattern."""
         for l in self.active:
             self.assertFalse(l.startswith(" "), repr(l))
             self.assertNotIn("//", l)
 
 
 class GuideStaysTrue(unittest.TestCase):
+    """Tests of "guide stays true" (test_migration.py): 23 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: registered in the docs index; every step of part a has the same shape; part b6 steps have a check and the brew 7 fix is documented; part b7 steps have a check and ssh is the answer to the push problem."""
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         self.doc = (ROOT / "docs" / "migration.md").read_text(encoding="utf-8")
 
     def test_registered_in_the_docs_index(self):
+        """Checks: Registered in the docs index."""
         self.assertIn("migration.md", (ROOT / "docs" / "README.md").read_text(encoding="utf-8"))
 
     def test_every_step_of_part_a_has_the_same_shape(self):
+        """Checks: Every step of part a has the same shape."""
         steps = re.findall(r"^### (A\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"A{i}" for i in range(0, 13)])
         a = self.doc.split("## Part A")[1].split("## Part B")[0]
@@ -319,6 +346,7 @@ class GuideStaysTrue(unittest.TestCase):
                 self.assertIn("**Check", block, "step without a Check: " + title)
 
     def test_part_b6_steps_have_a_check_and_the_brew_7_fix_is_documented(self):
+        """Checks: Part b6 steps have a check and the brew 7 fix is documented."""
         steps = re.findall(r"^### (B6\.\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"B6.{i}" for i in range(1, 8)])
         b6 = self.doc.split("## Part B6")[1].split("## Part B7")[0]
@@ -328,6 +356,7 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertIn("Homebrew 7", self.doc)
 
     def test_part_b7_steps_have_a_check_and_ssh_is_the_answer_to_the_push_problem(self):
+        """Checks: Part b7 steps have a check and ssh is the answer to the push problem."""
         steps = re.findall(r"^### (B7\.\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"B7.{i}" for i in range(1, 8)])
         b7 = self.doc.split("## Part B7")[1].split("### Decisions on record")[0]
@@ -343,6 +372,7 @@ class GuideStaysTrue(unittest.TestCase):
             self.assertTrue((ROOT / "migration" / name).is_file())
 
     def test_part_b9_documents_the_profile_incident_and_has_a_check_everywhere(self):
+        """Checks: Part b9 documents the profile incident and has a check everywhere."""
         steps = re.findall(r"^### (B9\.\d+b?)\.", self.doc, flags=re.M)
         self.assertEqual(steps, ["B9.0", "B9.1", "B9.1b", "B9.2", "B9.3", "B9.4", "B9.5", "B9.6"])
         b9 = self.doc.split("## Part B9")[1].split("## Part B10")[0]
@@ -357,6 +387,7 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertGreaterEqual(self.doc.count("check-before-push.sh"), 5)
 
     def test_inventory_names_the_startup_file_that_mentions_openclaw_without_printing_it(self):
+        """Checks: Inventory names the startup file that mentions openclaw without printing it."""
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             (home / ".zprofile").write_text('# x\nexport PATH="/h/.openclaw/bin:$PATH"\nexport OPENCLAW_TOKEN=supersecretvalue123\n')
@@ -367,6 +398,7 @@ class GuideStaysTrue(unittest.TestCase):
             self.assertNotIn("supersecretvalue123", report + r.stdout + r.stderr)
 
     def test_part_b10_documents_the_openclaw_rebuild_kit(self):
+        """Checks: Part b10 documents the openclaw rebuild kit."""
         steps = re.findall(r"^### (B10\.\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"B10.{i}" for i in range(1, 5)])
         b10 = self.doc.split("## Part B10")[1].split("## Part C —")[0]
@@ -377,6 +409,7 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertTrue((ROOT / "migration" / "openclaw-rebuild.sh").is_file())
 
     def test_parts_c_to_f_are_written_with_a_check_in_every_step(self):
+        """Checks: Parts c to f are written with a check in every step."""
         for letter, count in (("C", 14), ("D", 9), ("E", 1), ("F", 5)):
             steps = re.findall(rf"^### ({letter}\d+)\.", self.doc, flags=re.M)
             self.assertEqual(steps, [f"{letter}{i}" for i in range(1, count + 1)], letter)
@@ -387,6 +420,7 @@ class GuideStaysTrue(unittest.TestCase):
                 self.assertIn("**Check", block, "step without a Check: " + block.splitlines()[0])
 
     def test_parts_c_to_f_keep_the_decisions_and_the_safety_rules(self):
+        """Checks: Parts c to f keep the decisions and the safety rules."""
         c_to_f = self.doc.split("## Part C —")[1].split("## Part G —")[0]
         for phrase in ("Account name", "exactly `nmaximo7`", "Not Now", "Create a recovery key", "fdesetup status", "macOS-new",
                        "xcode-select --install", "less ~/brew-install.sh", "brew shellenv", "brew doctor", "passwords.kdbx", "shasum -a 256",
@@ -397,6 +431,7 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertNotIn("git reset --hard", c_to_f)
 
     def test_parts_g_and_h_clone_first_then_brewfile_and_record_the_git_decision(self):
+        """Checks: Parts g and h clone first then brewfile and record the git decision."""
         for letter, count in (("G", 4), ("H", 5)):
             steps = re.findall(rf"^### ({letter}\d+)\.", self.doc, flags=re.M)
             self.assertEqual(steps, [f"{letter}{i}" for i in range(1, count + 1)], letter)
@@ -412,12 +447,14 @@ class GuideStaysTrue(unittest.TestCase):
             self.assertIn(phrase, h)
 
     def test_c8_corrects_the_keepassxc_claim(self):
+        """Checks: C8 corrects the keepassxc claim."""
         c8 = self.doc.split("### C8.")[1].split("### C9.")[0]
         self.assertIn("Correction of 2026-12-02", c8)
         self.assertIn("cp -pL", c8)
         self.assertNotIn("(it travels by hand)", self.doc)
 
     def test_part_i_documents_stow_with_the_safety_rules(self):
+        """Checks: Part i documents stow with the safety rules."""
         steps = re.findall(r"^### (I\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"I{i}" for i in range(1, 8)])
         part = self.doc.split("## Part I —")[1].split("## Part J —")[0]
@@ -429,6 +466,7 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertTrue((ROOT / "migration" / "stow-prepare.sh").is_file())
 
     def test_part_o_verifies_and_retires_safely(self):
+        """Checks: Part o verifies and retires safely."""
         steps = re.findall(r"^### (O\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"O{i}" for i in range(1, 8)])
         part = self.doc.split("## Part O —")[1].split("## The map of the parts")[0]
@@ -443,6 +481,7 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertNotIn("sudo", part)
 
     def test_part_n_rehearsal_has_safety_rules_and_cleanup(self):
+        """Checks: Part n rehearsal has safety rules and cleanup."""
         steps = re.findall(r"^### (N\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"N{i}" for i in range(1, 9)])
         part = self.doc.split("## Part N —")[1].split("## Part O —")[0]
@@ -455,6 +494,7 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertNotIn("sudo", part)
 
     def test_part_m_secrets_are_never_typed_on_the_command_line(self):
+        """Checks: Part m secrets are never typed on the command line."""
         steps = re.findall(r"^### (M\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"M{i}" for i in range(1, 8)])
         part = self.doc.split("## Part M —")[1].split("## Part N —")[0]
@@ -467,6 +507,7 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertNotIn("rm -rf", part)
 
     def test_part_l_syncthing_is_receive_only_and_never_reverts(self):
+        """Checks: Part l syncthing is receive only and never reverts."""
         steps = re.findall(r"^### (L\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"L{i}" for i in range(1, 10)])
         part = self.doc.split("## Part L —")[1].split("## Part M —")[0]
@@ -479,6 +520,7 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertNotIn("rm -rf", part)
 
     def test_part_k_new_ssh_key_never_copies_the_old_one(self):
+        """Checks: Part k new ssh key never copies the old one."""
         steps = re.findall(r"^### (K\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"K{i}" for i in range(1, 8)])
         part = self.doc.split("## Part K —")[1].split("## Part L —")[0]
@@ -492,6 +534,7 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertIn("Only on the NEW Mac", self.doc.split("## Part J —")[1].split("## Part K —")[0])
 
     def test_part_j_oh_my_zsh_keeps_the_zshrc(self):
+        """Checks: Part j oh my zsh keeps the zshrc."""
         steps = re.findall(r"^### (J\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"J{i}" for i in range(1, 6)])
         part = self.doc.split("## Part J —")[1].split("## Part K —")[0]
@@ -504,11 +547,13 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertNotIn("rm -rf", part)
 
     def test_b9_6_openclaw_app_cask_without_force(self):
+        """Checks: B9 6 openclaw app cask without force."""
         b96 = self.doc.split("### B9.6.")[1].split("---")[0]
         for phrase in ("brew install --cask --adopt openclaw", 'cask "openclaw"', "do **not** add `--force`", "**Check"):
             self.assertIn(phrase, b96)
 
     def test_part_b8_steps_have_a_check_and_record_the_decisions(self):
+        """Checks: Part b8 steps have a check and record the decisions."""
         steps = re.findall(r"^### (B8\.\d+)\.", self.doc, flags=re.M)
         self.assertEqual(steps, [f"B8.{i}" for i in range(1, 6)])
         b8 = self.doc.split("## Part B8")[1].split("## Part B9")[0]
@@ -522,15 +567,18 @@ class GuideStaysTrue(unittest.TestCase):
         self.assertIn("Attach the file", b8)
 
     def test_the_brewfile_lines_of_b6_2_cover_what_mylauncher_needs(self):
+        """Checks: The brewfile lines of b6 2 cover what mylauncher needs."""
         for needed in ('brew "python@3.13"', 'brew "python-tk@3.13"', 'brew "terminal-notifier"', 'brew "hugo"'):
             self.assertIn(needed, self.doc)
 
     def test_the_files_the_guide_names_exist(self):
+        """Checks: The files the guide names exist."""
         self.assertTrue(INVENTORY.is_file() and TEMPLATE.is_file())
         self.assertIn("migration/inventory.sh", self.doc)
         self.assertIn("migration/gitignore.template", self.doc)
 
     def test_the_dangerous_commands_are_warned_about(self):
+        """Checks: The dangerous commands are warned about."""
         self.assertIn("Do not run** `brew bundle dump --force`", self.doc)
         self.assertIn("you must never add `--force` here", self.doc)
         self.assertIn("Never `stow --adopt`", self.doc)
@@ -567,16 +615,19 @@ class CheckBeforePush(unittest.TestCase):
         return work
 
     def test_syntax_and_help(self):
+        """Checks: Syntax and help."""
         self.assertEqual(subprocess.run(["bash", "-n", str(CHECKER)]).returncode, 0)
         r = subprocess.run(["bash", str(CHECKER), "--help"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0)
         self.assertIn("USAGE", r.stdout)
 
     def test_not_a_repository_is_exit_2(self):
+        """Checks: Not a repository is exit 2."""
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(self.run_check(tmp).returncode, 2)
 
     def test_clean_repo_is_ok(self):
+        """Checks: Clean repo is ok."""
         with tempfile.TemporaryDirectory() as tmp:
             work = self.make_pair(tmp)
             (work / "a.py").write_text("print(1)")
@@ -586,6 +637,7 @@ class CheckBeforePush(unittest.TestCase):
             self.assertIn("RESULT: OK", r.stdout)
 
     def test_unpushed_browser_profile_stops(self):
+        """Checks: Unpushed browser profile stops."""
         with tempfile.TemporaryDirectory() as tmp:
             work = self.make_pair(tmp)
             prof = work / "myPython" / "facebook-browser-profile" / "Default"
@@ -601,6 +653,7 @@ class CheckBeforePush(unittest.TestCase):
             self.assertNotIn("ok.py   (", r.stdout)
 
     def test_history_counts_even_if_the_next_commit_deleted_the_file(self):
+        """Checks: History counts even if the next commit deleted the file."""
         with tempfile.TemporaryDirectory() as tmp:
             work = self.make_pair(tmp)
             (work / "id_ed25519").write_text("x")
@@ -609,6 +662,7 @@ class CheckBeforePush(unittest.TestCase):
             self.assertEqual(self.run_check(work).returncode, 1)
 
     def test_fix_with_soft_reset_makes_it_pass(self):
+        """Checks: Fix with soft reset makes it pass."""
         with tempfile.TemporaryDirectory() as tmp:
             work = self.make_pair(tmp)
             d = work / "myPython" / "x-browser-profile"
@@ -622,6 +676,7 @@ class CheckBeforePush(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout)
 
     def test_staged_secret_by_content_never_prints_the_secret(self):
+        """Checks: Staged secret by content never prints the secret."""
         with tempfile.TemporaryDirectory() as tmp:
             work = self.make_pair(tmp)
             secret = "AKIA" + "ABCDEFGHIJKLMNOP"
@@ -633,6 +688,7 @@ class CheckBeforePush(unittest.TestCase):
             self.assertNotIn(secret, r.stdout + r.stderr)
 
     def test_big_file_and_env_example_allowed(self):
+        """Checks: Big file and env example allowed."""
         with tempfile.TemporaryDirectory() as tmp:
             work = self.make_pair(tmp)
             (work / ".env.example").write_text("TOKEN=\n")
@@ -645,6 +701,7 @@ class CheckBeforePush(unittest.TestCase):
             self.assertIn("bigger than", r.stdout)
 
     def test_never_changes_the_repository(self):
+        """Checks: Never changes the repository."""
         with tempfile.TemporaryDirectory() as tmp:
             work = self.make_pair(tmp)
             (work / "Cookies").write_text("x")
@@ -654,6 +711,7 @@ class CheckBeforePush(unittest.TestCase):
             self.assertEqual(before, self.git(work, "status", "--porcelain").stdout)
 
     def test_script_contains_no_mutating_git_command(self):
+        """Checks: Script contains no mutating git command."""
         code = "\n".join(l for l in CHECKER.read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
         for bad in ("git add", "git commit", "git push", "git reset", "git rm", "git fetch", "git clean", "g add", "g rm", "g reset", "g push", "g commit"):
             self.assertNotIn(bad, code)
@@ -668,6 +726,7 @@ class OpenClawRebuild(unittest.TestCase):
     """Step 20.31: the script that recreates the per-skill environments (fake python3.99, temp folders)."""
 
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.skills = self.root / "skills"
@@ -690,6 +749,7 @@ class OpenClawRebuild(unittest.TestCase):
         self.env = dict(os.environ, FAKE_LOG=str(self.log), PATH=f"{self.root / 'bin'}:{os.environ['PATH']}", HOME=str(self.root))
 
     def tearDown(self):
+        """Clean up after each test."""
         self.tmp.cleanup()
 
     def run_it(self, *args, lst=None):
@@ -697,12 +757,14 @@ class OpenClawRebuild(unittest.TestCase):
                               capture_output=True, text=True, env=self.env)
 
     def test_syntax_and_help(self):
+        """Checks: Syntax and help."""
         self.assertEqual(subprocess.run(["bash", "-n", str(REBUILD)]).returncode, 0)
         r = subprocess.run(["bash", str(REBUILD), "--help"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0)
         self.assertIn("DRY RUN", r.stdout)
 
     def test_dry_run_changes_nothing(self):
+        """Checks: Dry run changes nothing."""
         r = self.run_it()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("would run", r.stdout)
@@ -712,6 +774,7 @@ class OpenClawRebuild(unittest.TestCase):
         self.assertIn("do this by hand", r.stdout)
 
     def test_run_builds_the_venvs_with_the_listed_packages_and_is_idempotent(self):
+        """Checks: Run builds the venvs with the listed packages and is idempotent."""
         r = self.run_it("--run")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue((self.skills / "s1" / ".venv" / "bin" / "python").is_file())
@@ -725,6 +788,7 @@ class OpenClawRebuild(unittest.TestCase):
         self.assertEqual(len(self.log.read_text()), size + 2 * len("-c pass\n"))  # only the two health checks, no new install
 
     def test_a_broken_venv_is_reported_and_never_touched(self):
+        """Checks: A broken venv is reported and never touched."""
         b = self.skills / "s1" / ".venv" / "bin"
         b.mkdir(parents=True)
         (b / "python").write_text("#!/bin/sh\nexit 1\n")
@@ -735,6 +799,7 @@ class OpenClawRebuild(unittest.TestCase):
         self.assertEqual((b / "python").read_text(), "#!/bin/sh\nexit 1\n")
 
     def test_missing_python_and_missing_skill_are_explained(self):
+        """Checks: Missing python and missing skill are explained."""
         self.list.write_text("pip s1 3.98 pkgA\npip nothere 3.99 pkgB\n")
         r = self.run_it()
         self.assertEqual(r.returncode, 1)
@@ -742,11 +807,13 @@ class OpenClawRebuild(unittest.TestCase):
         self.assertIn("MISSING", r.stdout)
 
     def test_script_has_no_destructive_or_privileged_command(self):
+        """Checks: Script has no destructive or privileged command."""
         code = "\n".join(l for l in REBUILD.read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
         for bad in ("sudo", "rm -", "rm \"", "curl", "wget", "git ", "chmod", "mv "):
             self.assertNotIn(bad, code.replace("mv \\\"", "").replace("mv \"$dir", ""))
 
     def test_the_real_list_names_the_skills_of_the_inventory(self):
+        """Checks: The real list names the skills of the inventory."""
         text = SKILLS_LIST.read_text(encoding="utf-8")
         for needed in ("pip    daily-gospel", "pip    openclaw-feeds", "feedparser==6.0.14", "req    finance", "req    mac-setup-expert", "npm    local-search", "3.13", "3.15"):
             self.assertIn(needed, text)
@@ -760,6 +827,7 @@ class StowPrepare(unittest.TestCase):
     """Step 20.34: the script that moves conflicting files away (never deletes) before stow."""
 
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.repo = self.root / "macOS"
@@ -772,6 +840,7 @@ class StowPrepare(unittest.TestCase):
         self.put(self.repo / "KeePassXC" / "Documents" / "Passwords" / "passwords.kdbx", "db\n")
 
     def tearDown(self):
+        """Clean up after each test."""
         self.tmp.cleanup()
 
     @staticmethod
@@ -784,12 +853,14 @@ class StowPrepare(unittest.TestCase):
                                "--backup-dir", str(self.bk), *args], capture_output=True, text=True)
 
     def test_syntax_and_help(self):
+        """Checks: Syntax and help."""
         self.assertEqual(subprocess.run(["bash", "-n", str(PREPARE)]).returncode, 0)
         r = subprocess.run(["bash", str(PREPARE), "--help"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0)
         self.assertIn("never deleted", r.stdout)
 
     def test_dry_run_changes_nothing_and_says_what_it_would_do(self):
+        """Checks: Dry run changes nothing and says what it would do."""
         self.put(self.home / ".zshrc", "from the mac\n")
         r = self.run_it()
         self.assertEqual(r.returncode, 0, r.stdout)
@@ -802,6 +873,7 @@ class StowPrepare(unittest.TestCase):
         self.assertNotIn("ghost", r.stdout.split("NEXT")[1])   # a skipped package is not offered to stow
 
     def test_run_moves_to_the_backup_keeps_content_and_is_idempotent(self):
+        """Checks: Run moves to the backup keeps content and is idempotent."""
         self.put(self.home / ".zshrc", "from the mac\n")
         self.put(self.home / "Library" / "Application Support" / "Code" / "User" / "settings.json", "mine\n")
         r = self.run_it("--run")
@@ -819,6 +891,7 @@ class StowPrepare(unittest.TestCase):
         self.assertFalse((self.root / "bk2").exists())
 
     def test_a_link_into_the_repository_is_left_alone_and_a_link_elsewhere_is_moved(self):
+        """Checks: A link into the repository is left alone and a link elsewhere is moved."""
         os.symlink(self.repo / "zsh" / ".zshrc", self.home / ".zshrc")
         r = self.run_it("--run", packages="zsh")
         self.assertIn("already linked 1", r.stdout)
@@ -833,6 +906,7 @@ class StowPrepare(unittest.TestCase):
         self.assertTrue((self.bk / ".zshrc").is_symlink())
 
     def test_a_folder_in_the_way_of_a_file_is_manual_and_exit_1(self):
+        """Checks: A folder in the way of a file is manual and exit 1."""
         (self.home / ".zshrc").mkdir()
         (self.home / ".zshrc" / "keep").write_text("x")
         r = self.run_it("--run", packages="zsh")
@@ -842,6 +916,7 @@ class StowPrepare(unittest.TestCase):
         self.assertNotIn("NEXT", r.stdout)
 
     def test_a_file_where_a_parent_folder_is_needed_is_manual(self):
+        """Checks: A file where a parent folder is needed is manual."""
         (self.home / ".ssh").write_text("i am a file")
         r = self.run_it("--run", packages="ssh")
         self.assertEqual(r.returncode, 1)
@@ -849,6 +924,7 @@ class StowPrepare(unittest.TestCase):
         self.assertEqual((self.home / ".ssh").read_text(), "i am a file")
 
     def test_fold_package_moves_a_real_folder_and_accepts_a_folder_link(self):
+        """Checks: Fold package moves a real folder and accepts a folder link."""
         self.put(self.home / "Documents" / "Passwords" / "passwords.kdbx", "old\n")
         r = self.run_it("--run", packages="")
         self.assertEqual(r.returncode, 0, r.stdout)
@@ -863,6 +939,7 @@ class StowPrepare(unittest.TestCase):
     def test_a_folder_link_into_the_repository_counts_as_linked_and_the_repo_file_is_never_moved(self):
         # The real incident (2026-12-03): ~/.config/ghostty is a folder link into the repository, so
         # ~/.config/ghostty/config LOOKS like a real file. Moving it would move the repository's own file.
+        """Checks: A folder link into the repository counts as linked and the repo file is never moved."""
         self.put(self.repo / "ghostty" / ".config" / "ghostty" / "config", "theme = x\n")
         (self.home / ".config").mkdir()
         os.symlink(self.repo / "ghostty" / ".config" / "ghostty", self.home / ".config" / "ghostty")
@@ -875,6 +952,7 @@ class StowPrepare(unittest.TestCase):
         self.assertFalse(self.bk.exists())
 
     def test_a_folder_link_that_leads_to_another_file_is_manual_and_nothing_moves(self):
+        """Checks: A folder link that leads to another file is manual and nothing moves."""
         self.put(self.repo / "ghostty" / ".config" / "ghostty" / "config", "theme = x\n")
         self.put(self.repo / "other" / "dir" / "config", "other\n")
         (self.home / ".config").mkdir()
@@ -885,6 +963,7 @@ class StowPrepare(unittest.TestCase):
         self.assertTrue((self.repo / "other" / "dir" / "config").exists())
 
     def test_stow_local_ignore_is_honoured(self):
+        """Checks: Stow local ignore is honoured."""
         self.put(self.repo / "zsh" / ".stow-local-ignore", "^/ignored\\.txt\nREADME.*\n")
         self.put(self.repo / "zsh" / "ignored.txt", "x")
         self.put(self.repo / "zsh" / "README.md", "x")
@@ -896,6 +975,7 @@ class StowPrepare(unittest.TestCase):
         self.assertNotIn("ignored.txt", r.stdout)
 
     def test_script_never_deletes_and_never_runs_stow(self):
+        """Checks: Script never deletes and never runs stow."""
         code = "\n".join(l for l in PREPARE.read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
         for bad in ("sudo", "rm ", "rm -", "unlink", "--adopt", "curl", "wget", "git add", "git commit", "git push"):
             self.assertNotIn(bad, code)

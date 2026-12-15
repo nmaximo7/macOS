@@ -88,6 +88,24 @@ def compose(prompt: str, document: str) -> str:
 
 
 def read_document(path) -> str:
+    r"""Read the document that a prompt is applied to.
+
+    Args:
+        path: the file (str or Path; "~" is expanded), normally `myollama.document` or `--file`.
+
+    Returns:
+        The whole text of the file (UTF-8), unchanged.
+
+    Raises:
+        MyollamaError: the file does not exist, is not UTF-8 text (a Word/PDF file), cannot be read, or contains only blanks.
+        The message says what to do.
+
+    Side effects:
+        Reads one file.
+
+    Example:
+        read_document("~/document.txt") -> "My text.\n"
+    """
     path = Path(path).expanduser()
     try:
         text = path.read_text(encoding="utf-8")

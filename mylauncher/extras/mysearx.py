@@ -55,7 +55,7 @@ environment variable wins over `.env`). All optional:
     SEARX_ENGINES        restrict to engines: "wikipedia,duckduckgo" (empty = all enabled)
     SEARX_TIME_RANGE     day, week, month, year  ("" = any time)
     SEARX_EXCLUDE        domains to drop from the results (your own site!), comma list
-    SEARX_QUERIES        deep research: how many query variants to search       4   (1-8)
+    SEARX_QUERIES        deep research: how many query variants to search       2   (1-8)
     SEARX_PAGES          deep research: result pages per query                  1   (1-5)
     SEARX_FETCH          1 = also DOWNLOAD the best pages and keep their text   1
     SEARX_FETCH_PAGES    how many pages to download                             8   (0-30)
@@ -200,6 +200,15 @@ def _get(name: str, default: str = "", dotenv: "dict | None" = None) -> str:
 
 
 def _truthy(raw: str, default: bool) -> bool:
+    """Read a yes/no setting: 1/true/yes/on/y mean True, anything else False, empty means `default`.
+
+    Args:
+        raw: the text of the setting ("" when it is not set).
+        default: the answer to give when `raw` is empty (or only spaces).
+
+    Returns:
+        bool. Example:  _truthy("Yes", False) -> True ;  _truthy("", True) -> True
+    """
     raw = raw.strip().lower()
     if not raw:
         return default
@@ -214,6 +223,20 @@ def _mode(raw: str, default: bool) -> tuple:
 
 
 def _number(name: str, raw: str, default, cast):
+    """Convert a setting's text to a number, or return `default` when the text is empty.
+
+    Args:
+        name: the setting's name (only used in the error message, e.g. "SEARX_TIMEOUT").
+        raw: the text of the setting.
+        default: returned as is when `raw` is empty.
+        cast: int or float: the function that converts the text.
+
+    Returns:
+        The converted number, or `default`.
+
+    Raises:
+        SearxError: when `raw` is not a valid number (the message names the setting).
+    """
     if not raw:
         return default
     try:
@@ -236,6 +259,11 @@ def normalize_url(raw: str) -> str:
 
 
 def _csv(raw: str) -> tuple:
+    """Split a comma- or space-separated setting into a tuple of non-empty words.
+
+    Example:
+        _csv("a.com, b.org c.net") -> ("a.com", "b.org", "c.net")
+    """
     return tuple(p.strip() for p in raw.replace(" ", ",").split(",") if p.strip())
 
 
@@ -286,6 +314,7 @@ def load_config() -> SearxConfig:
     env = _dotenv_values()
 
     def get(name, default=""):
+        """Look one setting up (environment first, then the .env already read as `env`)."""
         return _get(name, default, env)
 
     time_range = get("SEARX_TIME_RANGE").lower()
@@ -298,6 +327,11 @@ def load_config() -> SearxConfig:
     autostop, stop_always = _mode(get("SEARX_AUTOSTOP"), True)
     quit_docker, quit_docker_always = _mode(get("SEARX_QUIT_DOCKER"), True)
     def bounded(name, default, low, high):
+        """Read an integer setting and make sure it is between `low` and `high` (inclusive).
+
+        Raises:
+            SearxError: when it is not a number or is out of range.
+        """
         value = _number(name, get(name), default, int)
         if not low <= value <= high:
             raise SearxError(f"{name} must be between {low} and {high}, got {value}")
@@ -355,6 +389,7 @@ def build_query(title: str, tags=(), description: str = "", max_words: int = 12)
     """
 
     def clean(text: str) -> str:
+        """Remove HTML tags, entities and Markdown symbols and collapse the spaces."""
         text = html.unescape(re.sub(r"<[^>]+>", " ", str(text or "")))
         return " ".join(_MARKUP.sub(" ", text).split())
 
@@ -391,6 +426,7 @@ class SearxResult:
 
     @property
     def domain(self) -> str:
+        """Host name of the link without "www.", e.g. "x.org" ("" when there is none)."""
         return (urlparse(self.url).hostname or "").removeprefix("www.")
 
 
@@ -428,6 +464,11 @@ def _dedupe_key(url: str) -> str:
 
 
 def _excluded(url: str, exclude: tuple) -> bool:
+    """True when the host of `url` is one of the `exclude` domains or a sub-domain of one.
+
+    Example:
+        _excluded("https://x.a.com/p", ("a.com",)) -> True
+    """
     host = (urlparse(url).hostname or "").lower()
     return any(host == d or host.endswith("." + d) for d in exclude)
 
@@ -468,6 +509,15 @@ def parse_results(data, limit: int, exclude: tuple = ()):
 
 
 def _hint_for_status(status: int, url: str) -> str:
+    """Explain an HTTP error status from SearXNG in plain words, with the fix when we know it.
+
+    Args:
+        status: the HTTP status code (403 = JSON switched off, 429 = rate limiter on).
+        url: the SearXNG address, only used in the message.
+
+    Returns:
+        The message that search() puts in its SearxError.
+    """
     if status == 403:
         return (
             f"SearXNG at {url} refused the request (HTTP 403). Almost always this means the JSON "
@@ -590,6 +640,16 @@ def is_denied(notes) -> bool:
 
 
 def _captcha_page(notes, query: str) -> str:
+    """Pick the web page to open so the person can solve a CAPTCHA.
+
+    Args:
+        notes: the engine notes of a response (strings like "google: CAPTCHA").
+        query: the search text, URL-quoted into the page address.
+
+    Returns:
+        The search page of the first engine that mentions "captcha" (see CAPTCHA_PAGES);
+        DuckDuckGo's when none is recognised.
+    """
     from urllib.parse import quote
 
     for note in notes:
@@ -612,6 +672,11 @@ def _attention(text: str) -> None:
 
 
 def _open_page(url: str, browser: str) -> None:
+    """Open `url` with the macOS `open` command, in `browser` (an app name) or the default one.
+
+    Side effects:
+        starts `open`; any failure is ignored (best effort).
+    """
     try:
         subprocess.run(["open", "-a", browser, url] if browser else ["open", url], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
@@ -680,6 +745,7 @@ def build_queries(title: str, tags=(), description: str = "", max_queries: int =
     lowered = {w.lower() for w in words}
 
     def with_suffix(suffix: str) -> str:
+        """The base query plus `suffix` ("tutorial"...), or "" when the title already has that word."""
         extra = suffix.split()
         if extra[0].lower() in lowered:
             return ""
@@ -728,12 +794,14 @@ class _TextExtractor(HTMLParser):
     HEADING = {"h1", "h2", "h3", "h4"}
 
     def __init__(self):
+        """Create an empty extractor; feed() it the HTML, then call text()."""
         super().__init__(convert_charrefs=True)
         self.parts: list = []
         self._skip = 0
         self._heading = False
 
     def handle_starttag(self, tag, attrs):
+        """Called by HTMLParser at every opening tag: start ignoring SKIP tags, break lines at BLOCK tags."""
         if tag in self.SKIP:
             self._skip += 1
         elif tag in self.BLOCK:
@@ -743,6 +811,7 @@ class _TextExtractor(HTMLParser):
                 self.parts.append("## ")
 
     def handle_endtag(self, tag):
+        """Called by HTMLParser at every closing tag: stop ignoring a SKIP tag, break the line at BLOCK tags."""
         if tag in self.SKIP and self._skip:
             self._skip -= 1
         elif tag in self.BLOCK:
@@ -750,10 +819,16 @@ class _TextExtractor(HTMLParser):
             self.parts.append("\n")
 
     def handle_data(self, data):
+        """Called by HTMLParser for each piece of text: keep it unless we are inside a skipped tag."""
         if not self._skip:
             self.parts.append(data)
 
     def text(self) -> str:
+        """Return the collected text, one block per line.
+
+        Lines shorter than 40 characters (menus, buttons, dates) and repeated lines are dropped;
+        headings (lines starting with "## ") are always kept.
+        """
         lines, seen = [], set()
         for raw in "".join(self.parts).split("\n"):
             line = " ".join(raw.split())
@@ -960,6 +1035,7 @@ def gather(
         say(f"downloading the text of up to {count} page(s)")
 
         def one(result):
+            """Download one result's text; returns (url, text, "") or (url, "", reason) on failure."""
             try:
                 return result.url, fetch_page_text(result.url, cfg.fetch_chars), ""
             except SearxError as exc:

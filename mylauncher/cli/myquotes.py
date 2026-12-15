@@ -74,6 +74,16 @@ class QuotesError(Exception):
 
 @dataclass(frozen=True)
 class Quote:
+    """One quote.
+
+    Attributes:
+        text: the quote, line breaks kept.
+        author: "" when unknown (such quotes are not proposed).
+        source: where it came from, e.g. "file:fortunes".
+        on_topic: True when it matches the topic (file name or key words).
+        hits: words it shares with the article (shown as "matches: ...").
+        score: ranking value set by `rank` (higher is better).
+    """
     text: str
     author: str = ""
     source: str = ""
@@ -88,19 +98,36 @@ class Quote:
 
 @dataclass(frozen=True)
 class Topic:
+    """A resolved topic ("maths", "technology"...), or no topic.
+
+    Attributes:
+        name: "" means no topic (everything is on-topic).
+        files: fortune file names that belong to the topic.
+        words: key words; a quote containing one is on-topic.
+    """
     name: str = ""
     files: frozenset = frozenset()
     words: frozenset = frozenset()
 
     @property
     def active(self) -> bool:
+        """True when a topic is set (name not empty)."""
         return bool(self.name)
 
     def matches_file(self, stem: str) -> bool:
+        """Tell whether a fortune file name belongs to the topic.
+
+        Args:
+            stem: the file name without extension.
+
+        Returns:
+            True if the name equals a topic file name, or contains one of at least 4 letters ("technology" matches "tech-quotes"). Always False without topic.
+        """
         stem = stem.lower()
         return self.active and (stem in self.files or any(len(f) >= 4 and f in stem for f in self.files))
 
     def matches_text(self, text: str) -> bool:
+        """Tell whether a text contains one of the topic's key words (case-insensitive; False without topic)."""
         low = text.lower()
         return self.active and any(w in low for w in self.words)
 
@@ -147,6 +174,11 @@ def parse_fortunes(raw: str, source: str = "") -> list:
 
 
 def _read(path: Path):
+    """Read a text file for quotes.
+
+    Returns:
+        The text, or None if it cannot be read or is binary (contains a NUL byte, e.g. a .dat index).
+    """
     try:
         raw = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -183,6 +215,14 @@ def load_quotes(path, topic: Topic) -> list:
 
 
 def acceptable(quote: Quote) -> bool:
+    """Decide whether a quote may be proposed.
+
+    Args:
+        quote: the candidate.
+
+    Returns:
+        True if it has an author, is 25-420 characters, has at most 6 lines and contains no web address or HTML.
+    """
     text = quote.text.strip()
     if not quote.author or len(text) < MIN_CHARS or len(text) > MAX_CHARS or text.count("\n") + 1 > MAX_LINES:
         return False
@@ -190,6 +230,14 @@ def acceptable(quote: Quote) -> bool:
 
 
 def _stem(word: str) -> str:
+    """Reduce a word to a crude stem, so "integrals" matches "integral" and "proving" matches "prov".
+
+    Args:
+        word: any word.
+
+    Returns:
+        Lower case, with one of "ing", "ed", "es", "s" removed when at least 4 letters remain.
+    """
     word = word.lower()
     for suffix in ("ing", "ed", "es", "s"):
         if len(word) > len(suffix) + 3 and word.endswith(suffix):
@@ -198,6 +246,7 @@ def _stem(word: str) -> str:
 
 
 def _words(text: str) -> list:
+    """Return the stems of the words of a text, ignoring words shorter than 4 letters, digits and stop words."""
     return [w for w in (_stem(m) for m in _WORD.findall(text)) if w not in _STOPWORDS]
 
 
@@ -214,6 +263,15 @@ def page_profile(page) -> tuple:
     weights: dict = {}
 
     def add(text: str, weight: int):
+        """Add the words of `text` to the weights with at least `weight` (the biggest weight seen for a word wins).
+
+        Args:
+            text: a title, heading or paragraph.
+            weight: 3 (front matter), 2 (heading) or 1 (text).
+
+        Side effects:
+            Changes the `weights` dict of the enclosing `page_profile`.
+        """
         for w in _words(text):
             weights[w] = max(weights.get(w, 0), weight)
 
@@ -260,6 +318,15 @@ def site_text(folder) -> str:
 
 
 def already_used(quote: Quote, site: str) -> bool:
+    """Tell whether a quote already appears in the site.
+
+    Args:
+        quote: the candidate.
+        site: the fingerprint string of all articles (see `site_text`).
+
+    Returns:
+        True if the first 60 letters/digits of the quote (at least 20) are found in `site`.
+    """
     key = fingerprint(quote.text)[:60]
     return len(key) >= 20 and key in site
 

@@ -25,6 +25,11 @@ class LauncherState:
     """Everything the window remembers between key presses. Plain attributes: the window reads them, the methods below change them by the rules."""
 
     def __init__(self, rows: int = 8):
+        """Create an empty state.
+
+        Args:
+            rows: how many result rows fit in the window; a longer list scrolls.
+        """
         self.rows = rows  # how many rows fit in the window; a longer list scrolls
         self.results: list = []  # item dictionaries (as in the engine's JSON), best first
         self.completion: str = ""  # what Tab writes
@@ -44,6 +49,7 @@ class LauncherState:
         self.highlight = int(answer.get("highlight", 0))
 
     def clear(self) -> None:
+        """Forget the current answer (empty list, no completion, selection at the top)."""
         self.set_answer({})
 
     def move(self, step: int) -> None:

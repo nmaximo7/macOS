@@ -48,21 +48,33 @@ class _Text(HTMLParser):
     """An HTML fragment as normalised plain text (your _TextExtractor)."""
 
     def __init__(self) -> None:
+        """Start the text collector (parts = pieces of text found so far)."""
         super().__init__(convert_charrefs=True)
         self.parts = []
 
     def handle_data(self, data: str) -> None:
+        """Called by the parser for each piece of text: keep it."""
         self.parts.append(data)
 
     def handle_starttag(self, tag, attrs):
+        """Called by the parser at each start tag: a line/paragraph break (br, p, div) becomes a space so words do not stick together."""
         if tag in ("br", "p", "div"):
             self.parts.append(" ")
 
     def text(self) -> str:
+        """Return everything collected as one line of text, with single spaces."""
         return " ".join(" ".join(self.parts).split())
 
 
 def html_to_text(html: str) -> str:
+    """Turn HTML into plain text.
+
+    Args:
+        html: HTML (None or "" gives "").
+
+    Returns:
+        The text with tags removed, character entities decoded and whitespace squeezed.
+    """
     parser = _Text()
     parser.feed(html or "")
     return parser.text()
@@ -70,6 +82,14 @@ def html_to_text(html: str) -> str:
 
 # fetch is the DEFAULT fetcher; get_gospel(config, fetcher=fetch) receives it as a parameter, so a test passes a function that returns canned bytes instead.
 def fetch(url: str, timeout: float) -> bytes:
+    """Download an address.
+
+    Args:
+        url: what to fetch. timeout: seconds.
+
+    Returns:
+        The raw bytes. Raises urllib errors (get_gospel turns them into GospelError).
+    """
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return response.read()
@@ -102,6 +122,17 @@ def parse(raw: bytes) -> dict:
 
 
 def get_gospel(config, fetcher=fetch) -> dict:
+    """Fetch the gospel of the day.
+
+    Args:
+        config: the Config (gospel_feed_url, gospel_timeout). fetcher: how to download (tests pass a fake).
+
+    Returns:
+        The dict from `parse` (title, date, reading, link).
+
+    Raises:
+        GospelError: the download failed (any network/HTTP error) or the feed could not be read.
+    """
     try:
         raw = fetcher(config.gospel_feed_url, config.gospel_timeout)
     # Any failure (no network, DNS, HTTP 500, timeout) becomes ONE GospelError with a sentence. Too many different exceptions to list: so `Exception` here.
@@ -111,6 +142,11 @@ def get_gospel(config, fetcher=fetch) -> dict:
 
 
 def show(gospel: dict, out=None) -> None:
+    """Print a gospel (title, date, reading, link).
+
+    Args:
+        gospel: the dict. out: where to print (default stdout).
+    """
     out = out or sys.stdout
     print(f"📖 {gospel['title']}\n   {gospel['date']}\n\n{gospel['reading']}\n\n{gospel['link']}", file=out)
 

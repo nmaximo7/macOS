@@ -107,10 +107,12 @@ def parse_date(text: str) -> float:
 # XML tags in feeds often carry a NAMESPACE: "{http://www.w3.org/2005/Atom}title". `rsplit("}", 1)[-1]` keeps what follows the last "}" -> "title".
 # The leading underscore in _local and _child_text is a Python convention: "internal helper, not for other files".
 def _local(tag: str) -> str:
+    """Drop the XML namespace of a tag: "{http://www.w3.org/2005/Atom}title" -> "title"."""
     return tag.rsplit("}", 1)[-1]
 
 
 def _child_text(node, *names) -> str:
+    """Return the text of the first child whose (namespace-free) tag is one of `names` and not empty, else ""."""
     for child in node:
         if _local(child.tag) in names and (child.text or "").strip():
             return child.text.strip()
@@ -145,6 +147,14 @@ def parse_feed(raw: bytes, source: str) -> list:
 
 
 def default_fetcher(url: str, timeout: float) -> bytes:
+    """Download a feed.
+
+    Args:
+        url: the feed address. timeout: seconds.
+
+    Returns:
+        The raw bytes. Raises urllib errors (the caller reports each failing feed and goes on).
+    """
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return response.read()
@@ -156,6 +166,11 @@ def fetch_category(urls: list, timeout: float = 8, fetcher=default_fetcher) -> t
     # so ONE dead feed cannot stop the pool. ThreadPoolExecutor runs `one` for several urls AT THE SAME TIME (threads): 20 feeds take as long as the slowest,
     # not the sum. `pool.map(one, urls)` returns the results in the same order as the urls.
     def one(url):
+        """Fetch and parse one feed (runs in a thread).
+
+        Returns:
+            (url, entries, error): `entries` is [] and `error` a text when anything went wrong; one bad feed never stops the others.
+        """
         try:
             return url, parse_feed(fetcher(url, timeout), source_name(url)), None
         except Exception as error:  # network, HTTP, anything: skip this feed only
@@ -188,16 +203,30 @@ def dedupe(entries: list) -> list:
 # The cache is ONE small JSON file per category: news-games.json = {"fetched_at": 1790000000.0, "failed": [...], "entries": [...]}.
 # re.sub(r"[^a-z0-9_-]", "_", ...) makes sure a strange category name cannot become a strange file name (no slashes).
 def cache_file(folder: str, category: str) -> Path:
+    """Name the cache file of a category: FOLDER/news-CATEGORY.json (category reduced to a-z, 0-9, "_" and "-")."""
     return Path(folder).expanduser() / f"news-{re.sub(r'[^a-z0-9_-]', '_', category.lower())}.json"
 
 
 def save_cache(folder: str, category: str, entries: list, failed: list, now: float) -> None:
+    """Save the headlines of a category.
+
+    Args:
+        folder: the cache folder. category: e.g. "technology". entries: the headlines. failed: feeds that failed. now: Unix time.
+
+    Side effects:
+        Writes the JSON file (folder created if needed).
+    """
     path = cache_file(folder, category)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"fetched_at": now, "failed": failed, "entries": entries}, ensure_ascii=False), encoding="utf-8")
 
 
 def read_cache(folder: str, category: str) -> dict | None:
+    """Read the cache of a category.
+
+    Returns:
+        The dict {"fetched_at", "failed", "entries"}, or None when missing, damaged or without entries.
+    """
     try:
         data = json.loads(cache_file(folder, category).read_text(encoding="utf-8"))
         return data if isinstance(data.get("entries"), list) else None
@@ -206,6 +235,14 @@ def read_cache(folder: str, category: str) -> dict | None:
 
 
 def is_fresh(cache: dict | None, minutes: int, now: float) -> bool:
+    """Tell whether a cache is recent enough to be used.
+
+    Args:
+        cache: the dict from `read_cache` or None. minutes: how old it may be (setting news.cache_minutes). now: Unix time.
+
+    Returns:
+        True if there is a cache younger than `minutes`.
+    """
     return bool(cache) and now - float(cache.get("fetched_at", 0)) < minutes * 60
 
 

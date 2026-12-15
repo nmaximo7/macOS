@@ -45,6 +45,14 @@ PLACEHOLDER = "{query}"
 
 @dataclass(frozen=True)
 class Quicklink:
+    """One web search typed in the launcher (a row of quicklinks.json).
+
+    Attributes:
+        keyword: what you type first (lower case), e.g. "g".
+        url: the address; "{query}" is replaced by what you typed after the keyword (without it the query is appended).
+        title: the name shown in the list (the site name by default).
+        icon: an emoji, or "" for the default one.
+    """
     keyword: str  # what you type first, always lower case
     url: str  # the address, with or without {query}
     title: str  # shown in the list (defaults to the site name)

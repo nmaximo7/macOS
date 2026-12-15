@@ -83,6 +83,19 @@ DEFAULT_FAVORITES = ["🙏", "❤️", "😀", "👍", "🔥", "✨", "✅", "�
 # from CATEGORIES, so the label is never stored twice and cannot get out of date.
 @dataclass(frozen=True)
 class Emoji:
+    """One emoji of the data file (read-only record).
+
+    Create it with Emoji("🧠", "brain", "people", "mind"); load_all() does this for every row of emoji_data.json.
+
+    Attributes:
+        char: the emoji itself (one or a few Unicode characters).
+        name: the official Unicode name, lower case ("brain").
+        category: a key of CATEGORIES ("people"), or "custom" for an emoji that is not in the data file.
+        words: extra search words people use ("mind"); "" when there are none.
+
+    Used by: load_all(), lookup(), search(), select(), favorite_entries() and the `emoji` command.
+    """
+
     char: str
     name: str
     category: str
@@ -90,6 +103,7 @@ class Emoji:
 
     @property
     def label(self) -> str:
+        """The readable category name ("People & Body"); the raw category key when it is unknown (e.g. "custom")."""
         return CATEGORIES.get(self.category, (self.category, ""))[0]
 
 
@@ -116,6 +130,17 @@ def bare(char: str) -> str:
 
 
 def lookup(char: str) -> Emoji | None:
+    """Find the data-file entry for an emoji character, ignoring the invisible VS16.
+
+    Args:
+        char: the emoji, with or without VS16 ("❤" and "❤️" both work).
+
+    Returns:
+        The Emoji, or None when the character is not in emoji_data.json.
+
+    Side effects:
+        The first call reads emoji_data.json (see load_all()).
+    """
     wanted = bare(char)
     for entry in load_all():
         if bare(entry.char) == wanted:
@@ -198,6 +223,7 @@ def chars_in(text: str) -> list:
 
 
 def _unicode_name(piece: str) -> str:
+    """The lower-case Unicode name of the FIRST character of `piece` ("brain"); "(unknown)" when it has none or `piece` is empty."""
     import unicodedata
     try:
         return unicodedata.name(piece[0]).lower()
@@ -208,12 +234,28 @@ def _unicode_name(piece: str) -> str:
 # --- favorites ---------------------------------------------------------------------------------------------------
 
 def read_favorites(path) -> list:
-    """The list of favorite emoji (characters). No file: the defaults. A broken file: the defaults, and `problem` says so."""
+    """The list of favorite emoji (characters). No file or a broken file: a copy of DEFAULT_FAVORITES.
+
+    Use read_favorites_checked() when you also need to know WHY the defaults were returned (this one drops that message).
+    """
     favorites, _problem = read_favorites_checked(path)
     return favorites
 
 
 def read_favorites_checked(path) -> tuple:
+    """Read the favorites file and report a problem in words instead of raising.
+
+    Args:
+        path: the favorites JSON file (str or Path; "~" is expanded). Accepts {"favorites": [...]} or a bare list.
+
+    Returns:
+        (favorites, problem). `favorites` is a list of strings; `problem` is "" when all is fine (also when the file simply does
+        not exist yet) or a sentence for the user when the file is unreadable or has the wrong shape. In those cases the
+        favorites are the defaults.
+
+    Side effects:
+        Reads the file; nothing is written.
+    """
     path = Path(path).expanduser()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -229,6 +271,18 @@ def read_favorites_checked(path) -> tuple:
 
 # `ensure_ascii=False` writes 🧠 itself in the JSON instead of the escape \ud83e\udde0: the file stays readable and hand-editable.
 def write_favorites(path, favorites: list) -> None:
+    """Save the favorites list as {"favorites": [...]} (pretty-printed, emoji written as themselves).
+
+    Args:
+        path: the favorites file (str or Path; "~" is expanded). Its folder is created when missing.
+        favorites: list of emoji strings, in the order to keep.
+
+    Raises:
+        OSError: when the folder or file cannot be written.
+
+    Side effects:
+        Writes <path>.tmp, then renames it over the real file (atomic: a crash cannot leave half a file).
+    """
     path = Path(path).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -237,7 +291,11 @@ def write_favorites(path, favorites: list) -> None:
 
 
 def add_favorite(path, char: str) -> bool:
-    """True when it was added, False when it was already there."""
+    """Append an emoji to the favorites file. True when it was added, False when it was already there (VS16 ignored).
+
+    Side effects:
+        Writes the favorites file (creating it, starting from the defaults, on the first change).
+    """
     favorites = read_favorites(path)
     if any(bare(f) == bare(char) for f in favorites):
         return False
@@ -246,6 +304,11 @@ def add_favorite(path, char: str) -> bool:
 
 
 def remove_favorite(path, char: str) -> bool:
+    """Take an emoji out of the favorites file. True when it was removed, False when it was not a favorite (VS16 ignored).
+
+    Side effects:
+        Writes the favorites file only when something was removed.
+    """
     favorites = read_favorites(path)
     kept = [f for f in favorites if bare(f) != bare(char)]
     if len(kept) == len(favorites):
@@ -255,6 +318,7 @@ def remove_favorite(path, char: str) -> bool:
 
 
 def favorite_entries(path) -> list:
+    """The favorites as Emoji objects, in file order. A favorite missing from the data file becomes a "custom" Emoji."""
     return [lookup(f) or Emoji(f, _unicode_name(f), "custom") for f in read_favorites(path)]
 
 
@@ -284,6 +348,12 @@ def select(favorites_file, text: str, limit: int | None = None) -> tuple:
 
 
 def category_counts(favorites_file) -> dict:
+    """How many emoji each category holds, for the category list.
+
+    Returns:
+        dict of category key -> count, e.g. {"my_favorites": 10, "smileys": 180, ...}. Only categories that occur in the data
+        appear (plus my_favorites, always).
+    """
     counts = {FAVORITES: len(read_favorites(favorites_file))}
     for entry in load_all():
         counts[entry.category] = counts.get(entry.category, 0) + 1

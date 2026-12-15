@@ -54,10 +54,12 @@ class TorSettings:
 
     @property
     def compose_path(self) -> Path:
+        """The compose file to use: the setting if given, else docker/tor/compose.yaml inside the project."""
         return Path(self.compose_file).expanduser() if self.compose_file else DEFAULT_COMPOSE
 
     @property
     def proxy(self) -> str:
+        """The proxy address "127.0.0.1:PORT" (Tor listens only on this Mac)."""
         return f"{HOST}:{self.port}"
 
 
@@ -71,6 +73,18 @@ class TorProblem(Exception):
 
 
 def default_run(cmd, **kw):
+    """Run a command and capture its output (the real runner; tests pass a fake).
+
+    Args:
+        cmd: the command as a list.
+        **kw: passed to subprocess.run.
+
+    Returns:
+        The CompletedProcess (text mode; the exit code is NOT checked).
+
+    Note:
+        Same body as `mycontainers.default_run`.
+    """
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
 
 

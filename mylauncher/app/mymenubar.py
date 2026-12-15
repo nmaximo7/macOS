@@ -72,7 +72,17 @@ def load_appkit() -> SimpleNamespace:
 
 
 class MenuBar:
+    """The icon in the macOS menu bar with a small menu (show the launcher, quit...).
+
+    How to use: `MenuBar(title, on_choice)`; `start()` creates the status item (PyObjC/AppKit); `stop()` removes it. `on_choice(entry_id)` is called when you pick an entry.
+    """
     def __init__(self, title: str, on_choice, entries=DEFAULT_ENTRIES, hide_dock: bool = False, appkit=None):
+        """Remember the settings (nothing is created until `start`).
+
+        Args:
+            title: the text of the icon. on_choice: function(entry id). entries: the menu entries. hide_dock: True = hide the Dock icon.
+            appkit: a fake AppKit for tests (None = import the real one).
+        """
         self.title, self.on_choice, self.entries, self.hide_dock = title, on_choice, entries, hide_dock
         self._appkit = appkit
         self._item = None  # the NSStatusItem
@@ -80,12 +90,21 @@ class MenuBar:
         # Both must stay referenced as long as the icon lives: if Python forgot them, the icon would vanish.
 
     def start(self) -> None:
+        """Create the menu-bar icon and its menu.
+
+        Raises:
+            ImportError: PyObjC/AppKit is missing (the message says how to install it).
+
+        Side effects:
+            Creates an NSStatusItem and a target object, both kept referenced (otherwise the icon disappears).
+        """
         ns = self._appkit or load_appkit()
 
         class Target(ns.NSObject):
             """Receives the click on a menu entry. The name `chosen_` becomes the Objective-C selector `chosen:`."""
 
             def initWithCallback_(self, callback):
+                """Objective-C initializer (called by `alloc().initWithCallback_(f)`): keep the Python callback."""
                 # Objective-C objects are created in TWO steps: alloc() (reserve memory) then an init method (set up). `objc.super(...).init()` calls the parent's
                 # init, as `super().__init__()` would in plain Python; the pattern `self = ...init()` is the Objective-C idiom.
                 self = ns.objc.super(Target, self).init()
@@ -95,6 +114,7 @@ class MenuBar:
                 return self
 
             def chosen_(self, sender):
+                """Called by macOS when a menu entry is clicked: pass the entry's id (a string) to the Python callback."""
                 self._callback(str(sender.representedObject()))
 
         self._target = Target.alloc().initWithCallback_(self.on_choice)
@@ -123,6 +143,7 @@ class MenuBar:
             pass
 
     def stop(self) -> None:
+        """Remove the icon from the menu bar (does nothing if it was never started)."""
         if self._item is not None:
             self._ns.NSStatusBar.systemStatusBar().removeStatusItem_(self._item)
             self._item = self._target = None

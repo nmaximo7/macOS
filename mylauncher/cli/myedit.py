@@ -51,6 +51,14 @@ WILDCARDS = "*?["
 
 @dataclass(frozen=True)
 class EditEntry:
+    """One row of edit.json: a file you can open in your editor from the launcher.
+
+    Attributes:
+        name: the word typed after `edit`.
+        description: the grey text.
+        emoji: the icon.
+        path: the path as written in the file ("~" and wildcards are expanded later by `expand`).
+    """
     name: str
     description: str  # the grey part (what is left of the description after the name)
     emoji: str
@@ -83,6 +91,18 @@ def parse_text_field(entry: dict, here: str) -> tuple:
 
 
 def parse_edit(data, where: str = "edit.json") -> tuple:
+    """Check the content of edit.json and turn it into entries.
+
+    Args:
+        data: the decoded JSON (a list of objects with a description and a path).
+        where: the file name, for error messages.
+
+    Returns:
+        A tuple of `EditEntry`.
+
+    Raises:
+        ConfigError: wrong shape or a missing/empty path; the message names the entry.
+    """
     if not isinstance(data, list):
         raise ConfigError(f"{where} must be a list [ {{...}}, {{...}} ]")
     entries = []
@@ -149,6 +169,18 @@ def expand(entry: EditEntry) -> list:
 
 
 def build_edit_items(config) -> list:
+    """Build the launcher rows of the `edit` word.
+
+    Args:
+        config: the loaded Config (edit_entries, edit_word).
+
+    Returns:
+        A list of `Item`s (action "edit_file"); a wildcard entry gives one row per file found; a file that does not exist gets the badge
+        "Missing" and "(not found)" in its subtitle instead of failing.
+
+    Side effects:
+        Checks which files exist (reads the file system).
+    """
     items = []
     for entry in config.edit_entries:
         for label, path in expand(entry):

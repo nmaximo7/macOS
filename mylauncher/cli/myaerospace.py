@@ -126,4 +126,13 @@ def workspace_for(app_path, app_name: str, explicit: dict, rules: list, read_id=
 
 
 def switch_command(command: str, workspace: str) -> list:
+    """Build the command that makes AeroSpace show a workspace.
+
+    Args:
+        command: the aerospace program (a path from `find_command`).
+        workspace: the workspace name, e.g. "C".
+
+    Returns:
+        ["aerospace", "workspace", "C"], a list for subprocess (no shell involved). It is only built here, never run.
+    """
     return [command, "workspace", workspace]

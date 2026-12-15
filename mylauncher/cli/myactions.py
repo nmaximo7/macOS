@@ -98,6 +98,7 @@ class ActionResult:
     needs_force: bool = False  # True: "it did not quit; ask the user, then run again with force"
 
     def to_dict(self) -> dict:
+        """Return the result as a plain dict (for `--json`): ok, message, command, needs_force."""
         return {"ok": self.ok, "message": self.message, "command": self.command, "needs_force": self.needs_force}
 
 
@@ -335,6 +336,21 @@ def screenshot_script(region: bool, folder: str, clipboard: bool, delay: int, no
 
 
 def _screenshot(region: bool, item: Item, runner, dry_run: bool, options) -> ActionResult:
+    """Take a screenshot (shared by screenshot_full and screenshot_region).
+
+    Args:
+        region: True = you drag to choose an area (Esc cancels); False = the whole screen after `screenshot.delay_seconds`.
+        item: the launcher row (not used).
+        runner: unused here; the command is started without waiting.
+        dry_run: True = only describe what would happen.
+        options: the RunOptions (screenshot folder, clipboard, delay, log folder, spawn function).
+
+    Returns:
+        ActionResult: ok with a message saying what and where; not ok if `screencapture` could not be started.
+
+    Side effects:
+        Starts a shell script in the background (not waited for, log screenshot.log) that saves the picture in the folder or the clipboard.
+    """
     options = options or RunOptions()
     folder = _screenshot_folder(options, runner)
     script = screenshot_script(region, folder, options.screenshot_clipboard, options.screenshot_delay, options.notify, options.notify_method)
@@ -352,10 +368,12 @@ def _screenshot(region: bool, item: Item, runner, dry_run: bool, options) -> Act
 
 
 def screenshot_full(item: Item, runner=default_runner, dry_run: bool = False, options=None) -> ActionResult:
+    """Action "screenshot_full": the whole screen (see `_screenshot`)."""
     return _screenshot(False, item, runner, dry_run, options)
 
 
 def screenshot_region(item: Item, runner=default_runner, dry_run: bool = False, options=None) -> ActionResult:
+    """Action "screenshot_region": a chosen area (see `_screenshot`)."""
     return _screenshot(True, item, runner, dry_run, options)
 
 
@@ -533,6 +551,18 @@ def _clipboard_holds(runner, text: str) -> bool:
 
 
 def _log_copy(path, item, count: int, checked: bool, seconds: float) -> None:
+    """Append one line to the copy log (when and how much was copied; never the text itself).
+
+    Args:
+        path: the log file; falsy = logging off.
+        item: the row copied (its id is logged).
+        count: number of characters copied.
+        checked: True if reading the clipboard back gave the same text.
+        seconds: how long the copy took.
+
+    Side effects:
+        Appends a line to the file; an OSError is ignored (a log must never break a copy).
+    """
     if not path:
         return
     try:
@@ -783,6 +813,15 @@ def edit_file(item: Item, runner=default_runner, dry_run: bool = False, options=
 
 
 def _log_path(item: Item, options: RunOptions) -> Path:
+    """Name the log file of a background command.
+
+    Args:
+        item: the row; its title is cleaned to letters, digits and "-_." (others become "_").
+        options: RunOptions (log_dir).
+
+    Returns:
+        log_dir/TITLE.log.
+    """
     safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in item.title) or "command"
     return Path(options.log_dir) / f"{safe}.log"
 

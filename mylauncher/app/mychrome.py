@@ -70,4 +70,12 @@ def apply_style(title: str, background: str, appkit=None, log=print) -> bool:
 
 
 def default_style(title: str, background: str) -> bool:
+    """Apply the window style (title bar colour, etc.) on macOS; do nothing elsewhere.
+
+    Args:
+        title: the window title (used to find the window). background: the colour "#rrggbb".
+
+    Returns:
+        True if the style was applied; False on other systems or when it failed.
+    """
     return apply_style(title, background) if sys.platform == "darwin" else False

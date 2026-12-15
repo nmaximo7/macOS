@@ -111,6 +111,20 @@ CACHED = ("aliases", "system")  # the slow ones (they start programs)
 # each Row in an Item. (Not frozen here: it is plain data that asdict() turns into JSON for the cache.)
 @dataclass
 class Row:
+    """One line of a help topic, as plain text (what the loaders produce, before it becomes an Item).
+
+    Create it with positional arguments: Row("ll", "ll", "ls -l", "alias ll='ls -l'", "ll").
+
+    Attributes:
+        uid: id that is unique inside its topic (titles can repeat, so the id is kept apart).
+        title: the main text of the row in the window.
+        subtitle: the grey second line ("" = none).
+        detail: the long text shown in the detail pane ("" = none).
+        target: what Enter copies to the clipboard; "" means "copy the detail instead".
+
+    Used by: every *_rows loader below, row_item(), and the JSON cache (asdict() / Row(**dict)).
+    """
+
     uid: str  # unique inside its topic (a title can repeat: the same key in two AeroSpace modes)
     title: str
     subtitle: str = ""
@@ -154,6 +168,11 @@ def read_text(path: Path) -> str | None:
 
 
 def first_line(text: str) -> str:
+    """Return the first line of `text` that is not blank, stripped; "" when there is none.
+
+    Example:
+        first_line("\n  hello  \nworld") -> "hello"
+    """
     return next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
 
 
@@ -182,6 +201,20 @@ ALIAS_DEFINITION = re.compile(r"^\s*alias\s+(?:-\w+\s+)?([^=\s]+)=")
 
 
 def alias_rows(config, runner) -> tuple:
+    """Loader of the "aliases" topic: one Row per shell alias that is really active.
+
+    Args:
+        config: the loaded Config; help_aliases_file is the file whose comments above each alias are shown.
+        runner: function that runs a command list and returns an object with returncode/stdout/stderr
+            (the real one wraps subprocess; tests pass a fake).
+
+    Returns:
+        (rows, problem): rows is a list of Row sorted by alias name; problem is "" when all is well,
+        otherwise a sentence saying why the list is empty (zsh missing, command failed, no aliases).
+
+    Side effects:
+        runs `zsh -ic alias` (starts an interactive shell, about 1 second) and reads help_aliases_file.
+    """
     try:
         done = runner(["zsh", "-ic", "alias"])
     except FileNotFoundError:
@@ -238,6 +271,18 @@ def function_blocks(text: str) -> list:
 # function_rows: read the file as TEXT (no shell needed), cut it into function blocks, summarise each by its comment (or its
 # first code line). `sorted(rows, key=lambda r: r.title)` alphabetical.
 def function_rows(config, runner) -> tuple:
+    """Loader of the "functions" topic: one Row per shell function found in help_functions_file.
+
+    Args:
+        config: the loaded Config (help_functions_file is the shell file to read).
+        runner: unused here (the file is read as text, no shell is started); kept so all loaders look alike.
+
+    Returns:
+        (rows, problem): rows sorted by function name; problem is "" or a sentence (file missing / no functions).
+
+    Side effects:
+        reads one file.
+    """
     text = read_text(config.help_functions_file)
     if text is None:
         return [], f"file not found: {config.help_functions_file} (help.functions_file)"
@@ -256,6 +301,19 @@ def function_rows(config, runner) -> tuple:
 # It becomes nested dicts: data["mode"]["main"]["binding"] = {"alt-h": "focus left", ...}. We list every binding and
 # every [[on-window-detected]] rule. `x or {}` guards against a section that exists but is empty (None).
 def aerospace_rows(config, runner) -> tuple:
+    """Loader of the "aerospace" topic: one Row per key binding and per window rule of the AeroSpace TOML file.
+
+    Args:
+        config: the loaded Config (help_aerospace_config is the aerospace.toml path).
+        runner: unused (kept so all loaders look alike).
+
+    Returns:
+        (rows, problem): rows keep the file order (mode by mode, then the rules); problem is "" or a sentence
+        (Python older than 3.11, file missing, unreadable TOML, no bindings).
+
+    Side effects:
+        reads one file.
+    """
     path = Path(config.help_aerospace_config).expanduser()
     if tomllib is None:
         return [], "needs Python 3.11 or newer (tomllib)"
@@ -282,6 +340,19 @@ def aerospace_rows(config, runner) -> tuple:
 # espanso
 # --------------------------------------------------------------------------- #
 def espanso_rows(config, runner) -> tuple:
+    """Loader of the "espanso" topic: one Row per text-expander snippet (trigger -> text).
+
+    Args:
+        config: the loaded Config (expander_enabled, expander_folder, expander_strip_cursor).
+        runner: unused (kept so all loaders look alike).
+
+    Returns:
+        (rows, problem): rows sorted by trigger; problem is "" or a sentence (expander not configured,
+        PyYAML missing, no snippets).
+
+    Side effects:
+        reads the YAML files in the expander folder (through myexpander.load_snippets).
+    """
     from myexpander import load_snippets
 
     if not config.expander_enabled:
@@ -324,6 +395,18 @@ def skill_info(text: str, fallback: str) -> tuple:
 
 
 def skill_rows(config, runner) -> tuple:
+    """Loader of the "skills" topic: one Row per SKILL.md found under help_skills_folder (name + description).
+
+    Args:
+        config: the loaded Config (help_skills_folder).
+        runner: unused (kept so all loaders look alike).
+
+    Returns:
+        (rows, problem): rows sorted by file path; problem is "" or a sentence (folder missing / no SKILL.md).
+
+    Side effects:
+        reads every SKILL.md below the folder (recursive).
+    """
     root = Path(config.help_skills_folder).expanduser()
     if not root.is_dir():
         return [], f"folder not found: {root} (help.skills_folder)"
@@ -355,6 +438,19 @@ def clean_shell_text(body: str) -> str:
 
 
 def keys_rows(config, runner) -> tuple:
+    """Loader of the "keys" topic: one Row per sec_<name>() cheat sheet found in the help script.
+
+    Args:
+        config: the loaded Config (help_script is the help.sh path).
+        runner: unused (kept so all loaders look alike).
+
+    Returns:
+        (rows, problem): rows in file order, the body cleaned by clean_shell_text(); problem is "" or a sentence
+        (file missing / no sec_ functions).
+
+    Side effects:
+        reads one file.
+    """
     text = read_text(config.help_script)
     if text is None:
         return [], f"file not found: {config.help_script} (help.help_script)"
@@ -381,6 +477,20 @@ def script_summary(text: str) -> str:
 
 
 def script_rows(config, runner) -> tuple:
+    """Loader of the "scripts" topic: one Row per file in help_scripts_folder (not recursive).
+
+    Args:
+        config: the loaded Config (help_scripts_folder).
+        runner: unused (kept so all loaders look alike).
+
+    Returns:
+        (rows, problem): rows sorted by file name; hidden files, sub-folders, unreadable and binary files are
+        skipped. The detail is the path plus the first 40 lines; Enter copies the path. problem is "" or a
+        sentence (folder missing / no files).
+
+    Side effects:
+        reads every file of the folder.
+    """
     root = Path(config.help_scripts_folder).expanduser()
     if not root.is_dir():
         return [], f"folder not found: {root} (help.scripts_folder)"
@@ -402,6 +512,15 @@ def script_rows(config, runner) -> tuple:
 # `_out` runs ONE command through the injected runner and returns its text, or "not installed" / "unknown". It is what
 # makes system_rows testable: the test's fake runner answers `sw_vers`, `uname`, ... with canned text.
 def _out(runner, command) -> str:
+    """Run `command` through `runner` and return its trimmed output.
+
+    Returns:
+        the stdout text; "not installed" when the program does not exist; "unknown" when it failed
+        (non-zero exit) or printed nothing.
+
+    Side effects:
+        runs the command.
+    """
     try:
         done = runner(command)
     except FileNotFoundError:
@@ -410,6 +529,18 @@ def _out(runner, command) -> str:
 
 
 def system_rows(config, runner) -> tuple:
+    """Loader of the "system" topic: a few facts about this Mac (macOS, CPU, memory, free disk, zsh, AeroSpace, Python).
+
+    Args:
+        config: the loaded Config (not used).
+        runner: runs the small commands (sysctl, sw_vers, uname, zsh --version, aerospace --version).
+
+    Returns:
+        (rows, ""): always no problem; a missing program shows "not installed" as its value.
+
+    Side effects:
+        runs those commands and reads the free space of "/".
+    """
     memory = _out(runner, ["sysctl", "-n", "hw.memsize"])
     ram = f"{int(memory) / 1024**3:.1f} GB" if memory.isdigit() else memory
     free = shutil.disk_usage("/").free / 1024**3
@@ -466,6 +597,19 @@ SHORTCUTS = (
 
 
 def screenshot_rows(config, runner) -> tuple:
+    """Loader of the "screenshot" topic: the two launcher commands, the macOS shortcuts and the permission hint.
+
+    Args:
+        config: the loaded Config (screenshot_dir, screenshot_clipboard, screenshot_delay); they tell where the
+            picture will go ("auto" = where macOS saves, normally the Desktop).
+        runner: unused (kept so all loaders look alike).
+
+    Returns:
+        (rows, ""): always no problem.
+
+    Side effects:
+        none.
+    """
     where = "the place macOS uses (Desktop unless you changed it)" if config.screenshot_dir == "auto" else config.screenshot_dir
     target = "the clipboard" if config.screenshot_clipboard else where
     rows = [
@@ -531,6 +675,11 @@ LOADERS = {
 # stored in a JSON file with the time they were made, and reused for help.cache_seconds. `ml help --refresh` ignores it.
 # `asdict(row)` (dataclasses) turns a Row into a dict; `Row(**r)` rebuilds it (** unpacks the dict into keyword arguments).
 def _cache_load(config) -> dict:
+    """Read the whole help cache file (help_cache_file) as a dict {topic: {"time": .., "rows": [..]}}.
+
+    Returns:
+        the dict, or {} when the file is missing, is not valid JSON or does not hold a JSON object.
+    """
     try:
         data = json.loads(Path(config.help_cache_file).read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
@@ -539,6 +688,17 @@ def _cache_load(config) -> dict:
 
 
 def _cache_store(config, topic: str, rows: list) -> None:
+    """Save the rows of one topic, with the current time, into the help cache file.
+
+    Args:
+        config: the loaded Config (help_cache_file is the path).
+        topic: the topic name, e.g. "aliases".
+        rows: list of Row to remember.
+
+    Side effects:
+        rewrites help_cache_file (written to a .tmp file first, then renamed, so it is never half written).
+        A write error is ignored on purpose: the cache only makes things faster.
+    """
     data = _cache_load(config)
     data[topic] = {"time": time.time(), "rows": [asdict(r) for r in rows]}
     path = Path(config.help_cache_file)
@@ -579,6 +739,17 @@ def load_rows(config, topic: str, runner, refresh: bool = False) -> tuple:
 # shows the `detail` pane). The `keywords` are the subtitle and the first 400 characters of the detail, so you can find a
 # row by words that are INSIDE its text, not only in its title.
 def row_item(config, topic: str, row: Row) -> Item:
+    """Turn a help Row into the Item the launcher window shows.
+
+    Args:
+        config: the loaded Config (help_word is used for the Tab completion text).
+        topic: topic name; it picks the icon and the badge from TOPICS.
+        row: the Row to wrap.
+
+    Returns:
+        an Item of kind "help" whose action is copy_snippet (Enter copies row.target, or the detail when the
+        target is empty). The search keywords are the subtitle and the start of the detail.
+    """
     icon, _, label = TOPICS[topic]
     return Item(
         id=f"help:{topic}:{row.uid}", title=row.title, kind="help", action="copy_snippet", target=row.target or row.detail,
@@ -588,6 +759,7 @@ def row_item(config, topic: str, row: Row) -> Item:
 
 
 def topic_items(config) -> list:
+    """Return one Item per help topic (what `help` alone shows); Enter or Tab fills in `help <topic> `."""
     return [
         Item(id=f"helptopic:{name}", title=name, kind="prefix", action="prefix_hint", complete=f"{config.help_word} {name} ",
              subtitle=what, icon=icon, badge="Topic")
@@ -596,6 +768,13 @@ def topic_items(config) -> list:
 
 
 def problem_item(config, topic: str, problem: str) -> Item:
+    """Return the single "Nothing to show" Item used when a topic has no rows.
+
+    Args:
+        config: the loaded Config (help_word is used for the Tab completion text).
+        topic: the topic that came back empty.
+        problem: the sentence the loader gave to explain why; it becomes the subtitle so the user knows what to fix.
+    """
     return Item(id=f"info:help:{topic}", title=f"Nothing to show for “{topic}”", kind="prefix", action="prefix_hint",
                 complete=f"{config.help_word} ", subtitle=problem, icon="⚠️", badge="Fix")
 
@@ -636,6 +815,7 @@ def help_search(config, query: str, runner, refresh: bool = False, **options) ->
     limit = config.max_browse_results
 
     def choose(items):
+        """Return Match objects for `items`: in their own order when nothing was typed, else ranked by the text."""
         if not rest.strip():  # nothing to filter by: keep OUR order (topics as listed, bindings as in the file)
             return [Match(item, 100) for item in items[:limit]]
         # No "letters in order" matches: against a long text they would match almost anything.

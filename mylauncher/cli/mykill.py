@@ -45,6 +45,13 @@ PROCESS_LINE = re.compile(r"^\s*(\d+)\s+(.+?\.app)/Contents/MacOS/")
 
 @dataclass(frozen=True)
 class RunningApp:
+    """One running application found by `kill`.
+
+    Attributes:
+        name: the name shown to you, e.g. "Obsidian".
+        path: its .app folder, e.g. "/Applications/Obsidian.app".
+        pids: the process numbers of the app and its helpers (all are stopped together).
+    """
     name: str  # "Obsidian"
     path: str  # "/Applications/Obsidian.app"
     pids: tuple  # (812,)

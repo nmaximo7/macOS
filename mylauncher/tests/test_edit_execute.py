@@ -30,11 +30,14 @@ class EditExecuteCase(CliCase):
 
 
 class Parsing(unittest.TestCase):
+    """Tests of "parsing" (test_edit_execute.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: name comes from the description before the comma; edit entries; edit errors name the entry; execute entries and errors."""
     def test_name_comes_from_the_description_before_the_comma(self):
+        """Checks: Name comes from the description before the comma."""
         self.assertEqual(split_description("AeroSpace, an i3-like tiling window manager"), ("AeroSpace", "an i3-like tiling window manager"))
         self.assertEqual(split_description("zsh aliases"), ("zsh aliases", ""))
 
     def test_edit_entries(self):
+        """Checks: Edit entries."""
         (a, b) = parse_edit([
             {"description": "AeroSpace, a tiling manager", "emoji": "🪟", "path": "~/a.toml"},
             {"name": "notes", "description": "my notes, daily", "path": "/n"},
@@ -43,6 +46,7 @@ class Parsing(unittest.TestCase):
         self.assertEqual((b.name, b.description, b.emoji), ("notes", "my notes, daily", ""))  # an explicit name keeps the whole description
 
     def test_edit_errors_name_the_entry(self):
+        """Checks: Edit errors name the entry."""
         for data, text in (
             ({}, "must be a list"),
             ([3], r"edit.json\[0\] must be an object"),
@@ -56,6 +60,7 @@ class Parsing(unittest.TestCase):
                 parse_edit(data)
 
     def test_execute_entries_and_errors(self):
+        """Checks: Execute entries and errors."""
         (e,) = parse_execute([{"description": "shutdown my computer", "command": " shutdown mac --now ", "confirm": True, "terminal": False}])
         self.assertEqual((e.name, e.command, e.confirm, e.terminal), ("shutdown my computer", "shutdown mac --now", True, False))
         self.assertIsNone(parse_execute([{"description": "x", "command": "y"}])[0].terminal)  # "use the default"
@@ -71,11 +76,14 @@ class Parsing(unittest.TestCase):
 
 
 class Expanding(support.TempDirCase):
+    """Tests of "expanding" (test_edit_execute.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: plain path is kept even if missing; wildcards give one row per existing file hidden ones skipped; skill files are labelled with their folder; tilde is expanded."""
     def test_plain_path_is_kept_even_if_missing(self):
+        """Checks: Plain path is kept even if missing."""
         (label, path), = expand(parse_edit([{"description": "a", "path": str(self.tmp / "nope.txt")}])[0])
         self.assertEqual((label, path), ("", self.tmp / "nope.txt"))
 
     def test_wildcards_give_one_row_per_existing_file_hidden_ones_skipped(self):
+        """Checks: Wildcards give one row per existing file hidden ones skipped."""
         for name in ("base.yml", "sub/more.yml", ".hidden/secret.yml", "sub/.dot.yml", "notes.txt"):
             file = self.tmp / "esp" / name
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -84,6 +92,7 @@ class Expanding(support.TempDirCase):
         self.assertEqual([label for label, _ in expand(entry)], ["base.yml", "more.yml"])
 
     def test_skill_files_are_labelled_with_their_folder(self):
+        """Checks: Skill files are labelled with their folder."""
         for skill in ("docs", "slides"):
             (self.tmp / "skills" / skill).mkdir(parents=True)
             (self.tmp / "skills" / skill / "SKILL.md").write_text("x")
@@ -91,12 +100,15 @@ class Expanding(support.TempDirCase):
         self.assertEqual([label for label, _ in expand(entry)], ["docs", "slides"])
 
     def test_tilde_is_expanded(self):
+        """Checks: Tilde is expanded."""
         (label, path), = expand(parse_edit([{"description": "a", "path": "~/x.txt"}])[0])
         self.assertTrue(path.is_absolute())
 
 
 class EditSearch(EditExecuteCase):
+    """Tests of "edit search" (test_edit_execute.py): 9 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: edit lists everything in file order; tab keeps the word; rows have emoji description and path; filtering by name description or path."""
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         super().setUp()
         (self.tmp / "aero.toml").write_text("x")
         (self.tmp / "skills" / "docs").mkdir(parents=True)
@@ -109,16 +121,19 @@ class EditSearch(EditExecuteCase):
         self.configure()
 
     def test_edit_lists_everything_in_file_order(self):
+        """Checks: Edit lists everything in file order."""
         data = self.search("edit")
         self.assertEqual((data["mode"], data["highlight"]), ("edit", 4))
         self.assertEqual([r["title"] for r in data["results"]], ["AeroSpace", "skills · docs", "ghost"])
 
     def test_tab_keeps_the_word(self):
+        """Checks: Tab keeps the word."""
         self.assertEqual(self.search("edit aero")["completion"], "edit AeroSpace")
         self.assertEqual(self.search("edit openclaw")["completion"], "edit skills · docs")
         self.assertEqual(self.search("edit skills · docs")["results"][0]["title"], "skills · docs")  # what Tab wrote finds it again
 
     def test_rows_have_emoji_description_and_path(self):
+        """Checks: Rows have emoji description and path."""
         rows = {r["title"]: r for r in self.search("edit")["results"]}
         row = rows["AeroSpace"]
         self.assertEqual((row["icon"], row["badge"], row["kind"], row["action"]), ("🪟", "File", "edit", "edit_file"))
@@ -130,27 +145,32 @@ class EditSearch(EditExecuteCase):
         self.assertIn("(not found)", rows["ghost"]["subtitle"])
 
     def test_filtering_by_name_description_or_path(self):
+        """Checks: Filtering by name description or path."""
         self.assertEqual(self.titles("edit aero"), ["AeroSpace"])
         self.assertEqual(self.titles("edit tiling"), ["AeroSpace"])  # a word of the description
         self.assertEqual(self.titles("edit openclaw"), ["skills · docs"])
         self.assertEqual(self.titles("edit zzz"), [])
 
     def test_the_hint_is_found_while_typing_the_word(self):
+        """Checks: The hint is found while typing the word."""
         data = self.search("ed")
         self.assertEqual(data["mode"], "normal")
         self.assertIn("prefix:edit", [r["id"] for r in data["results"]])
 
     def test_enter_opens_the_file_in_the_editor(self):
+        """Checks: Enter opens the file in the editor."""
         code, out, _ = self.call("run", "--id", f"edit:AeroSpace:{self.tmp / 'aero.toml'}", "--text=edit aero", "--yes", "--json")
         self.assertEqual(code, 0)
         self.assertEqual(self.runner.calls[-1], ["open", "-a", "Visual Studio Code", str(self.tmp / "aero.toml")])
 
     def test_run_by_words(self):
+        """Checks: Run by words."""
         code, _, _ = self.call("run", "edit", "aero", "--yes")
         self.assertEqual(code, 0)
         self.assertEqual(self.runner.calls[-1][-1], str(self.tmp / "aero.toml"))
 
     def test_editor_from_the_configuration(self):
+        """Checks: Editor from the configuration."""
         self.configure(edit={"editor": "TextEdit"})
         self.call("run", "edit", "aero", "--yes")
         self.assertEqual(self.runner.calls[-1][:3], ["open", "-a", "TextEdit"])
@@ -159,6 +179,7 @@ class EditSearch(EditExecuteCase):
         self.assertEqual(self.runner.calls[-1], ["nvim", str(self.tmp / "aero.toml")])
 
     def test_a_missing_file_is_not_opened(self):
+        """Checks: A missing file is not opened."""
         code, out, _ = self.call("run", "edit", "ghost", "--yes", "--json")
         self.assertNotEqual(code, 0)
         self.assertIn("file not found", out)
@@ -166,11 +187,13 @@ class EditSearch(EditExecuteCase):
 
 
 class EditorAction(support.TempDirCase):
+    """Tests of "editor action" (test_edit_execute.py): 3 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: fallback to the default text editor when the editor fails; fallback when the program does not exist; dry run runs nothing and does not need the file."""
     def item(self):
         (self.tmp / "f.txt").write_text("x")
         return Item("edit:f", "f", "edit", "edit_file", target=str(self.tmp / "f.txt"))
 
     def test_fallback_to_the_default_text_editor_when_the_editor_fails(self):
+        """Checks: Fallback to the default text editor when the editor fails."""
         results = iter([1, 0])  # `open -a Missing` fails, `open -t` works
 
         def runner(command, input_text=None):
@@ -182,6 +205,7 @@ class EditorAction(support.TempDirCase):
         self.assertIn("did not work", result.message)
 
     def test_fallback_when_the_program_does_not_exist(self):
+        """Checks: Fallback when the program does not exist."""
         calls = []
 
         def runner(command, input_text=None):
@@ -194,6 +218,7 @@ class EditorAction(support.TempDirCase):
         self.assertEqual(calls[-1][:2], ["open", "-t"])
 
     def test_dry_run_runs_nothing_and_does_not_need_the_file(self):
+        """Checks: Dry run runs nothing and does not need the file."""
         runner = support.FakeRunner()
         item = Item("edit:g", "g", "edit", "edit_file", target="/nonexistent/g.txt")
         result = edit_file(item, runner=runner, dry_run=True)
@@ -203,7 +228,9 @@ class EditorAction(support.TempDirCase):
 
 
 class ExecuteSearch(EditExecuteCase):
+    """Tests of "execute search" (test_edit_execute.py): 9 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: execute lists the commands; tab keeps the word; rows; filter."""
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         super().setUp()
         self.put("execute.json", [
             {"description": "help, my help script", "emoji": "📚", "command": "sh ~/macOS/scripts/help.sh -all", "terminal": True},
@@ -213,16 +240,19 @@ class ExecuteSearch(EditExecuteCase):
         self.configure()
 
     def test_execute_lists_the_commands(self):
+        """Checks: Execute lists the commands."""
         data = self.search("execute")
         self.assertEqual((data["mode"], data["highlight"]), ("execute", 7))
         self.assertEqual([r["title"] for r in data["results"]], ["help", "shutdown my computer", "content_creation"])
 
     def test_tab_keeps_the_word(self):
+        """Checks: Tab keeps the word."""
         data = self.search("execute")
         self.assertEqual(data["completion"], "execute help")  # not "help": Tab must not replace the word
         self.assertEqual(self.search("execute shut")["completion"], "execute shutdown my computer")
 
     def test_rows(self):
+        """Checks: Rows."""
         rows = {r["title"]: r for r in self.search("execute")["results"]}
         self.assertEqual((rows["help"]["icon"], rows["help"]["badge"], rows["help"]["action"]), ("📚", "Terminal", "execute_terminal"))
         self.assertIn("my help script", rows["help"]["subtitle"])
@@ -231,15 +261,18 @@ class ExecuteSearch(EditExecuteCase):
         self.assertEqual(rows["content_creation"]["icon"], "▶️")
 
     def test_filter(self):
+        """Checks: Filter."""
         self.assertEqual(self.titles("execute hugo"), ["content_creation"])
         self.assertEqual(self.titles("execute shut"), ["shutdown my computer"])
 
     def test_default_terminal_setting_applies_to_entries_that_do_not_say(self):
+        """Checks: Default terminal setting applies to entries that do not say."""
         self.configure(execute={"terminal": True})
         rows = {r["title"]: r for r in self.search("execute")["results"]}
         self.assertEqual(rows["content_creation"]["action"], "execute_terminal")
 
     def test_a_background_command_is_spawned_with_the_zsh_script(self):
+        """Checks: A background command is spawned with the zsh script."""
         code, out, _ = self.call("run", "execute", "content", "--yes", "--json")
         self.assertEqual(code, 0)
         (command, log), = self.spawned
@@ -250,6 +283,7 @@ class ExecuteSearch(EditExecuteCase):
         self.assertEqual(self.runner.calls, [])  # nothing waited for
 
     def test_a_terminal_command_goes_through_the_terminal_command(self):
+        """Checks: A terminal command goes through the terminal command."""
         code, _, _ = self.call("run", "execute", "help", "--yes")
         self.assertEqual(code, 0)
         command = self.runner.calls[-1]
@@ -259,6 +293,7 @@ class ExecuteSearch(EditExecuteCase):
         self.assertEqual(self.spawned, [])
 
     def test_the_dangerous_one_asks_first(self):
+        """Checks: The dangerous one asks first."""
         code, _, _ = self.call("run", "execute", "shutdown", answers=["n"])
         self.assertNotEqual(code, 0)
         self.assertEqual(self.spawned, [])
@@ -267,6 +302,7 @@ class ExecuteSearch(EditExecuteCase):
         self.assertEqual(len(self.spawned), 1)
 
     def test_dry_run_shows_the_command_and_starts_nothing(self):
+        """Checks: Dry run shows the command and starts nothing."""
         code, out, _ = self.call("run", "execute", "content", "--dry-run")
         self.assertEqual(code, 0)
         self.assertIn("content_creation", out)
@@ -274,9 +310,11 @@ class ExecuteSearch(EditExecuteCase):
 
 
 class ExecuteActions(support.TempDirCase):
+    """Tests of "execute actions" (test_edit_execute.py): 8 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: background script runs in a subshell notifies and keeps the exit code; names cannot break out of the quotes; source prefix quotes paths and ignores missing files; terminal script waits for enter."""
     ITEM = Item("execute:x", "my script", "execute", "execute_background", target="echo hi; echo there")
 
     def test_background_script_runs_in_a_subshell_notifies_and_keeps_the_exit_code(self):
+        """Checks: Background script runs in a subshell notifies and keeps the exit code."""
         script = background_script("my script", "echo hi", ("~/.zsh_functions",))
         self.assertTrue(script.startswith("( [ -f "))
         self.assertIn("echo hi\n)", script)  # a trailing comment in the command cannot swallow the closing parenthesis
@@ -287,22 +325,26 @@ class ExecuteActions(support.TempDirCase):
         self.assertNotIn("osascript", background_script("x", "y", (), notify=False))
 
     def test_names_cannot_break_out_of_the_quotes(self):
+        """Checks: Names cannot break out of the quotes."""
         self.assertEqual(plain('a"b\\c$d`e'), "abcde")
         script = background_script('evil"; rm -rf ~; "', "true", ())
         self.assertNotIn('evil"', script)
 
     def test_source_prefix_quotes_paths_and_ignores_missing_files(self):
+        """Checks: Source prefix quotes paths and ignores missing files."""
         prefix = source_prefix(["~/my functions"])
         self.assertIn("[ -f ", prefix)
         self.assertIn("'", prefix)  # a path with a space is quoted
         self.assertEqual(source_prefix([]), "")
 
     def test_terminal_script_waits_for_enter(self):
+        """Checks: Terminal script waits for enter."""
         script = terminal_script("ls", ())
         self.assertIn("read", script.splitlines())
         self.assertIn("exit code $code", script)
 
     def test_background_spawn_gets_the_log_path_and_reports_it(self):
+        """Checks: Background spawn gets the log path and reports it."""
         spawned = []
         options = RunOptions(log_dir=self.tmp / "logs", spawn=lambda command, log: spawned.append((command, log)))
         result = execute_background(self.ITEM, options=options)
@@ -311,6 +353,7 @@ class ExecuteActions(support.TempDirCase):
         self.assertIn("my_script.log", result.message)
 
     def test_spawn_failure_is_reported(self):
+        """Checks: Spawn failure is reported."""
         def boom(command, log):
             raise PermissionError("no")
 
@@ -319,6 +362,7 @@ class ExecuteActions(support.TempDirCase):
         self.assertIn("could not start", result.message)
 
     def test_terminal_failure_falls_back_to_the_background(self):
+        """Checks: Terminal failure falls back to the background."""
         spawned = []
         options = RunOptions(spawn=lambda command, log: spawned.append(command), log_dir=self.tmp)
         for runner in (support.FakeRunner(returncode=1), support.FakeRunner(error=FileNotFoundError())):
@@ -329,6 +373,7 @@ class ExecuteActions(support.TempDirCase):
             self.assertIn("terminal command did not work", result.message)
 
     def test_the_real_default_spawn_starts_a_program_and_writes_its_log(self):
+        """Checks: The real default spawn starts a program and writes its log."""
         import sys
         import time
         from myactions import default_spawn
@@ -343,10 +388,12 @@ class ExecuteActions(support.TempDirCase):
 
 
 class ConfigSections(unittest.TestCase):
+    """Tests of "config sections" (test_edit_execute.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: defaults; editor forms; execute settings; the five words must all differ."""
     def parse(self, **sections):
         return parse_config(support.good_config(**sections), Path("/x/conf/myconfiguration.json"))
 
     def test_defaults(self):
+        """Checks: Defaults."""
         c = self.parse()
         self.assertEqual((c.edit_word, c.execute_word), ("edit", "execute"))
         self.assertEqual(c.edit_path, Path("/x/conf/edit.json"))  # next to the configuration
@@ -354,6 +401,7 @@ class ConfigSections(unittest.TestCase):
         self.assertEqual((c.execute_shell, c.execute_terminal), (("/bin/zsh", "-lc"), False))
 
     def test_editor_forms(self):
+        """Checks: Editor forms."""
         self.assertEqual(self.parse(edit={"editor": "TextEdit"}).edit_editor, ("open", "-a", "TextEdit", "{path}"))
         self.assertEqual(self.parse(edit={"editor": ["code", "{path}"]}).edit_editor, ("code", "{path}"))
         for bad in (["nvim"], [], 3, ""):
@@ -361,6 +409,7 @@ class ConfigSections(unittest.TestCase):
                 self.parse(edit={"editor": bad})
 
     def test_execute_settings(self):
+        """Checks: Execute settings."""
         c = self.parse(execute={"shell": ["/bin/bash", "-c"], "source": [], "terminal": True, "notify": False, "file": "/abs/e.json"})
         self.assertEqual((c.execute_shell, c.execute_source, c.execute_terminal, c.execute_notify, c.execute_path), (("/bin/bash", "-c"), (), True, False, Path("/abs/e.json")))
         with self.assertRaisesRegex(ConfigError, "execute.shell"):
@@ -369,6 +418,7 @@ class ConfigSections(unittest.TestCase):
             self.parse(execute={"terminal_command": ["open", "Ghostty"]})
 
     def test_the_five_words_must_all_differ(self):
+        """Checks: The five words must all differ."""
         with self.assertRaisesRegex(ConfigError, "must all be different"):
             self.parse(edit={"word": "help"})
         with self.assertRaisesRegex(ConfigError, "must all be different"):
@@ -388,18 +438,21 @@ class Favorites(EditExecuteCase):
     ]
 
     def setUp(self):
+        """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         super().setUp()
         self.put("favorites.json", self.LIST)
         self.put("execute.json", [{"description": "other, not a favorite", "command": "true"}])
         self.configure()
 
     def test_the_word_lists_the_favorites_in_the_order_of_the_file(self):
+        """Checks: The word lists the favorites in the order of the file."""
         data = self.search("favorites")
         self.assertEqual((data["mode"], data["highlight"]), ("favorites", 9))
         self.assertEqual([r["title"] for r in data["results"]], ["shutdown", "content_creation", "prayer_website", "prayer_facebook"])
         self.assertNotIn("other", [r["title"] for r in data["results"]])  # execute.json is a different list
 
     def test_rows_ids_badges_and_tab(self):
+        """Checks: Rows ids badges and tab."""
         rows = {r["title"]: r for r in self.search("favorites")["results"]}
         self.assertEqual(rows["shutdown"]["id"], "favorites:shutdown")
         self.assertEqual((rows["shutdown"]["icon"], rows["shutdown"]["badge"], rows["shutdown"]["confirm"], rows["shutdown"]["action"]),
@@ -409,13 +462,16 @@ class Favorites(EditExecuteCase):
         self.assertEqual(self.search("favorites cont")["completion"], "favorites content_creation")
 
     def test_filter(self):
+        """Checks: Filter."""
         self.assertEqual(sorted(self.titles("favorites prayer")), ["prayer_facebook", "prayer_website"])  # both; the order between equal matches is not promised
         self.assertEqual(self.titles("favorites facebook"), ["prayer_facebook"])
 
     def test_the_hint_row_is_found_by_typing_part_of_the_word(self):
+        """Checks: The hint row is found by typing part of the word."""
         self.assertIn("Favorites (favorites)", self.titles("favor"))
 
     def test_the_shutdown_asks_first_and_runs_nothing_when_you_say_no(self):
+        """Checks: The shutdown asks first and runs nothing when you say no."""
         code, _, _ = self.call("run", "favorites", "shutdown", answers=["n"])
         self.assertNotEqual(code, 0)
         self.assertEqual((self.spawned, self.runner.calls), ([], []))
@@ -427,6 +483,7 @@ class Favorites(EditExecuteCase):
         self.assertIn(".zsh_functions", command[-1])  # your functions file is loaded first: that is where shutdownmac lives
 
     def test_a_list_word_alone_never_runs_the_first_entry(self):
+        """Checks: A list word alone never runs the first entry."""
         for word in ("favorites", "execute"):
             with self.subTest(word=word):
                 code, out, err = self.call("run", word, "--yes")
@@ -435,12 +492,14 @@ class Favorites(EditExecuteCase):
                 self.assertEqual((self.spawned, self.runner.calls), ([], []))
 
     def test_dry_run_shows_the_command_and_starts_nothing(self):
+        """Checks: Dry run shows the command and starts nothing."""
         code, out, _ = self.call("run", "favorites", "content", "--dry-run")
         self.assertEqual(code, 0)
         self.assertIn("content_creation", out)
         self.assertEqual((self.spawned, self.runner.calls), ([], []))
 
     def test_the_prayer_favorites_call_the_real_ml_subcommands(self):
+        """Checks: The prayer favorites call the real ml subcommands."""
         import mylauncher as M
         names = [a for a in M.make_parser()._actions if a.__class__.__name__ == "_SubParsersAction"][0].choices
         for entry in self.LIST[2:]:
@@ -450,6 +509,7 @@ class Favorites(EditExecuteCase):
                "google flow", "webserver", "arch_maintain", "keepassxc", "passwords", "bankinter", "facebook", "gmail", "antigravity", "openclaw", "shortcuts", "youtube"]
 
     def test_the_shipped_list(self):
+        """Checks: The shipped list."""
         from myexecute import load_execute
         root = Path(__file__).resolve().parent.parent
         for where in ("conf", "defaults"):
@@ -487,6 +547,7 @@ class Favorites(EditExecuteCase):
                 self.assertEqual(done.returncode, 0, f"{item['title']}: {done.stderr}")
 
     def test_a_workspace_is_switched_to_only_after_the_command_worked(self):
+        """Checks: A workspace is switched to only after the command worked."""
         self.put("favorites.json", [{"description": "gemini, in Zen", "command": "open -a Zen https://gemini.google.com", "workspace": "Z"}])
         self.configure(aerospace={"enabled": True, "command": "/bin/sh"})
         (row,) = self.search("favorites")["results"]
@@ -496,6 +557,7 @@ class Favorites(EditExecuteCase):
         self.assertIn("workspace Z", out)
 
     def test_no_switch_when_aerospace_is_off_or_missing(self):
+        """Checks: No switch when aerospace is off or missing."""
         self.put("favorites.json", [{"description": "gemini, in Zen", "command": "open -a Zen https://gemini.google.com", "workspace": "Z"}])
         self.configure()  # aerospace off by default
         (row,) = self.search("favorites")["results"]
@@ -509,6 +571,7 @@ class Favorites(EditExecuteCase):
         self.assertNotIn("workspace", row["target"])  # not found anywhere: the page still opens, we just do not switch
 
     def test_a_bad_workspace_is_reported(self):
+        """Checks: A bad workspace is reported."""
         for bad in (3, "two words", " O"):
             with self.subTest(bad=bad):
                 self.put("favorites.json", [{"description": "x, y", "command": "true", "workspace": bad}])
@@ -517,12 +580,14 @@ class Favorites(EditExecuteCase):
                 self.assertIn("favorites.json[0].workspace", err + out)
 
     def test_the_word_cannot_clash_with_another(self):
+        """Checks: The word cannot clash with another."""
         self.configure(favorites={"word": "execute"})
         code, out, err = self.call("search", "x")
         self.assertEqual(code, 2)
         self.assertIn("different words", err + out)
 
     def test_a_missing_file_means_an_empty_list_and_doctor_reports_it(self):
+        """Checks: A missing file means an empty list and doctor reports it."""
         (self.tmp / "favorites.json").unlink()
         self.assertEqual(self.titles("favorites"), [])
         code, out, _ = self.call("doctor")
@@ -530,30 +595,36 @@ class Favorites(EditExecuteCase):
         self.assertIn("file not found", out)
 
     def test_a_mistake_in_the_file_names_it(self):
+        """Checks: A mistake in the file names it."""
         self.put("favorites.json", [{"description": "x"}])
         code, out, err = self.call("search", "x")
         self.assertEqual(code, 2)
         self.assertIn("favorites.json[0]", err + out)
 
     def test_help_has_the_word(self):
+        """Checks: Help has the word."""
         code, out, _ = self.call("help", "launcher")
         self.assertIn("favorites", out)  # (the GUI / CLI / Example lines of every word are checked by DocsStayComplete in test_step19)
 
 
 class FilesAndDoctor(EditExecuteCase):
+    """Tests of "files and doctor" (test_edit_execute.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: bad json names the file; a quicklink cannot use the new words; doctor reports both files the editor and missing files; help launcher lists the new words."""
     def test_bad_json_names_the_file(self):
+        """Checks: Bad json names the file."""
         (self.tmp / "edit.json").write_text("[{", encoding="utf-8")
         code, out, err = self.call("search", "x")
         self.assertEqual(code, 2)
         self.assertIn("edit.json", err + out)
 
     def test_a_quicklink_cannot_use_the_new_words(self):
+        """Checks: A quicklink cannot use the new words."""
         self.put("quicklinks.json", [{"keyword": "edit", "url": "https://x.test/{query}"}])
         code, out, err = self.call("search", "x")
         self.assertEqual(code, 2)
         self.assertIn("reserved", err + out)
 
     def test_doctor_reports_both_files_the_editor_and_missing_files(self):
+        """Checks: Doctor reports both files the editor and missing files."""
         self.put("edit.json", [{"description": "ghost, nothing here", "path": str(self.tmp / "ghost")}])
         self.put("execute.json", [{"description": "a", "command": "b"}])
         code, out, _ = self.call("doctor")
@@ -563,6 +634,7 @@ class FilesAndDoctor(EditExecuteCase):
         self.assertIn("1 file(s) do not exist: ghost", out)
 
     def test_help_launcher_lists_the_new_words(self):
+        """Checks: Help launcher lists the new words."""
         code, out, _ = self.call("help", "launcher")
         self.assertIn("edit", out)
         self.assertIn("execute", out)

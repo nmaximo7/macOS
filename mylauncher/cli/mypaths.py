@@ -43,6 +43,17 @@ def expand(text: str, paths: dict, *, mylauncher: bool = True, root: Path = INST
     """Replace {paths.NAME} (and, when `mylauncher` is true, {mylauncher}) in one string. `where` names the setting for the error message."""
 
     def one(match):
+        """Replace one `{paths.NAME}` found in a text (callback of re.sub inside `expand`).
+
+        Args:
+            match: the regular-expression match; group 1 is NAME.
+
+        Returns:
+            The finished path of NAME.
+
+        Raises:
+            ConfigError: NAME is not in the section "paths"; the message lists the known names and says where it was used.
+        """
         name = match.group(1)
         if name not in paths:
             known = ", ".join(sorted(paths)) or "(none: the section \"paths\" is empty)"
