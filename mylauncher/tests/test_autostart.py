@@ -14,9 +14,30 @@ class FakeLaunchctl:
     """Pretends to be launchctl: remembers commands; `loaded` says whether the agent is loaded."""
 
     def __init__(self, loaded=False, bootstrap_fails=False, print_output=""):
+        """Create the fake.
+
+        Args:
+            loaded: True if `launchctl print` should say the agent is already loaded (default False).
+            bootstrap_fails: True makes `bootstrap` fail with return code 5 (default False).
+            print_output: text returned as stdout of `launchctl print` (default "").
+        """
         self.calls, self.loaded, self.bootstrap_fails, self.print_output = [], loaded, bootstrap_fails, print_output
 
     def __call__(self, command):
+        """Act like running one launchctl command (this is the `runner` Autostart is given).
+
+        Args:
+            command: the argv list, e.g. ["launchctl", "bootstrap", "gui/501", "/path.plist"]; command[1] is the verb.
+
+        Returns:
+            A SimpleNamespace(returncode, stdout, stderr). `print` returns 0 if loaded else 113; `bootstrap` sets
+            loaded=True (or fails with 5); `bootout` sets loaded=False; anything else succeeds.
+
+        Side effects:
+            Appends command[1:] (without "launchctl") to self.calls.
+
+        Note: it only tracks the loaded flag; real launchctl's service state, plist validation and permissions are not reproduced.
+        """
         self.calls.append(command[1:])
         verb = command[1]
         if verb == "print":
@@ -30,10 +51,12 @@ class FakeLaunchctl:
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     def verbs(self):
+        """Return just the verbs of the recorded calls, in order, e.g. ["print", "bootstrap"] (handy for assertEqual)."""
         return [c[0] for c in self.calls]
 
 
 class Base(support.TempDirCase):
+    """Shared setup for the autostart tests: a temp home, a good config with a test label and log folder, and a FakeLaunchctl."""
     def setUp(self):
         """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         super().setUp()
@@ -43,6 +66,14 @@ class Base(support.TempDirCase):
         self.launchctl = FakeLaunchctl()
 
     def auto(self, **kw):
+        """Build an Autostart wired to the fakes (fake launchctl, temp home, uid 501, python "/venv/bin/python").
+
+        Args:
+            **kw: extra Autostart arguments, e.g. dry_run=True.
+
+        Returns:
+            The Autostart object. Nothing real is touched: the runner is self.launchctl and the home folder is self.tmp.
+        """
         return Autostart(self.config, self.config_file, python="/venv/bin/python", runner=self.launchctl, home=self.tmp, uid=501, **kw)
 
 
@@ -114,6 +145,7 @@ class Install(Base):
     def test_no_launchctl_means_not_a_mac(self):
         """Checks: No launchctl means not a mac."""
         def missing(command):
+            """Stand-in runner that raises FileNotFoundError, like a machine without launchctl (not a Mac). Args: command: ignored."""
             raise FileNotFoundError()
 
         with self.assertRaises(RuntimeError) as ctx:
@@ -193,6 +225,14 @@ class Other(Base):
 class CommandLine(Base):
     """Tests of "command line" (test_autostart.py): 3 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: show prints the file and changes nothing; install then status; errors exit 1 and bad config exit 2."""
     def run_main(self, *args):
+        """Run the autostart command line (myautostart.main) with output captured and the fakes injected.
+
+        Args:
+            *args: command words, e.g. "install" or "status"; "--config <test config>" is appended.
+
+        Returns:
+            (exit_code, stdout_text, stderr_text).
+        """
         import contextlib
         import io
 

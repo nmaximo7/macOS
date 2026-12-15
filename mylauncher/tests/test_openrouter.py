@@ -24,6 +24,20 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 
 
 def sse(*texts, model="vendor/free-model:free", comment=True, done=True):
+    r"""Build the lines of a fake OpenRouter streaming (server-sent events) answer.
+
+    Args:
+        *texts: one text piece per "data:" chunk, e.g. "Hello ", "world".
+        model: model name put in every chunk (default "vendor/free-model:free").
+        comment: True (default) starts with the ": OPENROUTER PROCESSING" keep-alive comment the real service sends.
+        done: True (default) ends with "data: [DONE]"; False simulates a stream cut off early.
+
+    Returns:
+        list of bytes lines, as an HTTP response would be iterated.
+
+    Example:
+        sse("Hi") -> [b": OPENROUTER PROCESSING\n", b"\n", b'data: {...}\n', b"\n", b"data: [DONE]\n", b"\n"]
+    """
     lines = [b": OPENROUTER PROCESSING\n", b"\n"] if comment else []
     for text in texts:
         chunk = {"model": model, "choices": [{"delta": {"content": text}}]}
@@ -34,13 +48,17 @@ def sse(*texts, model="vendor/free-model:free", comment=True, done=True):
 
 
 class Response:
+    """Fake HTTP response usable in a `with` block; iterating it yields the given byte lines."""
     def __init__(self, lines):
+        """Store the lines. Args: lines: list of bytes lines (see sse())."""
         self.lines = lines
 
     def __enter__(self):
+        """Enter the `with`: return an iterator over the lines (the real response would be the stream itself)."""
         return iter(self.lines)
 
     def __exit__(self, *exc):
+        """Leave the `with`: nothing to close. Returns False so exceptions are not swallowed."""
         return False
 
 
@@ -48,9 +66,22 @@ class Opener:
     """Answers each call with the next item: a list of lines, or an exception to raise. Remembers the requests (never prints the key)."""
 
     def __init__(self, *answers):
+        """Store the answers. Args: *answers: each is a list of bytes lines (success) or an exception object to raise, used in order."""
         self.answers, self.requests = list(answers), []
 
     def __call__(self, request, timeout=None):
+        """Act like urllib's urlopen: record the call and return or raise the next answer.
+
+        Args:
+            request: the urllib Request (tests read its headers and body).
+            timeout: seconds, recorded only (no waiting happens).
+
+        Returns:
+            A Response wrapping the next answer's lines.
+
+        Raises:
+            The next answer, if it is an exception (e.g. an HTTPError); IndexError when more calls are made than answers.
+        """
         self.requests.append((request, timeout))
         answer = self.answers.pop(0)
         if isinstance(answer, BaseException):
@@ -59,18 +90,37 @@ class Opener:
 
 
 def http_error(code, message="boom"):
+    """Build an urllib HTTPError like the OpenRouter API would raise.
+
+    Args:
+        code: HTTP status, e.g. 401 or 429.
+        message: text placed in the JSON error body (default "boom").
+
+    Returns:
+        urllib.error.HTTPError (not raised here) with a JSON body {"error": {"message": message}}.
+    """
     body = io.BytesIO(json.dumps({"error": {"message": message}}).encode())
     return urllib.error.HTTPError(R.API_URL, code, "x", {}, body)
 
 
 def keychain_runner(key=KEY):
+    """Make a fake runner for the macOS `security` command (Keychain lookup).
+
+    Args:
+        key: the API key the "Keychain" holds (default KEY); None or "" means it is not stored (exit code 44).
+
+    Returns:
+        A function runner(cmd) that asserts cmd[0] == "security" and returns a namespace(returncode, stdout, stderr).
+    """
     def runner(cmd):
+        """Fake `security find-generic-password`: answer with the stored key (plus newline), or exit code 44 when there is none."""
         assert cmd[0] == "security"
         return SimpleNamespace(returncode=0 if key else 44, stdout=(key + "\n") if key else "", stderr="")
     return runner
 
 
 class Base(unittest.TestCase):
+    """Shared setup for the OpenRouter tests: temp folder, the real shipped config pointed at the shared prompts file, and a list of recorded sleeps."""
     def setUp(self):
         """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         self.tmp = tempfile.TemporaryDirectory()
@@ -81,12 +131,35 @@ class Base(unittest.TestCase):
         self.sleeps = []
 
     def run_ask(self, kind, text, opener, runner=None, **kw):
+        """Call R.ask (the OpenRouter command) with the fakes and capture what it prints.
+
+        Args:
+            kind: command kind, e.g. "explain" or "describe_image".
+            text: the user's text (or the image path).
+            opener: fake HTTP opener (see Opener).
+            runner: fake Keychain runner; default keychain_runner() holding KEY.
+            **kw: extra arguments for R.ask, e.g. refresh=True.
+
+        Returns:
+            (exit_code, stdout_text, stderr_text).
+
+        Side effects:
+            Retry sleeps are recorded in self.sleeps instead of really waiting.
+        """
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stderr(err):
             code = R.ask(self.config, kind, text, out=out, opener=opener, runner=runner or keychain_runner(), sleep=self.sleeps.append, **kw)
         return code, out.getvalue(), err.getvalue()
 
     def image(self, name="a.png"):
+        """Write a tiny fake PNG file (PNG header + padding) in the temp folder.
+
+        Args:
+            name: file name (default "a.png").
+
+        Returns:
+            Path of the new file.
+        """
         path = self.dir / name
         path.write_bytes(PNG)
         return path
@@ -136,6 +209,7 @@ class Key(Base):
     def test_not_a_mac_is_the_same_as_no_keychain(self):
         """Checks: Not a mac is the same as no keychain."""
         def runner(cmd):
+            """Fake runner that behaves as if the `security` program does not exist (not a Mac). Args: cmd: ignored. Raises: FileNotFoundError."""
             raise FileNotFoundError("security")
         self.assertEqual(R.get_key(runner, "s", "u", env={"OPENROUTER_API_KEY": "env"}), "env")
 
@@ -362,7 +436,9 @@ class Launcher(Base):
         out, err = io.StringIO(), io.StringIO()
         args = SimpleNamespace(topic=["quantum", "entanglement"])
         with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": KEY}), contextlib.redirect_stdout(out):
-            code = M.cmd_explain_openrouter(args, self.config, sleep=lambda s: None, opener=Opener(sse("Spooky.")))
+            # a fake runner: "no such Keychain item" (exit 44), so the key comes from the environment and the REAL `security` is never run
+            not_in_keychain = lambda command, input_text=None: SimpleNamespace(returncode=44, stdout="", stderr="not found")  # noqa: E731
+            code = M.cmd_explain_openrouter(args, self.config, sleep=lambda s: None, opener=Opener(sse("Spooky.")), runner=not_in_keychain)
         self.assertIn("Spooky.", out.getvalue())
         self.assertIn(code, (0,))
 

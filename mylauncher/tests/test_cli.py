@@ -10,6 +10,11 @@ import mylauncher as M
 
 
 class CliCase(support.TempDirCase):
+    """Base class for CLI tests: fake apps, a config file, a FakeRunner.
+
+    setUp creates self.config (path as text), self.runner and self.spawned. Use
+    self.call(...) to run the whole CLI and get (exit code, stdout, stderr).
+    """
     def setUp(self):
         """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         super().setUp()
@@ -23,6 +28,17 @@ class CliCase(support.TempDirCase):
         answers = iter(answers)
 
         def ask(prompt):
+            """Fake for the interactive question: return the next prepared answer.
+
+            Args:
+                prompt: the question (ignored).
+
+            Returns:
+                the next item of `answers`.
+
+            Raises:
+                EOFError: when no answers are left (like a closed terminal).
+            """
             try:
                 return next(answers)
             except StopIteration:

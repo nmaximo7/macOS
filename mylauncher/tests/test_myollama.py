@@ -33,23 +33,43 @@ PROMPT2 = '''matches:
 
 
 class FakeResponse:
+    """A fake HTTP response of the Ollama server: a stream of JSON lines.
+
+    Behaves like the object urlopen() returns: iterate over it for lines, use it
+    in `with`, or call .read(). Not reproduced: status codes, headers, timeouts.
+    """
     def __init__(self, lines):
+        """Encode each dictionary in `lines` as one JSON line (bytes).
+
+        Args:
+            lines: list of dicts, e.g. [{"response": "AN", "done": False}].
+        """
         self.lines = [json.dumps(x).encode() + b"\n" for x in lines]
 
     def __iter__(self):
+        """Return an iterator over the encoded lines (streaming reading)."""
         return iter(self.lines)
 
     def __enter__(self):
+        """Enter a `with` block; returns the response itself."""
         return self
 
     def __exit__(self, *a):
+        """Leave a `with` block; returns False so errors are not hidden."""
         return False
 
     def read(self):
+        """Return all lines joined together as bytes (non-streaming reading)."""
         return b"".join(self.lines)
 
 
 class Base(unittest.TestCase):
+    """Common base of the tests here: a temporary espanso folder and a config.
+
+    setUp builds self.root, the espanso match files, self.doc and self.cfg (the
+    real configuration with paths moved into the temporary folder). The subclasses
+    Helpers and Command build on it.
+    """
     def setUp(self):
         """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         self.tmp = tempfile.TemporaryDirectory()
@@ -65,6 +85,16 @@ class Base(unittest.TestCase):
         self.cfg = dataclasses.replace(M.load_config(support.REAL_CONFIG), expander_folder=self.root, myollama_document=self.doc, myollama_response=self.root / "out" / "resp.txt")
 
     def run_cmd(self, **kw):
+        """Run `ml myollama` with fakes and return what it did.
+
+        Args:
+            **kw: command-line options (trigger, file, model, list, show) that replace
+                the defaults.
+
+        Returns:
+            (exit code, stdout text, stderr text). The server answer is FakeResponse
+            "ANSWER"; nothing is started, and no waiting happens.
+        """
         args = types.SimpleNamespace(**{"trigger": "", "file": "", "model": "", "list": False, "show": False, **kw})
         out, err = io.StringIO(), io.StringIO()
         with redirect_stderr(err):

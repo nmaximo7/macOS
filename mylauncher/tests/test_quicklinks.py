@@ -39,6 +39,12 @@ class Building(unittest.TestCase):
 class Parsing(unittest.TestCase):
     """Tests of "parsing" (test_quicklinks.py): 3 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: valid; errors name the entry; duplicates and reserved."""
     def bad(self, data, *words):
+        """Assert that parse_quicklinks rejects `data` and the message has all `words`.
+
+        Args:
+            data: the quicklinks list.
+            *words: texts that must appear in the ConfigError message.
+        """
         with self.assertRaises(ConfigError) as ctx:
             parse_quicklinks(data, "q.json", reserved=("kill",))
         for word in words:

@@ -17,11 +17,37 @@ class FakeDocker:
     """Remembers which containers exist. Answers the few `docker` commands the module uses."""
 
     def __init__(self, up=True, fail_run=False, stubborn=False, slow=0):
+        """Create the fake Docker.
+
+        Args:
+            up: False makes `docker info` fail (Docker Desktop not running).
+            fail_run: True makes `docker run` fail with "pull access denied".
+            stubborn: True means stopped/removed containers do NOT disappear.
+            slow: stored but not read anywhere in this file (the tests use the
+                slow_exists helper instead).
+
+        Attributes:
+            calls: every command received; exist / running: container names.
+        """
         self.calls, self.exist, self.running, self.up, self.fail_run, self.stubborn = [], set(), set(), up, fail_run, stubborn
         self.slow = slow  # Docker deletes a --rm container this many checks AFTER it stopped (the bug of the first version)
         self.lingering = set()
 
     def __call__(self, cmd, **kw):
+        """Answer one `docker` command and update the pretend containers.
+
+        Args:
+            cmd: the command as a list, e.g. ["docker", "stop", "ml-kasm"].
+            **kw: ignored (the real runner takes input, timeout...).
+
+        Returns:
+            SimpleNamespace(returncode, stdout, stderr). Understood: info, ps (-a,
+            -q, --format, name filter), run, stop (a --rm container disappears unless
+            `stubborn`) and rm -f. Anything else succeeds silently.
+
+        Note:
+            Not reproduced: images, ports, volumes, networks, pulling or real timing.
+        """
         self.calls.append(list(cmd))
         out, code = "", 0
         if cmd[:2] == ["docker", "info"]:
@@ -51,14 +77,37 @@ class FakeDocker:
 
 
 class Notes:
+    """Fake notification sender: remembers (title, text) pairs in .sent. Passed as notify= to go()."""
+
     def __init__(self):
+        """Start with an empty list of notifications."""
         self.sent = []
 
     def __call__(self, title, text):
+        """Record a notification instead of showing it.
+
+        Args:
+            title: notification title.
+            text: notification body.
+
+        Used as `notify=` in go(); tests check `.sent`.
+        """
         self.sent.append((title, text))
 
 
 def go(action, key, docker, **kw):
+    """Run mycontainers.main_action with everything slow or noisy switched off.
+
+    Args:
+        action: "start" or "stop".
+        key: container key from mycontainers.SPECS ("kasm", "gimp", "ubuntu"...).
+        docker: a FakeDocker, used as the command runner.
+        **kw: more options for main_action; `sleep` and `is_open` default to
+            "do nothing" and "the port is open", `say` is always silent.
+
+    Returns:
+        what main_action returns: (exit code, message text).
+    """
     kw.setdefault("sleep", lambda s: None)
     kw.setdefault("is_open", lambda h, p: True)
     return mycontainers.main_action(action, key, run=docker, say=lambda *_: None, **kw)
@@ -143,6 +192,18 @@ class StartStop(unittest.TestCase):
         real_exists = mycontainers.exists
         checks = {"n": 0}
         def slow_exists(spec, run=None):
+            """Pretend the container is still there for the first 4 checks.
+
+            Replaces mycontainers.exists for one test, to copy how Docker deletes a --rm
+            container a little AFTER it stopped. After 4 checks it asks the real function.
+
+            Args:
+                spec: the container spec (passed on to the real function).
+                run: the command runner (passed on).
+
+            Returns:
+                True while still "lingering", then the real answer.
+            """
             checks["n"] += 1
             return checks["n"] <= 4 or real_exists(spec, run)  # "still there" for the first checks, as Docker does
         old = mycontainers.exists
@@ -200,6 +261,15 @@ class StartStop(unittest.TestCase):
         """Checks: Shell container runs in the terminal and is removed after."""
         docker, seen = FakeDocker(), []
         def interactive(cmd):
+            """Pretend to run the container in the terminal and leave it behind.
+
+            Args:
+                cmd: the docker command; it is recorded in `seen`.
+
+            Returns:
+                0 (exit code of the "terminal session"); also adds ml-ubuntu to
+                docker.exist, as a container left behind when the user quits.
+            """
             seen.append(cmd)
             docker.exist.add("ml-ubuntu")  # the container the user left behind
             return 0

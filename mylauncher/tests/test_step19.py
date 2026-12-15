@@ -23,11 +23,17 @@ class SyncFile(unittest.TestCase):
         self.kc = support.FakeKeychain({"fb": "fbpass"})
 
     def write(self, text):
+        """Write `text` into the temporary secrets file and make it private (mode 0600).
+
+        Args:
+            text: the whole new file content (utf-8). Used to set up the file the tests then change or read back.
+        """
         with open(self.file, "w", encoding="utf-8") as f:
             f.write(text)
         os.chmod(self.file, 0o600)
 
     def read(self):
+        """Return the whole temporary secrets file as text (to check what the code wrote)."""
         with open(self.file, encoding="utf-8") as f:
             return f.read()
 
@@ -231,6 +237,14 @@ class EmojiCommands(CliCase):
         self.config = str(self.write_config(support.good_config([self.tmp / "Applications"], emoji={"favorites_file": str(self.fav)})))
 
     def rows(self, query):
+        """Run `ml search <query> --json` and return the parsed answer.
+
+        Args:
+            query: the text typed in the launcher, e.g. "emoji".
+
+        Returns:
+            tuple: (whole parsed JSON dict, its list of result rows).
+        """
         data = json.loads(self.call("search", query, "--json")[1])
         return data, data["results"]
 
@@ -328,6 +342,14 @@ class DocsStayComplete(unittest.TestCase):
     ROOT = __import__("pathlib").Path(__file__).resolve().parent.parent
 
     def doc(self, name):
+        """Read one documentation file of the project.
+
+        Args:
+            name: file name inside docs/, e.g. "README.md".
+
+        Returns:
+            str: its utf-8 text, which the tests search for the names of commands and settings.
+        """
         return (self.ROOT / "docs" / name).read_text(encoding="utf-8")
 
     def test_every_settings_section_and_key_is_in_settings_md(self):

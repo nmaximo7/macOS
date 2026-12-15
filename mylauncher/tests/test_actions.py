@@ -10,6 +10,7 @@ from mytypes import Item
 class Opening(support.TempDirCase):
     """Tests of "opening" (test_actions.py): 6 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: open runs the open command; dry run runs nothing; app that disappeared; command failure shows the error."""
     def item(self, path):
+        """Make an "open app" Item pointing at `path`."""
         return Item("app:X", "Run X", "app", "open_app", target=str(path))
 
     def test_open_runs_the_open_command(self):
@@ -109,6 +110,7 @@ class DefaultRunner(unittest.TestCase):
 class OpenUrl(unittest.TestCase):
     """Tests of "open url" (test_actions.py): 2 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: opens web addresses; refuses anything that is not http."""
     def item(self, url):
+        """Make an "open url" quicklink Item whose target is `url`."""
         return Item("link:x", "Search x", "quicklink", "open_url", target=url)
 
     def test_opens_web_addresses(self):
@@ -134,6 +136,15 @@ class OpenUrlInTab(unittest.TestCase):
     BROWSER = ("/Applications/Zen.app/Contents/MacOS/zen", "-new-tab", "{url}")
 
     def run_it(self, runner, dry_run=False):
+        """Run the open-URL item with the browser_command option set.
+
+        Args:
+            runner: the command runner (fake).
+            dry_run: True = only describe, do not run.
+
+        Returns:
+            the Result of run_item.
+        """
         return run_item(self.ITEM, runner=runner, dry_run=dry_run, options=RunOptions(browser_command=self.BROWSER))
 
     def test_uses_the_browser_command_with_the_url_filled_in(self):
@@ -149,6 +160,11 @@ class OpenUrlInTab(unittest.TestCase):
         calls = []
 
         def runner(command, input_text=None):
+            """Runner where every command except `open` does not exist.
+
+            Records each command in `calls`; the browser command raises
+            FileNotFoundError, `open` succeeds.
+            """
             calls.append(command)
             if command[0] != "open":
                 raise FileNotFoundError
@@ -163,6 +179,12 @@ class OpenUrlInTab(unittest.TestCase):
         results = iter([1, 0])
 
         def runner(command, input_text=None):
+            """Runner that fails first (exit 1) and succeeds the second time.
+
+            Args:
+                command: program and arguments.
+                input_text: unused.
+            """
             return support.FakeRunner(returncode=next(results))(command)
 
         self.assertTrue(self.run_it(runner).ok)

@@ -23,10 +23,6 @@ brew "ffmpeg"
 brew "fortune"
 # Command-line fuzzy finder written in Go
 brew "fzf"
-# Open-source, cross-platform JavaScript runtime environment
-brew "node"
-# Interact with Google Gemini AI models from the command-line
-brew "gemini-cli"
 # Quickly rewrite git repository history
 brew "git-filter-repo"
 # Configurable static site generator
@@ -43,6 +39,8 @@ brew "yt-dlp"
 brew "mpv"
 # Ambitious Vim-fork focused on extensibility and agility
 brew "neovim"
+# Open-source, cross-platform JavaScript runtime environment
+brew "node"
 # Interpreted, interactive, object-oriented programming language
 brew "python@3.13"
 # Python interface to Tcl/Tk
@@ -79,6 +77,8 @@ brew "zsh-syntax-highlighting"
 brew "openclaw/tap/gogcli", trusted: true
 # AeroSpace is an i3-like tiling window manager for macOS
 cask "nikitabobko/tap/aerospace", trusted: true
+# Terminal interface for Antigravity agents
+cask "antigravity-cli"
 # OpenAI's official ChatGPT desktop app
 cask "chatgpt"
 # Mouse and keyboard sharing utility

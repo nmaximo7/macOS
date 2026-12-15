@@ -4,8 +4,48 @@
     "auto": "aerospace",
     "shortcuts": [
       {
+        "shortcut": "Alt + T",
+        "description_action": "Go to workspace T"
+      },
+      {
         "shortcut": "Alt + O",
-        "description_action": "Go to the Obsidian workspace (O)"
+        "description_action": "Go to workspace O"
+      },
+      {
+        "shortcut": "Alt + Z",
+        "description_action": "Go to workspace Z"
+      },
+      {
+        "shortcut": "Alt + C",
+        "description_action": "Go to workspace C"
+      },
+      {
+        "shortcut": "Alt + D",
+        "description_action": "Go to workspace D"
+      },
+      {
+        "shortcut": "Alt + F",
+        "description_action": "Go to workspace F"
+      },
+      {
+        "shortcut": "Alt + G",
+        "description_action": "Go to workspace G"
+      },
+      {
+        "shortcut": "Alt + S",
+        "description_action": "Go to workspace S"
+      },
+      {
+        "shortcut": "Alt + V",
+        "description_action": "Go to workspace V"
+      },
+      {
+        "shortcut": "Alt + Shift + ;",
+        "description_action": "Service mode: then Esc reloads the config, R resets the layout, F floats the window, Backspace closes the others"
+      },
+      {
+        "shortcut": "Alt + Shift + letter",
+        "description_action": "Send the focused window to that workspace (T O Z C D F G S V), you stay where you are"
       }
     ]
   },
@@ -116,6 +156,10 @@
   {
     "section": "Launcher: AI and tools",
     "shortcuts": [
+      {
+        "shortcut": "myollama ;pmath",
+        "description_action": "An Espanso prompt (prompt.yml, prompt2.yml: ;pmath, ;pglm...) applied to ~/document.txt by Ollama"
+      },
       {
         "shortcut": "explain TEXT",
         "description_action": "Explain a concept to a beginner (local model); explain_openrouter for the hosted one"

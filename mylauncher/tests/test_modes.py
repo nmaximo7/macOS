@@ -21,6 +21,11 @@ class Quicklinks(CliCase):
         self.write_quicklinks(LINKS)
 
     def search(self, *words):
+        """Run `search` with the words and decode the JSON answer.
+
+        Returns:
+            (exit code, decoded dictionary with "results").
+        """
         code, out, _ = self.call("search", *words, "--json")
         return code, json.loads(out)
 
@@ -126,9 +131,11 @@ class Kill(CliCase):
         self.system.add_noise()
 
     def call_kill(self, *args, **kw):
+        """Call the CLI with the FakeSystem as runner (so `ps`, `kill` are pretend)."""
         return self.call(*args, runner=self.system, **kw)
 
     def titles(self, *words):
+        """Titles of the search results for the words, in order."""
         _, out, _ = self.call_kill("search", *words, "--json")
         return [r["title"] for r in json.loads(out)["results"]]
 
@@ -228,6 +235,7 @@ class MostUsedFirst(CliCase):
         self.usage = usage
 
     def titles(self, *words):
+        """Titles of the results for the words (with a high --limit)."""
         _, out, _ = self.call("search", *words, "--json", "--limit", "50")  # (20.20: a longer list of words, so the default cap could hide Spotify)
         return [r["title"] for r in json.loads(out)["results"]]
 

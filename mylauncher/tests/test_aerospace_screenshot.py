@@ -6,6 +6,7 @@ import plistlib
 import stat
 import subprocess
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import support
@@ -38,6 +39,14 @@ run = 'layout floating'
 class Rules(support.TempDirCase):
     """Tests of "rules" (test_aerospace_screenshot.py): 6 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: rules are read from the toml; missing or broken file is a problem not a crash; explicit choice beats the toml and names are case insensitive; app id then name regex then nothing."""
     def toml(self, text=TOML):
+        """Write an aerospace.toml into the temp folder.
+
+        Args:
+            text: the file content (default: the TOML sample at the top of this file).
+
+        Returns:
+            Path: the written file.
+        """
         path = self.tmp / "aerospace.toml"
         path.write_text(text, encoding="utf-8")
         return path
@@ -102,6 +111,14 @@ class OpeningAnApp(support.TempDirCase):
         self.item = Item(id="app:code", title="Visual Studio Code", kind="app", action="open_app", target=str(self.app))
 
     def options(self, **changes):
+        """Build RunOptions that use the fake AeroSpace program and the temp toml.
+
+        Args:
+            **changes: RunOptions fields to override, e.g. aerospace=False.
+
+        Returns:
+            RunOptions: with aerospace on, aerospace_command = self.program and aerospace_config = self.toml.
+        """
         base = dict(aerospace=True, aerospace_command=str(self.program), aerospace_config=self.toml)
         return RunOptions(**{**base, **changes})
 
@@ -144,7 +161,17 @@ class OpeningAnApp(support.TempDirCase):
     def test_when_aerospace_cannot_switch_the_app_still_opens_and_the_message_says_why(self):
         """Checks: When aerospace cannot switch the app still opens and the message says why."""
         class Runner(support.FakeRunner):
+            """Fake runner whose `aerospace workspace ...` command fails (as if the AeroSpace server is not running)."""
             def __call__(self, command, input_text=None):
+                """Run the command via the normal fake, but turn any `workspace` command into a failure.
+
+                Args:
+                    command: argv list; only command[1] == "workspace" is changed.
+                    input_text: stdin text, passed on.
+
+                Returns:
+                    The fake's result with returncode 1 and stderr "Can't connect to AeroSpace server" for workspace commands.
+                """
                 done = super().__call__(command, input_text)
                 if command[1:2] == ["workspace"]:
                     done.returncode, done.stderr = 1, "Can't connect to AeroSpace server"
@@ -158,8 +185,10 @@ class OpeningAnApp(support.TempDirCase):
 
     def test_a_program_that_is_not_installed_does_not_stop_the_app(self):
         """Checks: A program that is not installed does not stop the app."""
+        import myaerospace
         runner = support.FakeRunner()
-        result = run_item(self.item, runner, options=self.options(aerospace_command="/nowhere/aerospace"))
+        with mock.patch.object(myaerospace, "KNOWN_PLACES", ()):  # a real AeroSpace on your Mac must not be found either
+            result = run_item(self.item, runner, options=self.options(aerospace_command="/nowhere/aerospace"))
         self.assertTrue(result.ok)
         self.assertEqual([c[0] for c in runner.calls], ["open"])
         self.assertIn("was not found", result.message)
@@ -209,6 +238,19 @@ class Screenshots(support.TempDirCase):
     """The shell script is really run here, with a fake `screencapture` that records how it was called."""
 
     def run_script(self, region, clipboard=False, cancel=False, notify=False):
+        """Run the screenshot shell script for real, with a fake `screencapture` first in PATH.
+
+        Args:
+            region: True = let the mouse pick an area; False = full screen.
+            clipboard: ask the script to copy to the clipboard too.
+            cancel: make the fake behave as if the user pressed Esc (no file is created).
+            notify: ask the script to show a notification.
+
+        Returns:
+            tuple: (CompletedProcess of the script, text of the arguments screencapture received, the shots folder Path).
+
+        Note: the folder name has a space on purpose; the fake does NOT take a picture, it only creates an empty .png.
+        """
         bin_dir = self.tmp / "bin"
         bin_dir.mkdir(exist_ok=True)
         fake = bin_dir / "screencapture"
@@ -288,6 +330,7 @@ class Commands(CliCase):
         self.config = str(self.write_config(self.cfg))
 
     def titles(self, text):
+        """Run `ml search <text> --json` and return the titles of the result rows."""
         code, out, _ = self.call("search", text, "--json")
         return [r["title"] for r in json.loads(out)["results"]]
 
@@ -318,6 +361,7 @@ class Commands(CliCase):
 class HelpScreenshot(unittest.TestCase):
     """Tests of "help screenshot" (test_aerospace_screenshot.py): 3 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: the topic exists and has synonyms; it lists the macos shortcuts; it explains the two launcher commands and the permission."""
     def rows(self):
+        """Return the screenshot rows that the help screen builds from a good config and a fake runner."""
         config = parse_config(support.good_config(), Path("x"))
         return myhelp.screenshot_rows(config, support.FakeRunner())[0]
 
@@ -363,6 +407,14 @@ class PowerSequence(support.TempDirCase):
         self.item = Item(id="cmd:reboot", title="Reboot", kind="command", action="reboot")
 
     def options(self, **changes):
+        """Build RunOptions for the power sequence tests.
+
+        Args:
+            **changes: RunOptions fields to override.
+
+        Returns:
+            RunOptions: where spawn only records (command, log) in self.spawned instead of starting anything, and the lock and logs go to the temp folder.
+        """
         base = dict(spawn=lambda c, l: self.spawned.append((c, str(l))), power_lock=self.tmp / "power.lock", log_dir=self.tmp)
         return RunOptions(**{**base, **changes})
 
@@ -455,10 +507,19 @@ class QuitRequests(unittest.TestCase):
         import mylauncher_app
 
         class Root:
-            def __init__(self): self.quits, self.commands = 0, {}
-            def protocol(self, *a): pass
-            def createcommand(self, name, func): self.commands[name] = func
-            def quit(self): self.quits += 1
+            """Fake Tk root: counts quit() calls and remembers registered commands, so no window is needed."""
+            def __init__(self):
+                """Start with no quits and no registered commands."""
+                self.quits, self.commands = 0, {}
+            def protocol(self, *a):
+                """Accept and ignore a protocol(...) registration (window-close handler)."""
+                pass
+            def createcommand(self, name, func):
+                """Remember the command `func` registered under `name` so the test can call it."""
+                self.commands[name] = func
+            def quit(self):
+                """Count a quit request."""
+                self.quits += 1
 
         window = type("W", (), {"hide": lambda self: None})()
         for allowed, expected in ((False, 0), (True, 1)):

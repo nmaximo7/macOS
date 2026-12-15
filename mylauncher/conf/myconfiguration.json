@@ -102,6 +102,89 @@
     "log_dir": "~/Library/Logs/mylauncher/execute",
     "notify": true
   },
+  "favorites": {
+    "word": "favorites",
+    "file": "favorites.json"
+  },
+  "quotes": {
+    "fortunes": "{paths.macos}/docs/assets/fortunes",
+    "site_folder": "/Volumes/MacDatosMaster/justtothepoint/content",
+    "count": 3,
+    "topic": "auto"
+  },
+  "myollama": {
+    "document": "~/document.txt",
+    "files": ["prompt.yml", "prompt2.yml"],
+    "response": "~/documentResponse.txt",
+    "model": "",
+    "num_ctx": 0
+  },
+  "shortcuts": {
+    "file": "shortcuts.json",
+    "columns": 0,
+    "screen_percent": 94,
+    "float": true,
+    "workspace_apps": {"T": "Ghostty", "O": "Obsidian", "Z": "Zen", "C": "VSCode", "D": "Deskflow", "F": "Finder", "G": "Gemini", "S": "Safari", "V": "OpenClaw"}
+  },
+  "docker": {
+    "word": "docker",
+    "file": "docker.json"
+  },
+  "paths": {
+    "macos": "~/macOS",
+    "scripts": "{mylauncher}/scripts",
+    "espanso": "{paths.macos}/Espanso/Library/Application Support",
+    "skills": "{paths.macos}/claude/skills",
+    "prayer_assets": "{paths.macos}/claude/skills/daily-gospel/assets",
+    "keepassxc_database": "{paths.macos}/KeePassXC/Documents/Passwords/passwords.kdbx",
+    "mflux": "{paths.macos}/myPython/.venv/bin/mflux-generate-flux2"
+  },
+  "tor": {
+    "compose_file": "",
+    "port": 9050,
+    "monitor_urls": [
+      "https://justtothepoint.com"
+    ],
+    "ip_check_url": "https://check.torproject.org/api/ip",
+    "timeout": 30,
+    "start_wait": 90,
+    "docker_wait": 240
+  },
+  "searx": {
+    "url": "http://localhost:8080",
+    "results": 8,
+    "timeout": 30,
+    "exclude": [
+      "youtube.com",
+      "youtu.be",
+      "facebook.com",
+      "instagram.com",
+      "tiktok.com",
+      "twitter.com",
+      "x.com",
+      "pinterest.com",
+      "udemy.com"
+    ],
+    "wait_seconds": 30,
+    "max_denials": 4,
+    "browser": "Zen"
+  },
+  "unlock": {
+    "keepassxc_program": "/Applications/KeePassXC.app/Contents/MacOS/keepassxc",
+    "apps": [
+      {
+        "app": "keepassxc",
+        "key": "keypasswd",
+        "database": "/Users/nmaximo7/macOS/KeePassXC/Documents/Passwords/passwords.kdbx"
+      },
+      {
+        "app": "Passwords",
+        "key": "basic",
+        "mode": "clipboard",
+        "clear_after": 30
+      }
+    ]
+  },
   "apps": {
     "word": "run",
     "folders": [
@@ -296,16 +379,27 @@
     "cache_file": "~/Library/Caches/mylauncher/image-captions.json",
     "readme_file": "README.md"
   },
+  "openrouter": {
+    "model": "openrouter/free",
+    "vision_model": "",
+    "timeout_seconds": 300,
+    "max_tokens": 0,
+    "temperature": 0.7,
+    "retries": 2,
+    "prompts_file": "",
+    "keychain_service": "justtothepoint-toolkit",
+    "keychain_user": "OPENROUTER_API_KEY"
+  },
   "timer": {
+    "folder": "~/.config/mylauncher/timers",
     "sound": "/System/Library/Sounds/Hero.aiff",
     "repeat": 4,
-    "folder": "~/.config/mylauncher/timers",
     "volume": 3,
     "speak": "Time is up",
     "system_volume": 0,
     "big_clock": true,
-    "big_clock_seconds": 30,
-    "confetti": true
+    "confetti": true,
+    "big_clock_seconds": 30
   },
   "weather": {
     "location": "",
@@ -419,111 +513,5 @@
   "emoji": {
     "favorites_file": "~/.config/mylauncher/emoji-favorites.json",
     "paste": true
-  },
-  "favorites": {
-    "word": "favorites",
-    "file": "favorites.json"
-  },
-  "docker": {
-    "word": "docker",
-    "file": "docker.json"
-  },
-  "unlock": {
-    "keepassxc_program": "/Applications/KeePassXC.app/Contents/MacOS/keepassxc",
-    "apps": [
-      {
-        "app": "keepassxc",
-        "key": "keypasswd",
-        "database": "{paths.keepassxc_database}"
-      },
-      {
-        "app": "Passwords",
-        "key": "basic",
-        "wait": 2
-      }
-    ]
-  },
-  "searx": {
-    "url": "http://localhost:8080",
-    "results": 8,
-    "timeout": 30,
-    "exclude": [
-      "youtube.com",
-      "youtu.be",
-      "facebook.com",
-      "instagram.com",
-      "tiktok.com",
-      "twitter.com",
-      "x.com",
-      "pinterest.com",
-      "udemy.com"
-    ],
-    "wait_seconds": 30,
-    "max_denials": 4,
-    "browser": "Zen"
-  },
-  "tor": {
-    "compose_file": "",
-    "port": 9050,
-    "monitor_urls": [
-      "https://justtothepoint.com"
-    ],
-    "ip_check_url": "https://check.torproject.org/api/ip",
-    "timeout": 30,
-    "start_wait": 90,
-    "docker_wait": 240
-  },
-  "paths": {
-    "macos": "~/macOS",
-    "scripts": "{mylauncher}/scripts",
-    "espanso": "{paths.macos}/Espanso/Library/Application Support",
-    "skills": "{paths.macos}/claude/skills",
-    "prayer_assets": "{paths.macos}/claude/skills/daily-gospel/assets",
-    "keepassxc_database": "{paths.macos}/KeePassXC/Documents/Passwords/passwords.kdbx",
-    "mflux": "{paths.macos}/myPython/.venv/bin/mflux-generate-flux2"
-  },
-  "openrouter": {
-    "model": "openrouter/free",
-    "vision_model": "",
-    "timeout_seconds": 300,
-    "max_tokens": 0,
-    "temperature": 0.7,
-    "retries": 2,
-    "prompts_file": "",
-    "keychain_service": "justtothepoint-toolkit",
-    "keychain_user": "OPENROUTER_API_KEY"
-  },
-  "shortcuts": {
-    "file": "shortcuts.json",
-    "columns": 0,
-    "screen_percent": 94,
-    "float": true,
-    "workspace_apps": {
-      "T": "Ghostty",
-      "O": "Obsidian",
-      "Z": "Zen",
-      "C": "VSCode",
-      "D": "Deskflow",
-      "F": "Finder",
-      "G": "Gemini",
-      "S": "Safari",
-      "V": "OpenClaw"
-    }
-  },
-  "myollama": {
-    "document": "~/document.txt",
-    "files": [
-      "prompt.yml",
-      "prompt2.yml"
-    ],
-    "model": "",
-    "num_ctx": 0,
-    "response": "~/documentResponse.txt"
-  },
-  "quotes": {
-    "fortunes": "{paths.macos}/docs/assets/fortunes",
-    "site_folder": "/Volumes/MacDatosMaster/justtothepoint/content",
-    "count": 3,
-    "topic": "auto"
   }
 }

@@ -1,4 +1,4 @@
-Cl🙏 Lord, I conclude with praise for Your greatness, mercy, and love.
+🙏 Lord, I conclude with praise for Your greatness, mercy, and love.
 May every breath in me glorify You and honor Your name. Amen.
 ---
 🙏 Thank You, Lord, for speaking to us today.

@@ -27,14 +27,35 @@ class FakeEngine:
     ]
 
     def __init__(self, run_results=None):
+        """Create the fake engine.
+
+        Args:
+            run_results: list of RunResult answers that run() returns in order; the last one repeats forever.
+                Default None = a single RunResult(True, "ok").
+        """
         self.calls, self.searches = [], []
         self.run_results = list(run_results or [RunResult(True, "ok")])  # answers, in order; the last one repeats
 
     @property
     def ran(self):
+        """Property: the ids of the items run so far, in order (first element of each recorded call)."""
         return [c[0] for c in self.calls]
 
     def search(self, text):
+        """Act like Engine.search: filter ITEMS by title and shape an answer like the real CLI's JSON.
+
+        Args:
+            text: the typed text; matched case-insensitively against the titles.
+
+        Returns:
+            dict with query, completion (first result's title lowercased, or the text), results, mode and highlight.
+            The mode comes from the first word only: "kill", "run" and ";" give special modes, anything else "normal".
+
+        Side effects:
+            Appends text to self.searches.
+
+        Note: it is only a substring filter; the real ranking, scoring and fuzzy matching are not reproduced.
+        """
         self.searches.append(text)
         results = [i for i in self.ITEMS if text.lower() in i["title"].lower()]  # ITEMS may be replaced per test
         first = text.split()[0].lower() if text.split() else ""
@@ -42,6 +63,19 @@ class FakeEngine:
         return {"query": text, "completion": results[0]["title"].lower() if results else text, "results": results, "mode": mode, "highlight": highlight}
 
     def run(self, item_id, text="", force=False):
+        """Act like Engine.run: record the call and return the next prepared RunResult.
+
+        Args:
+            item_id: id of the item to run, e.g. "app:Safari".
+            text: the text typed at that moment (default "").
+            force: True when the user already confirmed (default False).
+
+        Returns:
+            The next RunResult from run_results (the last one repeats). Nothing is really run.
+
+        Side effects:
+            Appends (item_id, text, force) to self.calls.
+        """
         self.calls.append((item_id, text, force))
         return self.run_results.pop(0) if len(self.run_results) > 1 else self.run_results[0]
 
@@ -64,6 +98,16 @@ class Window(unittest.TestCase):
         config = parse_config(support.good_config(), Path("x"))
 
         def confirm(title, message, parent=None):
+            """Fake confirmation dialog: record the question and return the next prepared answer.
+
+            Args:
+                title: dialog title (ignored).
+                message: the question text; appended to self.asked.
+                parent: parent window (ignored).
+
+            Returns:
+                The next value of self.answers (True = the user said yes).
+            """
             self.asked.append(message)
             return self.answers.pop(0)
 
@@ -202,6 +246,7 @@ class Window(unittest.TestCase):
     def test_engine_problem_is_shown_not_raised(self):
         """Checks: Engine problem is shown not raised."""
         def broken(text):
+            """Fake engine search that always fails. Args: text: ignored. Raises: RuntimeError("engine down")."""
             raise RuntimeError("engine down")
 
         self.engine.search = broken
@@ -382,6 +427,7 @@ class FrontTrick(unittest.TestCase):
     def test_missing_osascript_is_not_an_error(self):
         """Checks: Missing osascript is not an error."""
         def missing(command, **kw):
+            """Fake runner standing in for a Mac without osascript. Args: command: ignored. **kw: ignored. Raises: FileNotFoundError."""
             raise FileNotFoundError()
 
         bring_to_front(runner=missing)  # must not raise
@@ -411,6 +457,15 @@ class Toasts(Window):
     SNIPPET_ROW = dict(Look.HELP_ROW, detail="", kind="snippet")
 
     def paste_window(self, paste_on):
+        """Build a second LauncherWindow with the paste option switched on or off and a fake paste function.
+
+        Args:
+            paste_on: True/False for the config's expander "paste" setting (the delay is 0 so no waiting).
+
+        Returns:
+            The LauncherWindow. Side effects: resets self.pasted to [] (one 1 is appended for every paste); registers
+            cleanup that closes its toast.
+        """
         self.pasted = []
         config = parse_config(support.good_config(expander={"paste": paste_on, "paste_delay_ms": 0}), Path("x"))
         window = LauncherWindow(self.root, self.engine, config, front=lambda: None, style=lambda *a: False, paste=lambda: self.pasted.append(1))
@@ -461,8 +516,11 @@ class Toasts(Window):
     def test_a_native_panel_is_used_when_there_is_one_and_closed_after(self):
         """Checks: A native panel is used when there is one and closed after."""
         class Panel:
+            """Fake native toast panel (macOS NSPanel stand-in); remembers that it was closed in the class flag Panel.closed."""
             closed = False
-            def orderOut_(self, _): Panel.closed = True
+            def orderOut_(self, _):
+                """Record that the panel was closed. Args: _: the sender argument Cocoa passes (ignored)."""
+                Panel.closed = True
         shown = []
         toast = type(self.window.toast)(self.root, self.window.theme, 0.05, 10, native=lambda text, theme, top: shown.append(text) or Panel())
         toast.show("hello")
@@ -554,6 +612,14 @@ class CountdownAndResults(Window):
     """Step 13: timers count down in the window; weather stays on screen like a help row."""
 
     def running_row(self, end):
+        """Return a fake "running timer" result row.
+
+        Args:
+            end: the timer's end time (epoch seconds) stored as the row's "detail"; the window counts down to it.
+
+        Returns:
+            dict shaped like one search result of kind "timer_run".
+        """
         return {"id": "timer-run:1", "title": "00:03:00", "kind": "timer_run", "confirm": False, "complete": "timer ", "icon": "⏱️", "badge": "Running",
                 "subtitle": "3m timer", "detail": str(end)}
 

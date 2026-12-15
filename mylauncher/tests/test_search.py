@@ -20,6 +20,7 @@ SHUTDOWN = Item("cmd:shutdown", "Shutdown", "command", "shutdown", keywords=("sh
 
 
 def app(name):
+    """Build an "open app" Item called "Run <name>" for /Applications/<name>.app."""
     return Item(f"app:{name}", f"Run {name}", "app", "open_app", target=f"/Applications/{name}.app")
 
 
@@ -27,6 +28,7 @@ ITEMS = [SHUTDOWN, app("Obsidian"), app("Safari"), app("Visual Studio Code"), ap
 
 
 def titles(matches):
+    """Return the titles of the matches, in order."""
     return [m.item.title for m in matches]
 
 

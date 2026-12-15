@@ -15,6 +15,7 @@ class TourStaysComplete(unittest.TestCase):
         self.headings = [line for line in self.tour.splitlines() if line.startswith("#")]
 
     def sources(self):
+        """List the .py file names in cli/, app/ and tools/ (sorted), to compare with the names in the module tour docs."""
         return sorted(p.name for folder in ("cli", "app", "tools") for p in (ROOT / folder).glob("*.py"))
 
     def test_every_source_file_is_in_a_heading_of_the_tour(self):
@@ -134,6 +135,17 @@ class MergeFavorites(unittest.TestCase):
     """Step 20.19, from a real unzip: `merge_conf.py` left an existing favorites.json alone, so the new version never brought its new favorites."""
 
     def run_merge(self, mine, dry=False):
+        """Run merge_conf.py's main() on a temporary copy of the project.
+
+        Args:
+            mine: list of favourites to write as the user's conf/favorites.json, or None for no file.
+            dry: True passes --dry-run (nothing should be written).
+
+        Returns:
+            tuple: (temp folder Path, the json module, so the test can read the result files). Asserts exit code 0.
+
+        Side effects: copies defaults/ into a new temp folder and points merge_conf.HERE at it; the real conf/ is not touched.
+        """
         import importlib.util
         import json
         import shutil
@@ -191,15 +203,22 @@ import myunlock  # noqa: E402
 
 
 class FakeProcess:
+    """Fake child process with a stdin you can write to; records what was written and whether stdin was closed.
+
+    Used by Unlock.run_unlock as the fake result of popen (KeePassXC reading the password from a pipe).
+    """
     def __init__(self):
+        """Start with nothing written, not closed; stdin is the object itself."""
         self.written = []
         self.closed = False
         self.stdin = self
 
     def write(self, text):
+        """Remember the text written to stdin."""
         self.written.append(text)
 
     def close(self):
+        """Remember that stdin was closed."""
         self.closed = True
 
 
@@ -210,14 +229,28 @@ class Unlock(unittest.TestCase):
     CB = myunlock.UnlockApp("Passwords", "basic")  # the default mode: clipboard
 
     def run_unlock(self, entry, *, exists=lambda p: True, running=False, open_code=0, typed_code=0, copy_code=0):
+        """Call myunlock.unlock with fake pgrep/open/osascript/pbcopy/popen so no real program runs.
+
+        Args:
+            entry: the unlock entry dict under test.
+            exists: fake os.path.exists-like function (default: every path exists).
+            running: True makes `pgrep` report the app as running.
+            open_code, typed_code, copy_code: exit codes of the fake open, osascript (typing) and pbcopy commands.
+
+        Returns:
+            tuple: ((ok, message) from unlock, list of (command, kwargs) calls, list of (command, kwargs, FakeProcess) popen calls).
+        The password used is the fake "s3cret"; the sleep function does nothing.
+        """
         calls, procs = [], []
 
         def run(cmd, **kw):
+            """Fake subprocess.run: record the call and return a CompletedProcess whose exit code depends on the program name."""
             calls.append((cmd, kw))
             code = {"pgrep": 0 if running else 1, "open": open_code, "osascript": typed_code, "pbcopy": copy_code}[cmd[0]]
             return _subprocess.CompletedProcess(cmd, code, "", "boom" if code else "")
 
         def popen(cmd, **kw):
+            """Fake subprocess.Popen: record the call and return a FakeProcess."""
             procs.append((cmd, kw, FakeProcess()))
             return procs[-1][2]
 
@@ -318,7 +351,7 @@ class Unlock(unittest.TestCase):
 
     def test_the_shipped_configuration_has_both_pairs_and_no_password(self):
         """Checks: The shipped configuration has both pairs and no password."""
-        for name in ("conf", "defaults"):
+        for name in ("defaults",):  # conf/ holds YOUR paths (your own kdbx file name)
             data = _json.loads((ROOT / name / "myconfiguration.json").read_text(encoding="utf-8"))
             apps = {a["app"]: a for a in data["unlock"]["apps"]}
             self.assertEqual(apps["keepassxc"]["key"], "keypasswd")
@@ -331,6 +364,11 @@ class Unlock(unittest.TestCase):
 class DockerList(unittest.TestCase):
     """Tests of "docker list" (test_step20.py): 2 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: the list has the requested commands; every command is valid shell."""
     def entries(self, folder):
+        """Read docker.json in a folder of the project and return it parsed.
+
+        Args:
+            folder: sub-folder of the project root, e.g. "defaults".
+        """
         return _json.loads((ROOT / folder / "docker.json").read_text(encoding="utf-8"))
 
     def test_the_list_has_the_requested_commands(self):
@@ -379,6 +417,15 @@ class SearxScript(unittest.TestCase):
             f.chmod(0o755)
 
     def run_script(self, *args, **env):
+        """Run scripts/searx.sh with bash in a sandbox of stub programs.
+
+        Args:
+            *args: arguments for the script.
+            **env: extra environment variables.
+
+        Returns:
+            CompletedProcess: with captured text output. PATH starts with the stub folder self.bin; SEARX_HOME is in the temp folder; 60 s timeout.
+        """
         e = dict(_os.environ, PATH=f"{self.bin}:/usr/bin:/bin", SEARX_HOME=str(self.tmp / "home"), SEARX_CONF="/nonexistent", DOCKER_QUIT_WAIT="4", NO_COLOR="1", **env)
         return _subprocess.run(["bash", str(self.SCRIPT), *args], capture_output=True, text=True, env=e, timeout=60)
 
@@ -430,6 +477,10 @@ class SearxScript(unittest.TestCase):
 
 
 def load_mysearx():
+    """Import extras/mysearx.py as a fresh module and return it (it is not on sys.path as a normal module).
+
+    Note: registers it in sys.modules first because @dataclass looks its own module up there.
+    """
     spec = _importlib_util.spec_from_file_location("mysearx_extra", ROOT / "extras" / "mysearx.py")
     module = _importlib_util.module_from_spec(spec)
     _sys.modules["mysearx_extra"] = module  # @dataclass looks its own module up here
@@ -445,6 +496,15 @@ class MySearxGather(unittest.TestCase):
         self.cfg = self.m.SearxConfig(fetch=True, fetch_pages=2, pages=1, delay=2.5)
 
     def response(self, urls, unresponsive=()):
+        """Build a fake SearxResponse.
+
+        Args:
+            urls: list of result URLs (titles are t0, t1, ...).
+            unresponsive: names of search engines that did not answer.
+
+        Returns:
+            SearxResponse: query "q", total_found = number of urls.
+        """
         return self.m.SearxResponse(query="q", results=[self.m.SearxResult(title=f"t{n}", url=u) for n, u in enumerate(urls)],
                                     unresponsive=list(unresponsive), total_found=len(urls))
 
@@ -458,6 +518,11 @@ class MySearxGather(unittest.TestCase):
         fetched = []
 
         def fake_fetch(url, max_chars=0, timeout=0):
+            """Fake page fetcher: record the URL, fail for the first example URL, otherwise return "text of <url>".
+
+            Raises:
+                SearxError: "HTTP 403" for https://a.example/1.
+            """
             fetched.append(url)
             if url == "https://a.example/1":
                 raise self.m.SearxError("HTTP 403")
@@ -501,6 +566,15 @@ class PoliteSearch(unittest.TestCase):
     S = mss.SearxSettings()
 
     def data(self, urls=(), notes=()):
+        """Build a fake SearXNG JSON answer.
+
+        Args:
+            urls: result URLs (titles T0, T1, ...; content "<b>text</b> n").
+            notes: strings "engine: reason" turned into unresponsive_engines entries.
+
+        Returns:
+            dict: like SearXNG's real JSON, with only the fields the code reads.
+        """
         return {"results": [{"title": f"T{n}", "url": u, "content": "<b>text</b> " + str(n)} for n, u in enumerate(urls)], "unresponsive_engines": [list(n.split(": ", 1)) for n in notes]}
 
     def run_search(self, answers, ask=None):
@@ -597,6 +671,14 @@ class PoliteSearch(unittest.TestCase):
 class DockerSearchRow(unittest.TestCase):
     """Tests of "docker search row" (test_step20.py): 3 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: the row runs ml searx with one safely quoted word; without a question it refuses; the list shows search searx restart and the start opens zen in workspace z."""
     def run_ml(self, *args):
+        """Run cli/mylauncher.py as a real subprocess.
+
+        Args:
+            *args: command-line arguments.
+
+        Returns:
+            tuple: (exit code, stdout, stderr) run in the project root.
+        """
         done = _subprocess.run([_sys.executable, str(ROOT / "cli" / "mylauncher.py"), *args], capture_output=True, text=True, cwd=str(ROOT))
         return done.returncode, done.stdout, done.stderr
 
@@ -677,6 +759,11 @@ class MySearxPatience(MySearxGather):
         self.m._sleep = lambda t: self.log.append(("sleep", t))
 
     def cfg2(self, **kw):
+        """Build a SearxConfig for the patience tests: no page fetching, 1 page, 2.5 s delay.
+
+        Args:
+            **kw: more SearxConfig fields.
+        """
         return self.m.SearxConfig(fetch=False, pages=1, delay=2.5, **kw)
 
     def test_defaults(self):
@@ -723,6 +810,7 @@ class MySearxPatience(MySearxGather):
 class ContentCreationWithoutSearx(unittest.TestCase):
     """Tests of "content creation without searx" (test_step20.py): 2 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: no reference to searx is left except the pointer in the docstring; the steps and options."""
     def load(self):
+        """Import extras/content_creation.py as a fresh module and return it (registered in sys.modules first)."""
         spec = _importlib_util.spec_from_file_location("content_creation_x", ROOT / "extras" / "content_creation.py")
         module = _importlib_util.module_from_spec(spec)
         _sys.modules["content_creation_x"] = module
@@ -795,11 +883,17 @@ class TorFakes(unittest.TestCase):
     S = mytor.TorSettings(compose_file=CF, port=9055, monitor_urls=("https://a.example", "https://b.example"))
 
     def cp(self, code=0, out="", err=""):
+        """Make a fake CompletedProcess.
+
+        Args:
+            code: return code. out: stdout text. err: stderr text.
+        """
         return _subprocess.CompletedProcess([], code, out, err)
 
     def fake_run(self, table, log):
         """table: function(cmd) -> CompletedProcess"""
         def run(cmd, **kw):
+            """Fake subprocess.run: record (command, kwargs) in `log` and answer with the table function."""
             log.append((list(cmd), kw))
             return table(cmd)
         return run
@@ -817,6 +911,7 @@ class TorFakes(unittest.TestCase):
         log, state = [], {"docker": False, "tries": 0}
 
         def table(cmd):
+            """Fake command table: `docker info` succeeds only after `open` was run; everything else succeeds."""
             if cmd[:2] == ["docker", "info"]:
                 return self.cp(0 if state["docker"] else 1)
             if cmd[0] == "open":
@@ -824,6 +919,7 @@ class TorFakes(unittest.TestCase):
             return self.cp(0)
 
         def is_open(host, port):
+            """Fake port check: false twice, then true (counts the tries in state)."""
             state["tries"] += 1
             return state["tries"] >= 3
 
@@ -868,9 +964,20 @@ class TorFakes(unittest.TestCase):
         self.assertIn("not running", mytor.stop(self.S, run=lambda cmd, **k: self.cp(1)))
 
     def ip_table(self, tor_ip="9.9.9.9", is_tor=True, codes=None):
+        """Make a command table that fakes the `curl` calls of the Tor monitoring.
+
+        Args:
+            tor_ip: IP the Tor check page reports through the proxy.
+            is_tor: value of IsTor reported through the proxy.
+            codes: dict url -> HTTP code text; "000" simulates a connection failure (curl exit 7). Default code is "200".
+
+        Returns:
+            function: table(cmd) -> CompletedProcess, to pass to fake_run. Direct (non-proxy) checks always show IP 1.1.1.1, IsTor False.
+        """
         codes = codes or {}
 
         def table(cmd):
+            """Fake curl: answer /api/ip with the Tor check JSON (proxy or direct) and other URLs with their status code."""
             url = cmd[-1]
             if url.endswith("/api/ip"):
                 if "--socks5-hostname" in cmd:
@@ -945,13 +1052,24 @@ class TorFakes(unittest.TestCase):
 class CopySecrets(unittest.TestCase):
     """Tests of "copy secrets" (test_step20.py): 5 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: the values are joined and only names are said; a copy failure is reported and nothing is scheduled; clear after zero schedules nothing; the shipped bankinter favorite is plain."""
     def run_copy(self, copy_code=0, **kw):
+        """Call myunlock.copy_secrets with fake pbcopy and popen.
+
+        Args:
+            copy_code: exit code of the fake pbcopy (non-zero = failure with stderr "nope").
+            **kw: more arguments for copy_secrets.
+
+        Returns:
+            tuple: ((ok, message), list of (command, kwargs) run calls, list of popen commands). The fake secrets are made up.
+        """
         calls, procs = [], []
 
         def run(cmd, **k):
+            """Fake subprocess.run: record the call; pbcopy returns copy_code, everything else succeeds."""
             calls.append((cmd, k))
             return _subprocess.CompletedProcess(cmd, copy_code if cmd[0] == "pbcopy" else 0, "", "nope" if copy_code and cmd[0] == "pbcopy" else "")
 
         def popen(cmd, **k):
+            """Fake Popen: record the command and return None (nothing is started)."""
             procs.append(cmd)
             return None
 
@@ -1076,39 +1194,60 @@ class YoutubeParse(unittest.TestCase):
 
 
 class FakePage:
+    """Fake Playwright page: shows prepared texts one after the other; logs visits."""
     def __init__(self, texts):
+        """Keep the list of page texts and an empty list of visited (url, wait_until)."""
         self.texts = list(texts)
         self.visited = []
 
     def goto(self, url, wait_until=None):
+        """Log the visit; no page is loaded."""
         self.visited.append((url, wait_until))
 
     def wait_for_load_state(self, state, timeout=0):
+        """Remember the (state, timeout) asked for."""
         self.state = (state, timeout)
 
     def locator(self, selector):
+        """Return a fake locator whose inner_text() gives the next prepared text (the last one is repeated)."""
         page = self
         return type("L", (), {"inner_text": lambda self, timeout=0: page.texts.pop(0) if len(page.texts) > 1 else page.texts[0]})()
 
 
 class FakeContext:
+    """Fake browser context with one page; tracks whether it was closed."""
     def __init__(self, page):
+        """Keep the page in .pages; closed is False."""
         self.pages = [page]
         self.closed = False
 
     def close(self):
+        """Remember that the browser was closed."""
         self.closed = True
 
 
 def fake_factory(context, launches):
+    """Build a fake playwright factory for youtube_stats.run.
+
+    Args:
+        context: the FakeContext to hand out.
+        launches: list that receives the keyword arguments of each launch_persistent_context call.
+
+    Returns:
+        function: factory() -> a with-able object. No real browser is started.
+    """
     class P:
+        """Fake playwright object whose chromium.launch_persistent_context records its arguments and returns the context."""
         chromium = type("C", (), {"launch_persistent_context": staticmethod(lambda **kw: (launches.append(kw), context)[1])})()
 
     class Manager:
+        """Fake context manager returned by the factory; enters as P."""
         def __enter__(self):
+            """Enter the with block and return the fake playwright object P."""
             return P
 
         def __exit__(self, *a):
+            """Leave the with block without hiding exceptions."""
             return False
     return lambda: Manager()
 
@@ -1120,6 +1259,15 @@ class YoutubeRun(unittest.TestCase):
         self.tmp = Path(_tempfile.mkdtemp())
 
     def run_it(self, texts, **kw):
+        """Run youtube_stats.run with a fake page and browser.
+
+        Args:
+            texts: texts the fake page shows one after the other.
+            **kw: more arguments for run().
+
+        Returns:
+            tuple: (stats, page, context, launches, asked). `asked` collects the questions put to the user (answered with "").
+        """
         page = FakePage(texts)
         context = FakeContext(page)
         launches = []
@@ -1159,7 +1307,13 @@ class YoutubeRun(unittest.TestCase):
     def test_chrome_is_closed_even_when_reading_crashes(self):
         """Checks: Chrome is closed even when reading crashes."""
         class Broken(FakePage):
+            """Fake page whose reading always crashes."""
             def wait_for_load_state(self, state, timeout=0):
+                """Always fail.
+
+                Raises:
+                    RuntimeError: always ("boom").
+                """
                 raise RuntimeError("boom")
         context = FakeContext(Broken([""]))
         with self.assertRaises(RuntimeError):
@@ -1169,14 +1323,19 @@ class YoutubeRun(unittest.TestCase):
     def test_chrome_missing_is_explained(self):
         """Checks: Chrome missing is explained."""
         def factory():
+            """Fake factory whose browser launch fails as if Chrome is not installed."""
             class P:
+                """Fake playwright whose launch raises RuntimeError("Chromium distribution 'chrome' is not found")."""
                 chromium = type("C", (), {"launch_persistent_context": staticmethod(lambda **kw: (_ for _ in ()).throw(RuntimeError("Chromium distribution 'chrome' is not found")))})()
 
             class M:
+                """Fake context manager that enters as P."""
                 def __enter__(self):
+                    """Enter the with block and return P."""
                     return P
 
                 def __exit__(self, *a):
+                    """Leave the with block without hiding exceptions."""
                     return False
             return M()
         with self.assertRaises(SystemExit) as c:
@@ -1295,6 +1454,11 @@ class AdoptScripts(unittest.TestCase):
 class ExportImport(unittest.TestCase):
     """Tests of "export import" (test_step20.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: export contents and checklist has names not values; round trip and no overwrite; unsafe zips are refused; cli commands exist."""
     def make_tree(self, root):
+        """Create a small fake project tree (code, config, a venv, caches, a backup, a script) under root.
+
+        Args:
+            root: an existing temp folder Path. Used to test which files the export includes or leaves out.
+        """
         for rel, text in {"cli/a.py": "x", "conf/myconfiguration.json": "{}", ".venv/lib/big": "z", "cli/__pycache__/a.pyc": "b",
                           "conf/x.json.bak": "o", ".DS_Store": "d", "scripts/searx.sh": "s"}.items():
             f = root / rel

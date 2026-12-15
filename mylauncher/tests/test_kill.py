@@ -12,6 +12,15 @@ CODE = "/Applications/Visual Studio Code.app"
 
 
 def system(**kw):
+    """Build the pretend Mac used by these tests.
+
+    Args:
+        **kw: passed on to FakeSystem (quits, term_works, osascript_fails).
+
+    Returns:
+        a FakeSystem running Obsidian (812), Ghostty (20, 21), Code (77) and
+        Python (5), plus noise processes (a helper, the Dock, a daemon).
+    """
     s = support.FakeSystem({OBSIDIAN: [812], GHOSTTY: [20, 21], CODE: [77], "/Applications/Python.app": [5]}, **kw)
     s.add_noise()
     return s
@@ -38,6 +47,11 @@ class Listing(unittest.TestCase):
     def test_ps_missing_means_nothing_running(self):
         """Checks: Ps missing means nothing running."""
         def broken(command):
+            """A runner whose commands always fail as if `ps` did not exist.
+
+            Raises:
+                FileNotFoundError: always.
+            """
             raise FileNotFoundError()
 
         self.assertEqual(running_apps(broken), [])
@@ -55,6 +69,17 @@ class Listing(unittest.TestCase):
 
 
 def kill(path, s, **opts):
+    """Run the kill action for one app path and return its Result.
+
+    Args:
+        path: the .app path, e.g. OBSIDIAN.
+        s: the FakeSystem (it is the runner).
+        **opts: RunOptions fields (force, grace...); `sleep` defaults to
+            "do not wait".
+
+    Returns:
+        the Result of run_item (ok flag and message).
+    """
     name = path.rsplit("/", 1)[-1].removesuffix(".app")
     item = Item(f"kill:{name}", f"Kill {name}", "kill", "kill_app", target=path)
     options = RunOptions(sleep=opts.pop("sleep", lambda seconds: None), **opts)
@@ -80,6 +105,11 @@ class Killing(unittest.TestCase):
         ticks = []
 
         def sleep(seconds):  # the app quits by itself after the third look
+            """Fake sleep: counts the waits and makes the app quit after the third.
+
+            Args:
+                seconds: the wait length, recorded in `ticks`.
+            """
             ticks.append(seconds)
             if len(ticks) == 3:
                 s.procs.pop(812)
@@ -136,6 +166,14 @@ class Killing(unittest.TestCase):
         original = s.__call__
 
         def stubborn(command):
+            """Runner that ignores `kill -KILL` (the app survives), everything else normal.
+
+            Args:
+                command: the command as a list.
+
+            Returns:
+                a successful no-op result for kill -KILL, otherwise the FakeSystem answer.
+            """
             if command[:2] == ["kill", "-KILL"]:
                 return original(["true"])  # pretend KILL did nothing
             return original(command)

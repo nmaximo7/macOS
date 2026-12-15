@@ -134,25 +134,50 @@ class Response:
     """What urlopen returns: iterate over the lines, usable in `with`."""
 
     def __init__(self, chunks):
+        """Store the streamed JSON lines the fake model "sends".
+
+        Args:
+            chunks: list of dicts, each becomes one JSON line (like Ollama's streaming answer).
+        """
         self.lines = [(json.dumps(c) + "\n").encode() for c in chunks]
 
     def __iter__(self):
+        """Iterate over the stored lines, as the real response object does when read line by line."""
         return iter(self.lines)
 
     def __enter__(self):
+        """Enter a `with` block; returns itself (the real urlopen result is a context manager)."""
         return self
 
     def __exit__(self, *a):
+        """Leave a `with` block; returns False so exceptions are never hidden. Nothing to close in the fake."""
         return False
 
 
 def answer(*words, done=True):
+    """Build a fake streamed Ollama answer made of the given pieces.
+
+    Args:
+        *words: the text pieces, each sent as one {"response": piece} line.
+        done: when True (default) a final {"done": True} line is added; False simulates a stream cut short.
+
+    Returns:
+        Response: use as the return value of a fake `opener`. It does NOT reproduce HTTP status or timing.
+    """
     return Response([{"response": w} for w in words] + ([{"response": "", "done": True}] if done else []))
 
 
 class Prompts(unittest.TestCase):
     """Tests of "prompts" (test_step12.py): 3 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: lists are joined and notes ignored; the shipped file is good; problems are clear."""
     def write(self, data):
+        """Save `data` as a prompts.json file in a new temp folder.
+
+        Args:
+            data: the dict to store as JSON.
+
+        Returns:
+            Path: the file, to pass to the prompt loader under test.
+        """
         path = Path(tempfile.mkdtemp()) / "prompts.json"
         path.write_text(json.dumps(data))
         return path
@@ -194,9 +219,26 @@ class Ollama(CliCase):
         self.requests = []
 
     def opener(self, *responses):
+        """Make a fake urlopen that answers with the given responses, one per call, in order.
+
+        Args:
+            *responses: Response objects to return, or Exception instances to raise on that call.
+
+        Returns:
+            function: open_(request, timeout=0). Each request is recorded in self.requests as (request, timeout).
+        """
         queue = list(responses)
 
         def open_(request, timeout=0):
+            """Fake urlopen: record the call, then return or raise the next queued item.
+
+            Args:
+                request: the urllib Request sent by the code under test.
+                timeout: seconds the code asked for; recorded so tests can check it.
+
+            Raises:
+                Exception: the queued item when it is an exception. IndexError when more calls are made than responses queued.
+            """
             self.requests.append((request, timeout))
             item = queue.pop(0)
             if isinstance(item, Exception):
@@ -206,6 +248,11 @@ class Ollama(CliCase):
         return open_
 
     def body(self, n=0):
+        """Return the JSON body of the n-th recorded request as a dict.
+
+        Args:
+            n: index into self.requests (0 = first request sent).
+        """
         return json.loads(self.requests[n][0].data)
 
     def test_explain_streams_the_answer(self):
@@ -322,9 +369,18 @@ class FindImage(CliCase):
     """ml find-image FOLDER TOPIC"""
 
     def opener(self, *responses):
+        """Make a fake urlopen that answers with the given responses, one per call, in order.
+
+        Args:
+            *responses: Response objects to return, or Exception instances to raise on that call.
+
+        Returns:
+            function: open_(request, timeout=0). Unlike Ollama.opener it does not record the requests.
+        """
         queue = list(responses)
 
         def open_(request, timeout=0):
+            """Fake urlopen: return or raise the next queued item (the request and timeout are ignored)."""
             item = queue.pop(0)
             if isinstance(item, Exception):
                 raise item
@@ -354,6 +410,16 @@ class FindImage(CliCase):
     def fake(self):
         """A model that describes pictures and, asked about a topic, picks the numbers of religious ones."""
         def open_(request, timeout=0):
+            """Fake model: caption a picture when the request has images, otherwise pick matching pictures from the list.
+
+            Args:
+                request: the urllib Request; its JSON body decides which mode is used.
+                timeout: ignored.
+
+            Returns:
+                Response: a caption ("A volcano erupting." for the picture with bytes b"b", else "A holy scene with a halo.") and counts it in
+                self.captions; or a JSON list of the numbers of lines matching "holy" or "volcano" depending on the topic in the prompt.
+            """
             body = json.loads(request.data)
             if body.get("images"):
                 self.captions += 1

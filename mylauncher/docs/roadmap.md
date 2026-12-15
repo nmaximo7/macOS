@@ -1,4 +1,4 @@
-# roadmap.md — where the project is, and where it is going (2026-12-13, Step 20.52, version 0.19.55)
+# roadmap.md — where the project is, and where it is going (2026-12-13, Step 20.57, version 0.19.60)
 
 For you, and for the next Claude session: read this first, then `04-journal.md` (newest entries at the bottom) and `testing.md`.
 
@@ -40,7 +40,7 @@ First real runs are the next real work; report with `ml report`:
 ## 5. Direction (my proposals; you decide)
 * **Close the loop on the Mac**: one session where you run the list of section 4 and I fix what breaks, before adding features.
 * Keep the three safety nets growing: tests with fakes, docs-completeness tests, and now the docstring test.
-* Small debts: the ~367 undocumented helpers/fakes in `tests/`; four duplicated small functions (`get_key` in `myimage.py` and `myopenrouter.py`; `default_run` in `mycontainers.py` and `mytor.py`).
+* Small debts: four duplicated small functions (`get_key` in `myimage.py` and `myopenrouter.py`; `default_run` in `mycontainers.py` and `mytor.py`).
 * Candidates, in my order of value: (a) a `ml selftest` that runs the safe real checks on the Mac (apps found, workspaces, Ollama reachable, fortunes readable) and prints one report; (b) `quotes create` with the online sources of your script if you miss them; (c) an alias `create quotes` / `add quote` if you prefer those words; (d) split `mylauncher.py` (2800 lines, ~100 functions) into smaller modules, **only** when a bug demands it: the tour and tests depend on the current layout.
 * Not planned: migration steps, Deskflow TLS, anything that stores a secret outside the Keychain.
 
@@ -50,3 +50,6 @@ First real runs are the next real work; report with `ml report`:
 3. Work in small steps; document each (module docstring, function docstrings, `use_gui.md`/`use_cli.md`, `settings.md`, catalog, tour heading, `docs/README.md`, journal).
 4. Build the zip (no `__pycache__`, `.bak`, `.venv`, `.git`), send it with `SendUserFile`, announce it, and give the apply steps: unzip over `~/macOS/mylauncher`, `python merge_conf.py`, `mlauto restart`.
 5. Say plainly what is untested.
+
+## 7. Small debts found by the documentation pass (2026-12-14)
+`tests/support.py`: `good_config` leaves a temp folder per call; `FakeKeychain` ignores the service name. `tests/test_app_logic.py`: a `unittest.main()` block in the middle of the file. `tests/test_containers.py`: unused fake attributes. None affects the program; fix them when you next touch those files.

@@ -10,6 +10,11 @@ from myhistory import History
 class Memory(support.TempDirCase):
     """Tests of "memory" (test_history.py): 9 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: starts empty; record counts and creates folders; top is sorted most used first; disabled does nothing."""
     def history(self, enabled=True):
+        """Return a History in <tmp>/sub/usage.json (the folder does not exist yet).
+
+        Args:
+            enabled: False = a disabled history.
+        """
         return History(self.tmp / "sub" / "usage.json", enabled)
 
     def test_starts_empty(self):

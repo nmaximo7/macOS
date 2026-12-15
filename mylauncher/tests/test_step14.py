@@ -29,12 +29,38 @@ ATOM = b"""<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Atom entry</t
 
 
 def rfc(ts):
+    """Format a Unix time as an HTTP/RSS date string.
+
+    Args:
+        ts: seconds since 1970 (float or int).
+
+    Returns:
+        str: e.g. "Thu, 01 Jan 1970 00:00:00 GMT" (the format RSS pubDate uses).
+    """
     import email.utils
     return email.utils.formatdate(ts, usegmt=True)
 
 
 def fake_fetcher(now):
+    """Build a fake feed downloader with two fake feeds whose items are dated relative to `now`.
+
+    Args:
+        now: the current Unix time the tests pretend it is.
+
+    Returns:
+        function: fetch(url, timeout) returning RSS bytes (items 1 and 2 hours old), Atom bytes (10 minutes old) when "atom" is
+        in the URL, or raising OSError when "bad" is in the URL. No network is used.
+    """
     def fetch(url, timeout):
+        """Fake download: pick the feed text by looking at the URL.
+
+        Args:
+            url: only the words "bad" and "atom" in it matter.
+            timeout: ignored.
+
+        Raises:
+            OSError: when "bad" is in the URL (simulates an unreachable feed).
+        """
         if "bad" in url:
             raise OSError("boom")
         if "atom" in url:
@@ -59,6 +85,11 @@ class Catalog(CliCase):
             self.assertTrue(alias_ok or name in ("list", "search", "run", "complete", "stats"), f"`ml {name}` is not in the catalog")
 
     def titles(self, text):
+        """Run `ml search <text> --json` and return what the result rows show.
+
+        Returns:
+            list: one (title, detail, subtitle) tuple per row; missing detail/subtitle become "".
+        """
         code, out, _ = self.call("search", text, "--json")
         return [(i["title"], i.get("detail", ""), i.get("subtitle", "")) for i in json.loads(out)["results"]]
 
@@ -111,10 +142,19 @@ class TimerConfig(CliCase):
 class Display(unittest.TestCase):
     """Tests of "display" (test_step14.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: no clock while far away then big clock in the last seconds; confetti when a timer runs out and everything is cleaned up; a cancelled timer is no celebration; switches off."""
     class Panel:
-        def __init__(self): self.texts, self.closed = [], False
-        def show(self, t): self.texts.append(t)
-        def close(self): self.closed = True
-        def stop_emitting(self): self.stopped = True
+        """Fake timer window (clock or confetti): records what it was told instead of drawing."""
+        def __init__(self):
+            """Start empty: no texts shown, not closed."""
+            self.texts, self.closed = [], False
+        def show(self, t):
+            """Remember the text the clock was asked to show."""
+            self.texts.append(t)
+        def close(self):
+            """Remember that the window was closed."""
+            self.closed = True
+        def stop_emitting(self):
+            """Remember that confetti was told to stop emitting new pieces."""
+            self.stopped = True
 
     def setUp(self):
         """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
@@ -123,9 +163,22 @@ class Display(unittest.TestCase):
         self.d = TimerDisplay(cfg, None, lambda ms, fn: self.later.append((ms, fn)), self.make_clock, self.make_confetti)
 
     def make_clock(self, theme):
+        """Fake clock-window factory handed to TimerDisplay.
+
+        Args:
+            theme: the colour theme asked for (ignored).
+
+        Returns:
+            Panel: a new fake window, also kept in self.clocks so the test can inspect it.
+        """
         p = self.Panel(); self.clocks.append(p); return p
 
     def make_confetti(self):
+        """Fake confetti-window factory handed to TimerDisplay.
+
+        Returns:
+            Panel: a new fake window, also kept in self.confetti.
+        """
         p = self.Panel(); self.confetti.append(p); return p
 
     def test_no_clock_while_far_away_then_big_clock_in_the_last_seconds(self):
@@ -208,7 +261,13 @@ class Parsing(unittest.TestCase):
         cats = {"news": ["https://x/rss"]}
         first = mynews.get(cats, "news", folder, 15, 1, fetcher=fake_fetcher(self.now), now=self.now)
         self.assertEqual(len(first["entries"]), 3)
-        def dead(url, t): raise OSError("offline")
+        def dead(url, t):
+            """Fake downloader that always fails, to prove the old cache is kept.
+
+            Raises:
+                OSError: always ("offline").
+            """
+            raise OSError("offline")
         again = mynews.get(cats, "news", folder, 15, 1, fetcher=dead, now=self.now + 60)  # fresh: no fetch at all
         self.assertEqual(len(again["entries"]), 3)
         later = mynews.get(cats, "news", folder, 15, 1, fetcher=dead, now=self.now + 3600)  # stale + offline: old cache
@@ -287,11 +346,26 @@ class CreateImage(CliCase):
         self.out = self.tmp / "pics"
 
     def opener(self, reply, seen):
+        """Make a fake urlopen that returns `reply` as JSON and records what was sent.
+
+        Args:
+            reply: dict the fake server "answers" (sent back as JSON bytes).
+            seen: list the fake appends (url, JSON body, headers) to for each request.
+
+        Returns:
+            function: open_(request, timeout=None). It does NOT reproduce HTTP errors or streaming.
+        """
         import io
         class R(io.BytesIO):
-            def __enter__(s): return s
-            def __exit__(s, *a): return False
+            """Fake HTTP response: a BytesIO that also works in a `with` block."""
+            def __enter__(s):
+                """Enter the `with` block and return the response itself."""
+                return s
+            def __exit__(s, *a):
+                """Leave the `with` block without hiding exceptions (returns False)."""
+                return False
         def open_(request, timeout=None):
+            """Fake urlopen: record (url, JSON body, headers) in `seen` and return `reply` as a response."""
             seen.append((request.full_url, json.loads(request.data), dict(request.header_items())))
             return R(json.dumps(reply).encode())
         return open_
@@ -344,6 +418,15 @@ class CreateImage(CliCase):
         self.config = str(self.write_config(support.good_config([self.make_apps("A", "Safari")], create_image={"mflux_command": str(exe), "mflux_args": ["--steps", "9"]})))
         calls = []
         def runner(command, input_text=None):
+            """Fake command runner: when the image program runs, create the file named after --output.
+
+            Args:
+                command: argv list; command[0] == str(exe) means the image generator.
+                input_text: ignored.
+
+            Returns:
+                CompletedProcess: always success (returncode 0). Every command is also recorded in `calls`.
+            """
             calls.append(command)
             if command[0] == str(exe):
                 Path(command[command.index("--output") + 1]).write_bytes(b"png")
@@ -356,7 +439,8 @@ class CreateImage(CliCase):
 
     def test_mflux_missing_or_gated_gives_the_fix(self):
         """Checks: Mflux missing or gated gives the fix."""
-        code, out, err = self.call("create-image", "--no-open", "a fox")  # default command does not exist in the tests
+        self.config = str(self.write_config(support.good_config([], create_image={"mflux_command": str(self.tmp / "no-such-mflux")})))  # a real mflux on your Mac must not run
+        code, out, err = self.call("create-image", "--no-open", "a fox")
         self.assertEqual(code, 1)
         self.assertIn("pip install mflux", err)
         exe = self.tmp / "m"
@@ -369,7 +453,17 @@ class CreateImage(CliCase):
     def test_ollama_backend_runs_the_image_model_in_the_folder_and_finds_the_new_file(self):
         """Checks: Ollama backend runs the image model in the folder and finds the new file."""
         class R:
+            """Fake runner object for the Ollama image backend; keeps the shell script it was asked to run in .script."""
             def __call__(s, command, input_text=None):
+                """Pretend to run the image model: for /bin/sh, create image_001.png in self.out and remember the script text.
+
+                Args:
+                    command: argv list; for ["/bin/sh", "-c", script] the script is stored in self.script.
+                    input_text: ignored.
+
+                Returns:
+                    A fake successful result (return code 0).
+                """
                 if command[0] == "/bin/sh":
                     self.out.mkdir(parents=True, exist_ok=True)
                     (self.out / "image_001.png").write_bytes(b"x")
@@ -413,6 +507,12 @@ class OldCopies(unittest.TestCase):
         signals = []
         living = {201, 202}
         def kill(pid, sig):
+            """Fake os.kill: record (pid, signal); process 201 dies on SIGTERM (15), 202 ignores it, SIGKILL (9) kills anything.
+
+            Args:
+                pid: process id (a fake number; no real process is touched).
+                sig: signal number.
+            """
             signals.append((pid, sig))
             if sig == 15 and pid == 201:
                 living.discard(201)  # 201 is polite, 202 ignores SIGTERM
@@ -464,6 +564,12 @@ class Readme(CliCase):
         (Path(self.config).parent / "prompts.json").write_text(json.dumps(prompts))
         calls = []
         def opener(request, timeout=0):
+            """Fake urlopen for the image-describing model: count the call and answer "A red fox / in the snow.".
+
+            Args:
+                request: ignored.
+                timeout: ignored.
+            """
             calls.append(1)
             from test_step12 import answer
             return answer("A red fox\nin the snow.")
@@ -519,7 +625,13 @@ class Gospel(CliCase):
         with redirect_stdout(out):
             self.assertEqual(M.cmd_daily_gospel(args, cfg), 0)
         self.assertEqual(json.loads(out.getvalue())["title"], "Saturday of week 33")
-        def down(url, t): raise OSError("offline")
+        def down(url, t):
+            """Fake downloader that always fails.
+
+            Raises:
+                OSError: always ("offline").
+            """
+            raise OSError("offline")
         args.fetcher = down
         self.assertEqual(M.cmd_daily_gospel(args, cfg), 1)
 
@@ -536,10 +648,20 @@ class Gospel(CliCase):
         asked = []
         from test_step12 import answer
         def opener(request, timeout=0):
+            """Fake urlopen: record the JSON sent and answer a model reply with a <think> block, a NAME and a PROMPT line."""
             asked.append(json.loads(request.data))
             return answer("<think>x</think>NAME: Sermon on the Mount\nPROMPT: \"A cinematic wide shot of the hill, golden light.\"")
         calls = []
         def runner(command, input_text=None):
+            """Fake runner for the picture step: write a fake file for the --output path (or the sips --out path).
+
+            Args:
+                command: argv list; `sips` (png to jpg) writes b"jpg", otherwise b"png" is written.
+                input_text: ignored.
+
+            Returns:
+                CompletedProcess: success. Each command is recorded in `calls`.
+            """
             calls.append(command)
             if command[0] == "sips":  # png -> jpg
                 Path(command[command.index("--out") + 1]).write_bytes(b"jpg")
@@ -583,9 +705,18 @@ class Prayer(CliCase):
         self.gospel = mygospel.parse(FEED)
 
     def fake(self, fail=()):
+        """Build a fake model for the prayer tests that answers by the kind of prayer asked for.
+
+        Args:
+            fail: kinds ("opening", "closing", "reflection") that must fail as if the model were down.
+
+        Returns:
+            function: opener(request, timeout=0). The prompts it received are kept in self.prompts.
+        """
         from test_step12 import answer
         self.prompts = []
         def opener(request, timeout=0):
+            """Fake urlopen: pick the kind from the prompt, raise URLError for kinds listed in `fail`, otherwise answer fixed text."""
             text = json.loads(request.data)["prompt"]
             self.prompts.append(text)
             if "OPENING prayer" in text:
@@ -660,6 +791,7 @@ class Prayer(CliCase):
         exe.write_text("x")
         cfg = dataclasses.replace(self.cfg, gospel_image_folder=str(self.tmp / "g2"), gospel_image_format="png", create_image_crop_size="", create_image_mflux_command=str(exe), create_image_mflux_args=(), gospel_image_count=2, create_image_open_after=False)
         def runner(command, input_text=None):
+            """Fake runner: create the picture file named by --output and report success."""
             Path(command[command.index("--output") + 1]).write_bytes(b"png")
             return subprocess.CompletedProcess(command, 0, "", "")
         args = types.SimpleNamespace(json=False, plain=False, fetcher=lambda u, t: FEED)
@@ -708,6 +840,14 @@ class DailyLayout(Prayer):
     """The order you asked for: date+saint, opening, reading, picture 1, reflection, picture 2, Lord's Prayer, closing, picture 3, sources."""
 
     def guided(self, images=("Lamb_1.jpg", "Lamb_2.jpg", "Lamb_3.jpg")):
+        """Build the composed prayer dictionary for layout tests, with a fixed date line and picture names.
+
+        Args:
+            images: file names to put in g["images"].
+
+        Returns:
+            dict: result of compose() using the fake model, plus date_line (23 Nov 2026) and images.
+        """
         g = self.P.compose(self.cfg, self.gospel, self.fake(), None, lambda s: None, io.StringIO())
         import datetime
         g["date_line"] = self.P.date_line(datetime.date(2026, 11, 23), self.P.liturgical_name(datetime.date(2026, 11, 23), lambda d: "Saint Clement I, Pope and Martyr"))
@@ -736,6 +876,14 @@ class DailyLayout(Prayer):
         self.assertIn("<blockquote>", page)
 
     def run_cmd(self, **over):
+        """Run `daily-gospel` for 2026-11-23 with fake model, fake runner and fake feed.
+
+        Args:
+            **over: extra attributes for the args namespace (e.g. refresh=True, no_images=True).
+
+        Returns:
+            tuple: (exit code, text printed). Pictures requested are collected in self.made; the config used is self.cfg2.
+        """
         import types, dataclasses, subprocess, datetime
         from contextlib import redirect_stdout, redirect_stderr
         exe = self.tmp / "gen"
@@ -744,6 +892,7 @@ class DailyLayout(Prayer):
                                         create_image_mflux_args=(), gospel_image_count=3, create_image_open_after=False)
         self.made = []
         def runner(command, input_text=None):
+            """Fake runner: record image commands and create their --output file."""
             if "--output" in command:
                 self.made.append(command)
                 Path(command[command.index("--output") + 1]).write_bytes(b"png")
@@ -764,7 +913,13 @@ class DailyLayout(Prayer):
         self.assertTrue((folder / "2026-11-23-gospel-prayer.html").exists())
         md = (folder / "2026-11-23-gospel-prayer.md").read_text()
         self.assertTrue(md.startswith("📅 Monday, November 23, 2026."))
-        def nothing(*a, **k): raise AssertionError("must not be called")
+        def nothing(*a, **k):
+            """Fake that must never be called.
+
+            Raises:
+                AssertionError: always, so a test fails if reused data is fetched again.
+            """
+            raise AssertionError("must not be called")
         import types, datetime
         from contextlib import redirect_stdout, redirect_stderr
         out = io.StringIO()
@@ -819,19 +974,47 @@ class PostFlow(Prayer):
         self.today = datetime.date(2026, 11, 23)
 
     def cfg_post(self, **over):
+        """Return a config for the post tests: the day's prayer and three pictures exist and a remote host "srv" is set.
+
+        Args:
+            **over: config fields to override.
+
+        Returns:
+            The changed copy of self.cfg2 (after run_cmd).
+        """
         import dataclasses
         self.run_cmd()  # prayer + three pictures
         return dataclasses.replace(self.cfg2, post_remote_host="srv", **over)
 
     def post_opener(self, answer="TITLE: There was the Lamb standing on Mount Zion.\nDESCRIPTION: I, John, looked and there was the Lamb."):
+        """Make a fake model for the post step and remember every prompt in self.asked.
+
+        Args:
+            answer: the text the model replies (default: a TITLE: and DESCRIPTION: pair).
+
+        Returns:
+            function: opener(request, timeout=0).
+        """
         from test_step12 import answer as make
         self.asked = []
         def opener(request, timeout=0):
+            """Fake urlopen: record the prompt and reply with the canned text."""
             self.asked.append(json.loads(request.data)["prompt"])
             return make(answer)
         return opener
 
     def call_post(self, cfg, runner, opener=None, **flags):
+        """Run `daily-gospel-post` with fakes and capture the output.
+
+        Args:
+            cfg: config to use.
+            runner: fake command runner (see recorder()).
+            opener: fake model; default is one shared per test so self.asked counts all questions.
+            **flags: overrides for dry_run, no_upload, draft, new_title.
+
+        Returns:
+            tuple: (exit code, stdout, stderr).
+        """
         import types
         from contextlib import redirect_stdout, redirect_stderr
         out, err = io.StringIO(), io.StringIO()
@@ -845,9 +1028,18 @@ class PostFlow(Prayer):
         return code, out.getvalue(), err.getvalue()
 
     def recorder(self, fail_on=None):
+        """Make a fake runner that records every command (in self.cmds) and can fail one.
+
+        Args:
+            fail_on: text; a command containing it fails with code 255 and "Permission denied (publickey)".
+
+        Returns:
+            function: runner(command, input_text=None). Nothing is really run.
+        """
         import subprocess
         self.cmds = []
         def runner(command, input_text=None):
+            """Fake runner: record the command and return success, or an ssh-style failure when it matches fail_on."""
             self.cmds.append(command)
             bad = fail_on and fail_on in " ".join(command)
             return subprocess.CompletedProcess(command, 255 if bad else 0, "", "Permission denied (publickey)" if bad else "")
@@ -929,7 +1121,13 @@ class PostFlow(Prayer):
     def test_model_down_falls_back_to_feed_title_and_first_sentence(self):
         """Checks: Model down falls back to feed title and first sentence."""
         cfg = self.cfg_post()
-        def down(request, timeout=0): raise __import__("urllib.error").error.URLError("down")
+        def down(request, timeout=0):
+            """Fake urlopen that fails as if the model were down.
+
+            Raises:
+                URLError: always ("down").
+            """
+            raise __import__("urllib.error").error.URLError("down")
         code, _, err = self.call_post(cfg, self.recorder(), opener=down, no_upload=True)
         self.assertEqual(code, 0)
         post = (Path(cfg.gospel_image_folder) / "2026-11-23.md").read_text()
@@ -957,6 +1155,15 @@ class PostFlow(Prayer):
 
 
 def myprayer_load(cfg, today):
+    """Load the prayer/gospel data of a day through the myprayer module.
+
+    Args:
+        cfg: config; its gospel_image_folder is searched.
+        today: a datetime.date.
+
+    Returns:
+        What myprayer.load_day returns: the saved dict of that day, or None when there is no saved day with a reading.
+    """
     import myprayer
     return myprayer.load_day(Path(cfg.gospel_image_folder), today.strftime("%Y-%m-%d"))
 
@@ -991,70 +1198,131 @@ class MergeConf(unittest.TestCase):
         self.assertTrue((tmp / "conf" / "feeds.json").exists())
 
 class FakeKeyboard:
-    def __init__(self, page): self.page = page
+    """Fake Playwright keyboard: logs key presses and typed text on its page."""
+    def __init__(self, page):
+        """Keep the page whose log and box text are updated."""
+        self.page = page
     def press(self, key):
+        """Log the key; Meta+V "pastes" (box text becomes "pasted") only when the page has paste_works set."""
         self.page.log.append(("press", key))
         if self.page.paste_works and key == "Meta+V":
             self.page.box_text = "pasted"
     def insert_text(self, text):
+        """Log the text and put it directly in the page's box."""
         self.page.log.append(("insert", text))
         self.page.box_text = text
 
 
 class FakeLocator:
-    def __init__(self, page, selector): self.page, self.selector = page, selector
+    """Fake Playwright locator: clicks, file uploads and reading the text are logged on the page."""
+    def __init__(self, page, selector):
+        """Remember the page and the selector."""
+        self.page, self.selector = page, selector
     @property
-    def first(self): return self
-    def click(self): self.page.log.append(("click", self.selector))
-    def inner_text(self): return self.page.box_text
-    def set_input_files(self, files): self.page.log.append(("files", self.selector, list(files)))
+    def first(self):
+        """Return itself (real Playwright's .first picks the first match)."""
+        return self
+    def click(self):
+        """Log ("click", selector)."""
+        self.page.log.append(("click", self.selector))
+    def inner_text(self):
+        """Return the text currently in the fake box."""
+        return self.page.box_text
+    def set_input_files(self, files):
+        """Log ("files", selector, list of files) to record an upload."""
+        self.page.log.append(("files", self.selector, list(files)))
 
 
 class FakePage:
+    """Fake Playwright page that keeps a log of everything done to it.
+
+    Attributes:
+        log: list of tuples such as ("goto", url), ("click", selector), ("press", key).
+        box_text: what the fake text box currently holds.
+        paste_works: False simulates a paste that does nothing, so the code must type the text.
+    """
     def __init__(self, paste_works=True):
+        """Create the empty log and the keyboard; paste_works says whether Meta+V fills the box."""
         self.log, self.box_text, self.paste_works = [], "", paste_works
         self.keyboard = FakeKeyboard(self)
-    def goto(self, url): self.log.append(("goto", url))
-    def locator(self, selector): return FakeLocator(self, selector)
+    def goto(self, url):
+        """Log ("goto", url); nothing is loaded."""
+        self.log.append(("goto", url))
+    def locator(self, selector):
+        """Return a fake locator for the selector."""
+        return FakeLocator(self, selector)
 
 
 class FakeContext:
-    def __init__(self, page): self.pages, self.closed = [page], False
-    def close(self): self.closed = True
+    """Fake browser context holding one page; tracks whether it was closed."""
+    def __init__(self, page):
+        """Keep the page in .pages and set closed to False."""
+        self.pages, self.closed = [page], False
+    def close(self):
+        """Remember that the browser was closed."""
+        self.closed = True
 
 
 class FakePlaywright:
     """sync_playwright() replacement: records how the browser was started."""
-    def __init__(self, page): self.page, self.calls, self.context = page, [], FakeContext(page)
-    def __call__(self): return self
+    def __init__(self, page):
+        """Fake sync_playwright: record launches (persistent or CDP) and hand out one fake context.
+
+        Used as `with FakePlaywright(page)() as pw`; the launch calls are listed in self.calls. No browser is started.
+        """
+        self.page, self.calls, self.context = page, [], FakeContext(page)
+    def __call__(self):
+        """Calling it returns itself, like sync_playwright() returns a context manager."""
+        return self
     def __enter__(self):
+        """Enter the with block and create self.chromium whose launch methods log the call and return the fake context."""
         outer = self
         class Chromium:
+            """Fake pw.chromium with the two launch methods the code uses."""
             def launch_persistent_context(self, **kw):
+                """Log ("persistent", options) and return the fake context."""
                 outer.calls.append(("persistent", kw)); return outer.context
             def connect_over_cdp(self, url):
+                """Log ("cdp", url) and return a browser object whose contexts hold the fake context."""
                 outer.calls.append(("cdp", url))
-                class B: contexts = [outer.context]
+                class B:
+                    """Fake browser with a list of contexts."""
+                    contexts = [outer.context]
                 return B()
         self.chromium = Chromium()
         return self
-    def __exit__(self, *a): return False
+    def __exit__(self, *a):
+        """Leave the with block without hiding exceptions."""
+        return False
 
 
 class FacebookFlow(PostFlow):
     """Tests of "facebook flow" (test_step14.py): 7 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: text has no front matter no pictures and all the links; clipboard gets the text and the browser gets text and three pictures; when the paste does nothing the text is typed; copy only and dry run open no browser."""
     def call_fb(self, cfg, page=None, flags=None, runner=None):
+        """Run `daily-gospel-facebook` with fakes and capture the output.
+
+        Args:
+            cfg: config to use.
+            page: FakePage (a new one by default).
+            flags: dict overriding dry_run, copy_only, cdp.
+            runner: fake command runner; default records (command, stdin) in self.cmds.
+
+        Returns:
+            tuple: (exit code, stderr text, the page, the FakePlaywright). Questions asked are kept in self.answers.
+        """
         import types
         from contextlib import redirect_stdout, redirect_stderr
         page = page or FakePage()
         pw = FakePlaywright(page)
         self.cmds = []
         def default_runner(command, input_text=None):
+            """Fake runner: record (command, stdin) in self.cmds and succeed."""
             import subprocess
             self.cmds.append((command, input_text))
             return subprocess.CompletedProcess(command, 0, "", "")
         self.answers = []
         def ask(prompt):
+            """Fake prompt: remember the question and answer "" (just pressing Enter)."""
             self.answers.append(prompt); return ""
         args = types.SimpleNamespace(**{"dry_run": False, "copy_only": False, "cdp": False, **(flags or {})})
         out, err = io.StringIO(), io.StringIO()
@@ -1064,10 +1332,16 @@ class FacebookFlow(PostFlow):
         return code, err.getvalue(), page, pw
 
     def cfg_fb(self, **over):
+        """Return a config for the Facebook tests: the post config plus a browser profile folder.
+
+        Args:
+            **over: config fields to override.
+        """
         import dataclasses
         return dataclasses.replace(self.cfg_post(), facebook_profile=str(Path(self.tmp_dir_for_fb()) / "prof"), **over)
 
     def tmp_dir_for_fb(self):
+        """Return the folder that holds the day's files (parent of the gospel image folder) as text."""
         return str(Path(self.cfg2.gospel_image_folder).parent)
 
     def test_text_has_no_front_matter_no_pictures_and_all_the_links(self):
@@ -1137,6 +1411,14 @@ class FacebookFlow(PostFlow):
         import myfacebook, builtins
         real = builtins.__import__
         def no_playwright(name, *a, **k):
+            """Fake __import__ that refuses playwright.
+
+            Args:
+                name: module name asked for.
+
+            Raises:
+                ImportError: when the name starts with "playwright"; other imports go to the real one.
+            """
             if name.startswith("playwright"):
                 raise ImportError(name)
             return real(name, *a, **k)
@@ -1166,6 +1448,14 @@ class FacebookFlow(PostFlow):
 class FacebookConfig(CliCase):
     """Tests of "facebook config" (test_step14.py): 1 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: defaults and validation."""
     def write(self, extra):
+        """Add a "facebook" section to the config file and load it again.
+
+        Args:
+            extra: the dict to store under "facebook".
+
+        Returns:
+            The Config loaded from the changed file (may raise ConfigError, which tests check).
+        """
         data = json.loads(Path(self.config).read_text())
         data["facebook"] = extra
         Path(self.config).write_text(json.dumps(data))

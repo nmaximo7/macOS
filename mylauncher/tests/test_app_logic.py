@@ -60,9 +60,28 @@ class FakeProcess:
     """Remembers the command it was given and answers with prepared output."""
 
     def __init__(self, stdout="", stderr="", error=None):
+        """Store what the fake should answer.
+
+        Args:
+            stdout: text returned as the process output (default "").
+            stderr: text returned as the error output (default "").
+            error: an exception object to raise instead of answering (default None = no error).
+        """
         self.calls, self.stdout, self.stderr, self.error = [], stdout, stderr, error
 
     def __call__(self, command, **kwargs):
+        """Act like subprocess.run: record the command and return the prepared answer (this is the Engine's `runner`).
+
+        Args:
+            command: the argv list that would have been run; appended to self.calls.
+            **kwargs: ignored (capture_output, timeout ...).
+
+        Returns:
+            SimpleNamespace(stdout, stderr, returncode=0). The return code is always 0: failures are simulated with `error`.
+
+        Raises:
+            The `error` given to the constructor, if any.
+        """
         self.calls.append(command)
         if self.error:
             raise self.error
@@ -72,6 +91,15 @@ class FakeProcess:
 class EngineClient(unittest.TestCase):
     """Tests of "engine client" (test_app_logic.py): 9 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: search builds the command and reads json; option looking text stays text; empty text searches everything; engine error is reported."""
     def engine(self, process, config=None):
+        """Build an Engine that runs the fake process instead of the real CLI.
+
+        Args:
+            process: a FakeProcess (used as the runner).
+            config: config file path passed to the Engine, or None.
+
+        Returns:
+            Engine using python "PY" and script "SCRIPT" (fake names; nothing is executed).
+        """
         return Engine(config_path=config, runner=process, python="PY", script="SCRIPT")
 
     def test_search_builds_the_command_and_reads_json(self):
@@ -134,6 +162,7 @@ class Key:
     """A fake pynput key: special keys have a .name (Key.cmd), letters have a .char."""
 
     def __init__(self, name=None, char=None):
+        """Store the key's attributes. Args: name: for special keys such as "cmd" or "tab" (default None). char: for letters such as "d" (default None)."""
         self.name, self.char = name, char
 
 
@@ -144,6 +173,15 @@ D, UPPER_D = Key(char="d"), Key(char="D")
 class Hotkey(unittest.TestCase):
     """Tests of "hotkey" (test_app_logic.py): 13 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: describe; normalise; fires on the combination; the exact sequence seen on the real mac."""
     def matcher(self, modifiers=("command",), key="d"):
+        """Create a HotkeyMatcher whose callback just records a fire.
+
+        Args:
+            modifiers: modifier names, default ("command",).
+            key: the letter key, default "d".
+
+        Returns:
+            The HotkeyMatcher. Side effect: resets self.fired to [] (one 1 is appended for every time the hotkey fires).
+        """
         self.fired = []
         return HotkeyMatcher(modifiers, key, lambda: self.fired.append(1))
 
@@ -230,14 +268,26 @@ class Hotkey(unittest.TestCase):
         made = {}
 
         class FakeListener:
+            """Fake pynput Listener (callbacks style): remembers the callbacks and whether start/stop were called.
+
+            It listens to no real keyboard; the test calls made["press"] / made["release"] itself.
+            """
             def __init__(self, on_press, on_release):
+                """Save the callbacks in the shared `made` dict (key "press", "release", "obj").
+
+                Args:
+                    on_press: function called with a key when it is pressed.
+                    on_release: function called with a key when it is released.
+                """
                 made["press"], made["release"], made["obj"] = on_press, on_release, self
                 self.started = self.stopped = False
 
             def start(self):
+                """Record that start() was called (self.started = True)."""
                 self.started = True
 
             def stop(self):
+                """Record that stop() was called (self.stopped = True)."""
                 self.stopped = True
 
         pressed = []
@@ -295,6 +345,11 @@ class TapStopSafety(unittest.TestCase):
         tap = QuartzTap(lambda t, e: e)
 
         def run_loop():
+            """Replacement for the macOS run loop: stop the tap, then deliver two "tap disabled" events to its callback.
+
+            This reproduces the order that once crashed the app (disabled event arriving after stop()). The assertions after it
+            check that the tap was never re-enabled with None.
+            """
             tap.stop()  # stop() arrives while macOS still delivers events
             captured["cb"](None, 0xFFFFFFFE, "ev", None)
             captured["cb"](None, 0xFFFFFFFF, "ev", None)
@@ -348,6 +403,7 @@ class Swallow(unittest.TestCase):
     def test_a_bug_in_the_reader_lets_the_event_through(self):
         """Checks: A bug in the reader lets the event through."""
         def boom(event):
+            """Fake event reader that always fails, to prove intercept() lets the event through. Args: event: ignored. Raises: ValueError."""
             raise ValueError("x")
 
         listener = HotkeyListener(("command",), "d", lambda: None, swallow=True, reader=boom)
@@ -365,10 +421,13 @@ class Swallow(unittest.TestCase):
         seen = {}
 
         class FakeListener:
+            """Fake listener that records the keyword arguments it was created with (e.g. darwin_intercept) in `seen`."""
             def __init__(self, **kwargs):
+                """Record the options. Args: **kwargs: the listener options (copied into the test's `seen` dict)."""
                 seen.update(kwargs)
 
             def start(self):
+                """Pretend to start; does nothing."""
                 pass
 
         self.listener._factory = FakeListener
@@ -379,10 +438,16 @@ class Swallow(unittest.TestCase):
     def test_old_pynput_without_darwin_intercept_still_works(self):
         """Checks: Old pynput without darwin intercept still works."""
         class OldListener:
+            """Fake of an OLD pynput Listener whose constructor only accepts on_press and on_release (no darwin_intercept).
+
+            Creating it with darwin_intercept would raise TypeError, which is what the test uses to check the fallback.
+            """
             def __init__(self, on_press, on_release):
+                """Accept the two callbacks and ignore them. Args: on_press, on_release: callbacks (unused)."""
                 pass
 
             def start(self):
+                """Pretend to start; does nothing."""
                 pass
 
         self.listener._factory = OldListener
@@ -394,10 +459,13 @@ class Swallow(unittest.TestCase):
         seen = {}
 
         class FakeListener:
+            """Fake listener that records the keyword arguments it was created with, so the test can check what was NOT passed."""
             def __init__(self, **kwargs):
+                """Record the options. Args: **kwargs: the listener options (copied into the test's `seen` dict)."""
                 seen.update(kwargs)
 
             def start(self):
+                """Pretend to start; does nothing."""
                 pass
 
         HotkeyListener(("command",), "d", lambda: None, factory=FakeListener).start()
@@ -422,6 +490,7 @@ class Diagnostics(unittest.TestCase):
     def test_failing_checks_do_not_crash(self):
         """Checks: Failing checks do not crash."""
         def boom():
+            """Fake permission check that always fails. Raises: OSError("no such framework"), like a missing macOS framework."""
             raise OSError("no such framework")
 
         self.assertEqual([s for s, _ in permission_report("darwin", boom, boom)], ["!", "!"])
@@ -431,10 +500,13 @@ class Diagnostics(unittest.TestCase):
         lines = []
 
         class FakeListener:
+            """Fake pynput Listener for watch_keys: stores the two callbacks and whether it was started."""
             def __init__(self, on_press, on_release):
+                """Store the callbacks. Args: on_press: called with a key on press. on_release: called with a key on release."""
                 self.on_press, self.on_release, self.started = on_press, on_release, False
 
             def start(self):
+                """Record that start() was called (self.started = True)."""
                 self.started = True
 
         listener = watch_keys(printer=lines.append, factory=FakeListener)
@@ -451,6 +523,15 @@ if __name__ == "__main__":
 class Scrolling(unittest.TestCase):
     """Tests of "scrolling" (test_app_logic.py): 6 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: mode and highlight come from the answer; only the rows that fit are visible; moving down scrolls the least possible; moving up scrolls back."""
     def state(self, count, rows=3):
+        """Create a LauncherState with `count` fake results (ids "0", "1" ...), mode "run" and highlight 3.
+
+        Args:
+            count: how many results the fake answer holds.
+            rows: how many rows fit on screen (default 3).
+
+        Returns:
+            The LauncherState.
+        """
         state = LauncherState(rows=rows)
         state.set_answer({"results": [{"id": str(i)} for i in range(count)], "mode": "run", "highlight": 3})
         return state
@@ -533,36 +614,64 @@ class Chrome(unittest.TestCase):
     """mychrome.apply_style with a pretend AppKit: we check WHAT it asks Cocoa to do."""
 
     class Button:
+        """Fake window button (the red/yellow/green dots); only remembers whether it was hidden."""
         def __init__(self):
+            """Create the button, not hidden."""
             self.hidden = False
 
         def setHidden_(self, value):
+            """Record the hidden flag (what Cocoa's setHidden_ would receive). Args: value: bool."""
             self.hidden = value
 
     class Window:
+        """Fake NSWindow: has a title, three buttons, and records every setXxx call made on it in `calls`."""
         def __init__(self, title, buttons):
+            """Store the window data.
+
+            Args:
+                title: the window title text.
+                buttons: dict or list indexed by the button kind (what standardWindowButton_ receives).
+            """
             self._title, self.buttons, self.calls = title, buttons, []
 
         def title(self):
+            """Return the window title (the code finds OUR window by this)."""
             return self._title
 
         def standardWindowButton_(self, which):
+            """Return the fake button for the given kind. Args: which: index/key into the buttons given to the constructor."""
             return self.buttons[which]
 
         def __getattr__(self, name):
+            """Accept any `setSomething(value)` call and record (name, value) in self.calls; other missing attributes raise AttributeError.
+
+            This is how the tests check what the code asked Cocoa to change without implementing every NSWindow method.
+            """
             if name.startswith("set"):
                 return lambda value: self.calls.append((name, value))
             raise AttributeError(name)
 
     def appkit(self, windows):
+        """Build a fake AppKit module (NSApp, NSColor) for apply_style.
+
+        Args:
+            windows: list of fake windows that NSApp.windows() should return.
+
+        Returns:
+            A class with attributes NSApp and NSColor, used where the real AppKit would be passed.
+        """
         class NSColor:
+            """Fake NSColor class; only the colour constructor used by mychrome."""
             @staticmethod
             def colorWithSRGBRed_green_blue_alpha_(r, g, b, a):
+                """Return a tuple ("color", r, g, b, a) with r, g, b rounded to 2 decimals instead of a real NSColor."""
                 return ("color", round(r, 2), round(g, 2), round(b, 2), a)
 
         class NSApp:
+            """Fake NSApp object; only windows() exists."""
             @staticmethod
             def windows():
+                """Return the list of windows given to appkit()."""
                 return windows
 
         return type("FakeAppKit", (), {"NSApp": NSApp, "NSColor": NSColor})
@@ -594,7 +703,9 @@ class Chrome(unittest.TestCase):
         self.assertIn("no window called", logged[0])
 
         class Broken(self.Window):
+            """A window whose setTitleVisibility_ fails, to show that a Cocoa error is logged and apply_style returns False."""
             def setTitleVisibility_(self, value):
+                """Always fail. Args: value: ignored. Raises: RuntimeError("objc error")."""
                 raise RuntimeError("objc error")
 
         logged.clear()

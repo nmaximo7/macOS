@@ -12,10 +12,21 @@ from myexpander import Snippet, describe_groups, group_of
 
 
 def snippets_json(*pairs):
+    """Build espanso YAML (as JSON text) for pairs of (trigger, replacement).
+
+    Example:
+        snippets_json((";a", "A")) -> '{"matches": [{"trigger": ";a", "replace": "A"}]}'
+    (JSON is valid YAML, and the tests replace the YAML loader with json.loads.)
+    """
     return json.dumps({"matches": [{"trigger": t, "replace": r} for t, r in pairs]})
 
 
 class BrowseCase(CliCase):
+    """Base class with fake apps, two snippet files and a config for browse tests.
+
+    setUp adds espanso snippet files and patches myexpander.yaml_loader to json.loads
+    (undone after each test), so no YAML library is needed.
+    """
     def setUp(self):
         """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         super().setUp()
@@ -36,6 +47,7 @@ class BrowseCase(CliCase):
         self.addCleanup(patcher.stop)
 
     def search(self, text):
+        """Run `search TEXT --json` and return the decoded dictionary."""
         code, out, _ = self.call("search", text, "--json")
         return json.loads(out)
 
@@ -194,6 +206,7 @@ class IconsAndBadges(BrowseCase):
 class ConfigFields(unittest.TestCase):
     """Tests of "config fields" (test_browse.py): 7 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: defaults; colors are merged and validated; window style; browser command needs url."""
     def parse(self, **changes):
+        """Parse good_config(**changes) with parse_config and return the Config."""
         return parse_config(support.good_config(**changes), "t.json")
 
     def test_defaults(self):

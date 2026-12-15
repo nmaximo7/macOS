@@ -144,8 +144,9 @@ def build(root, sections, theme, columns: int, problem: str = "", source: str = 
     return {"canvas": canvas, "body": body, "columns": cols, "labels": labels, "foot": foot}
 
 
-def show(config, config_path=None, root=None, mainloop=True, log=print) -> int:
-    """Read the shortcuts and open the window. `root` and `mainloop` are parameters so that a test can use its own window and not wait for the keys."""
+def show(config, config_path=None, root=None, mainloop=True, log=print, front=None) -> int:
+    """Read the shortcuts and open the window. `root`, `mainloop` and `front` are parameters so that a test can use its own window, not wait for the keys
+    and not really bring the window to the front (`front` = a function(root, log); None = `bring_to_front`; Step 20.56: the real one crashed Tk 9.1 in tests)."""
     problem, sections = "", []
     try:
         sections = myshortcuts.load(config.shortcuts_path, config.aerospace_config, config.help_functions_file, dict(config.shortcuts_workspace_apps))
@@ -158,7 +159,7 @@ def show(config, config_path=None, root=None, mainloop=True, log=print) -> int:
     root.geometry(f"{width}x{height}+{x}+{y}")
     columns = myshortcuts.columns_for(width - 60, config.shortcuts_columns)
     build(root, sections, theme, columns, problem, source=f"{config.shortcuts_path}   ·   edit this file to change what is shown")
-    bring_to_front(root, log)
+    (front or bring_to_front)(root, log)
     if config.shortcuts_float:
         root.after(400, lambda: make_floating(config, log))  # after the window exists and has the focus (AeroSpace acts on the focused window)
     if mainloop:

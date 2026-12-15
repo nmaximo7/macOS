@@ -67,7 +67,7 @@
     "terminal": false
   },
   {
-    "description": "passwords, open the macOS Passwords app and type its password (the Keychain secret basic; unlock.apps)",
+    "description": "passwords, open the macOS Passwords app and put its password (Keychain secret basic) in the clipboard: paste it with Command+V and press Enter",
     "emoji": "🔑",
     "command": "bash {mylauncher}/cli/ml unlock Passwords",
     "terminal": false
@@ -79,12 +79,6 @@
     "terminal": false,
     "workspace": "Z",
     "direct": true
-  },
-  {
-    "description": "youtube, YouTube Studio summary: views, subscribers and latest comments (opens Google Chrome; the first time you sign in by hand)",
-    "emoji": "📺",
-    "command": "{mylauncher}/.venv/bin/python {mylauncher}/tools/youtube_stats.py",
-    "terminal": true
   },
   {
     "description": "facebook, Facebook in Zen (type facebook)",
@@ -124,5 +118,11 @@
     "command": "bash {mylauncher}/cli/ml shortcuts",
     "terminal": false,
     "direct": true
+  },
+  {
+    "description": "youtube, YouTube Studio summary: views, subscribers and latest comments (opens Google Chrome; the first time you sign in by hand)",
+    "emoji": "📺",
+    "command": "{mylauncher}/.venv/bin/python {mylauncher}/tools/youtube_stats.py",
+    "terminal": true
   }
 ]

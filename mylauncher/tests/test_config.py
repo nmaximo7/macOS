@@ -75,6 +75,13 @@ class Checking(unittest.TestCase):
     """Every wrong value must produce a message that names the setting."""
 
     def assertBad(self, data, *words):
+        """Assert that parse_config rejects `data` and the message has all `words`.
+
+        Args:
+            data: a configuration dictionary.
+            *words: texts that must appear in the ConfigError message (usually the
+                name of the wrong setting).
+        """
         with self.assertRaises(ConfigError) as ctx:
             parse_config(data, Path("x.json"))
         for word in words:

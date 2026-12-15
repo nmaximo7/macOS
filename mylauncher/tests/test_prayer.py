@@ -68,7 +68,25 @@ class Flow(T14.PostFlow):
         self.log = []
 
     def fakerun(self, fail_on=None):
+        """Build a fake command runner that records every command it receives.
+
+        Args:
+            fail_on: text; a command containing it fails (exit 255, "denied").
+                Default None = nothing fails.
+
+        Returns:
+            the function `run`; it is passed as `runner=`.
+        """
         def run(command, input_text=None):
+            """Record the command, create the screenshot file if asked, return a result.
+
+            Args:
+                command: program and arguments (the screenshot goes to the --output file).
+                input_text: standard input text (recorded with the command).
+
+            Returns:
+                subprocess.CompletedProcess with exit 0 or 255 (see fail_on).
+            """
             self.log.append((command, input_text))
             if "--output" in command:
                 Path(command[command.index("--output") + 1]).write_bytes(b"png")
@@ -77,6 +95,19 @@ class Flow(T14.PostFlow):
         return run
 
     def prayer(self, action, *prompts, cfg=None, runner=None, **flags):
+        """Run `ml prayer ACTION` with fakes and return what it did.
+
+        Args:
+            action: the sub-command (create, ...).
+            *prompts: extra text arguments.
+            cfg: configuration to use; default self.cfg.
+            runner: command runner; default self.fakerun().
+            **flags: command-line flags replacing the defaults.
+
+        Returns:
+            (exit code, stdout, stderr). No waiting, no browser, and the web feed is
+            the FEED test text.
+        """
         values = dict(action=action, prompts=list(prompts), refresh=False, no_edit=False, no_open=True, backend="", dry_run=False, no_upload=False, draft=False,
                       new_title=False, copy_only=False, cdp=False, fetcher=lambda u, t: FEED)
         values.update(flags)
@@ -87,6 +118,7 @@ class Flow(T14.PostFlow):
         return code, out.getvalue(), err.getvalue()
 
     def doc(self):
+        """Return the path of the document the tests expect to be created."""
         return self.folder / "2026-11-23-prayer-revised.md"
 
     def test_create_makes_the_document_once_copies_the_text_and_opens_the_editor(self):
@@ -287,6 +319,16 @@ class Direct(unittest.TestCase):
         cfg = M.load_config(support.REAL_CONFIG)
         values = {"u": "alice", "p": "s3cr3t;pass"}
         def runner(command, input_text=None):
+            """Fake runner for the Keychain: `security -a NAME` returns that secret.
+
+            Args:
+                command: program and arguments.
+                input_text: unused.
+
+            Returns:
+                CompletedProcess with the secret and a newline for security commands,
+                empty output otherwise.
+            """
             return subprocess.CompletedProcess(command, 0, values[command[command.index("-a") + 1]] + "\n", "") if command[0] == "security" else subprocess.CompletedProcess(command, 0, "", "")
         err = io.StringIO()
         args = types.SimpleNamespace(names=["u", "p"], sep=";", clear_after=0, lengths=True, json=False)

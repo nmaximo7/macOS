@@ -98,6 +98,12 @@ class Briefing(CliCase):
         self.qmd = ("qmd", "get", f"{self.home}/Todo.md", "--full-path", "--no-line-numbers")
 
     def fake_runner(self):
+        """Build a FakeRunner that answers the three outside programs the briefing runs.
+
+        Returns:
+            support.FakeRunner: replies for the calendar (gog cal), the mail (gog gmail) and the to-do file (qmd get) commands.
+            Any other command gets the FakeRunner default; nothing real is started. Used by most Briefing tests.
+        """
         outputs = {self.gog_cal: '[{"title":"Dentist"}]', self.gog_mail: '[{"subject":"Invoice"}]', self.qmd: "- [ ] pay rent"}
         return support.FakeRunner(outputs=outputs)
 
@@ -119,6 +125,15 @@ class Briefing(CliCase):
         requests = []
 
         def opener(request, timeout=0):
+            """Fake urlopen: remember the JSON the model was sent, answer "Good morning." in two streamed pieces.
+
+            Args:
+                request: the urllib Request the code under test built; its JSON body is appended to `requests`.
+                timeout: ignored (accepted because the real urlopen takes it).
+
+            Returns:
+                Response: a fake streaming reply.
+            """
             requests.append(json.loads(request.data))
             return answer("Good ", "morning.")
 
@@ -137,6 +152,18 @@ class Briefing(CliCase):
         base = self.fake_runner()
 
         def runner(command, input_text=None):
+            """Fake command runner: act as if the `gog` program is not installed, pass everything else to the normal fake.
+
+            Args:
+                command: the argv list the code tries to run.
+                input_text: text for stdin, forwarded to the base fake.
+
+            Returns:
+                The base FakeRunner result for non-gog commands.
+
+            Raises:
+                FileNotFoundError: for any `gog ...` command, like a missing program does in real life.
+            """
             if command[0] == "gog":
                 raise FileNotFoundError(command[0])
             return base(command, input_text)

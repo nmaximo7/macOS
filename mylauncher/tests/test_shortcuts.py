@@ -6,6 +6,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -26,6 +27,11 @@ FUNCS = "# list big files\nbig() {\n  du -sh *\n}\nbare() {\n  echo hi\n}\n"
 
 
 class Case(unittest.TestCase):
+    """Base class: a temporary folder with fake aerospace and zsh function files.
+
+    setUp creates self.dir, self.aero (a.toml) and self.funcs (.zsh_functions).
+    Used by Data, Command and the window tests.
+    """
     def setUp(self):
         """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         self.dir = Path(tempfile.mkdtemp())
@@ -35,6 +41,12 @@ class Case(unittest.TestCase):
         self.funcs.write_text(FUNCS)
 
     def write(self, data):
+        """Write shortcuts.json in the temporary folder and return its path.
+
+        Args:
+            data: a list/dict (stored as JSON) or a str (stored as it is, so tests
+                can write broken JSON such as "[").
+        """
         path = self.dir / "shortcuts.json"
         path.write_text(json.dumps(data) if not isinstance(data, str) else data)
         return path
@@ -117,24 +129,41 @@ class Data(Case):
 
     def test_the_shipped_file_is_valid_in_both_places(self):
         """Checks: The shipped file is valid in both places."""
-        for where in ("conf", "defaults"):
+        for where in ("defaults",):  # conf/ is the user's own copy and may differ
             sections = S.load(ROOT / where / "shortcuts.json", self.aero, self.funcs)
             titles = [s.title for s in sections]
             self.assertIn("AeroSpace: windows and workspaces", titles)
             self.assertTrue(all(isinstance(r.shortcut, str) and r.action for s in sections for r in s.rows))
             self.assertIn("Cmd + D", [r.shortcut for s in sections for r in s.rows])
-        self.assertEqual((ROOT / "conf" / "shortcuts.json").read_text(), (ROOT / "defaults" / "shortcuts.json").read_text())
 
 
 class Command(Case):
     """Tests of "command" (test_shortcuts.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: print and json; the window is started as a separate program; a mistake is reported and nothing starts; the settings are checked."""
     def cfg(self, **changes):
+        """Build the real configuration, redirected to the temporary files.
+
+        Args:
+            **changes: more fields for dataclasses.replace; `data=` (popped) is the
+                shortcuts.json content, default one section with one shortcut.
+
+        Returns:
+            a Config using the fake aerospace and functions files and a logs folder.
+        """
         import dataclasses
         base = M.load_config(support.REAL_CONFIG)
         return dataclasses.replace(base, shortcuts_path=self.write(changes.pop("data", [{"section": "S", "shortcuts": [{"shortcut": "Cmd + D", "description_action": "launcher"}]}])),
                                    aerospace_config=self.aero, help_functions_file=self.funcs, execute_log_dir=self.dir / "logs", **changes)
 
     def run_cmd(self, **flags):
+        """Run `ml shortcuts` with fakes; nothing is really started.
+
+        Args:
+            **flags: command-line flags (print, json, config) replacing the defaults.
+
+        Returns:
+            (exit code, stdout, stderr, spawned) where spawned lists the
+            (command, log file) pairs the code would have started.
+        """
         spawned, out, err = [], io.StringIO(), io.StringIO()
         args = types.SimpleNamespace(**{"print": False, "json": False, "config": None, **flags})
         with redirect_stdout(out), redirect_stderr(err):
@@ -212,7 +241,7 @@ class FakeTk(Case):
         sys.path.insert(0, str(ROOT / "app"))
         import myshortcuts_app as W
         import dataclasses
-        cfg = dataclasses.replace(M.load_config(support.REAL_CONFIG), shortcuts_path=self.write("["))
+        cfg = dataclasses.replace(M.load_config(support.REAL_CONFIG), shortcuts_path=self.write("["), shortcuts_float=False)
         root = mock.MagicMock()
         root.winfo_screenwidth.return_value, root.winfo_screenheight.return_value = 2000, 1000
         with mock.patch.object(W, "tk", mock.MagicMock()) as fake:
@@ -226,12 +255,26 @@ class Window(Case):
         """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         super().setUp()
         sys.path.insert(0, str(ROOT / "app"))
-        try:
-            import tkinter
-            self.root = tkinter.Tk()
-        except Exception as error:  # no display: the pure parts above still run
-            self.skipTest(f"no screen for tkinter: {error}")
-        self.addCleanup(lambda: self.root.winfo_exists() and self.root.destroy())
+        if Window.shared_root is None:
+            try:
+                import tkinter
+                Window.shared_root = tkinter.Tk()
+            except Exception as error:  # no display: the pure parts above still run
+                self.skipTest(f"no screen for tkinter: {error}")
+        # ONE Tk root for the whole class (Step 20.56): creating a second Tk() in the same process crashed Python on your Mac (Tk 9.1). Each test gets
+        # it back empty: its widgets are destroyed afterwards (the root itself is destroyed once, in tearDownClass).
+        self.root = Window.shared_root
+        self.addCleanup(lambda: [child.destroy() for child in self.root.winfo_children()])
+
+    shared_root = None
+
+    @classmethod
+    def tearDownClass(cls):
+        """Destroy the one Tk root shared by the tests of this class."""
+        if cls.shared_root is not None:
+            cls.shared_root.destroy()
+            cls.shared_root = None
+        super().tearDownClass()
 
     def test_size_for(self):
         """Checks: Size for."""
@@ -244,28 +287,36 @@ class Window(Case):
         import myshortcuts_app as W
         cfg = dataclasses.replace(M.load_config(support.REAL_CONFIG), shortcuts_path=self.write([
             {"section": "One", "shortcuts": [{"shortcut": "Alt + O", "description_action": "Obsidian"}]},
-            {"section": "Two", "shortcuts": [{"shortcut": "Cmd + D", "description_action": "launcher"}]}]), aerospace_config=self.aero, help_functions_file=self.funcs)
-        self.assertEqual(W.show(cfg, root=self.root, mainloop=False), 0)
+            {"section": "Two", "shortcuts": [{"shortcut": "Cmd + D", "description_action": "launcher"}]}]), aerospace_config=self.aero, help_functions_file=self.funcs, shortcuts_float=False)
+        self.assertEqual(W.show(cfg, root=self.root, mainloop=False, front=lambda root, log: None), 0)
         self.root.update()
         self.assertEqual(self.root.title(), "mylauncher shortcuts")
         def walk(widget):
+            """Yield `widget` and all its children, grandchildren... (depth first).
+
+            Used to find all Label widgets in the window and read their text.
+            """
             yield widget
             for child in widget.winfo_children():
                 yield from walk(child)
         texts = [w.cget("text") for w in walk(self.root) if w.winfo_class() == "Label"]
         for needle in ("One", "Two", "Alt + O", "Obsidian", "Cmd + D", "launcher"):
             self.assertIn(needle, texts)
-        self.root.event_generate("<Escape>")
-        self.root.update()
-        self.assertFalse(self.root.winfo_exists())
+        # Esc must close the window. We do NOT let it destroy the real Tk root: on your Mac (Tk 9.1) creating a new Tk() after one was destroyed
+        # by an event killed Python (Step 20.55). So we only check that Esc CALLS root.destroy(); the test's cleanup destroys the root itself.
+        with mock.patch.object(self.root, "destroy") as destroyed:
+            self.root.event_generate("<Escape>")
+            self.root.update()
+        destroyed.assert_called_once_with()
 
     def test_a_mistake_is_shown_in_the_window(self):
         """Checks: A mistake is shown in the window."""
         import dataclasses
         import myshortcuts_app as W
-        cfg = dataclasses.replace(M.load_config(support.REAL_CONFIG), shortcuts_path=self.write("["))
-        self.assertEqual(W.show(cfg, root=self.root, mainloop=False), 2)
+        cfg = dataclasses.replace(M.load_config(support.REAL_CONFIG), shortcuts_path=self.write("["), shortcuts_float=False)
+        self.assertEqual(W.show(cfg, root=self.root, mainloop=False, front=lambda root, log: None), 2)
         def walk(widget):
+            """Yield `widget` and all its descendants, depth first (see the other `walk`)."""
             yield widget
             for child in widget.winfo_children():
                 yield from walk(child)

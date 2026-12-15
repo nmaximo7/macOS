@@ -87,8 +87,26 @@ class Notify(unittest.TestCase):
 
 
 def _fail_osascript():
+    """Return a FakeRunner whose osascript (notification) calls fail, so tests can check the "notification failed" message.
+
+    Returns:
+        A support.FakeRunner subclass instance: every command behaves as in FakeRunner (pbcopy, pbpaste ... succeed)
+        except "osascript", which gets returncode 1 and stderr "not allowed".
+
+    Note: only the exit code and message are faked; the real macOS notification permission dialog is not reproduced.
+    """
     class Runner(support.FakeRunner):
+        """FakeRunner variant that makes every osascript command fail (see _fail_osascript)."""
         def __call__(self, command, input_text=None):
+            """Run one fake command; osascript is turned into a failure.
+
+            Args:
+                command: argv list, e.g. ["osascript", "-e", ...].
+                input_text: text for the command's stdin, or None.
+
+            Returns:
+                The FakeRunner result; for osascript its returncode is 1 and stderr "not allowed".
+            """
             done = super().__call__(command, input_text)
             if command[0] == "osascript":
                 done.returncode, done.stderr = 1, "not allowed"
@@ -156,6 +174,7 @@ class Parsing(unittest.TestCase):
 
 
 class SecretCase(CliCase):
+    """Base class for the secret tests: a CliCase plus a fake Keychain and a private secrets.env file (SECRETS text, mode 600)."""
     def setUp(self):
         """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         super().setUp()
@@ -167,14 +186,24 @@ class SecretCase(CliCase):
         self.configure()
 
     def configure(self, **secret):
+        """(Re)write the test config so [secret] points at the temp secrets file.
+
+        Args:
+            **secret: extra keys for the "secret" config section (they override "file" too), e.g. a different file name.
+
+        Side effects:
+            Writes a new config file and sets self.config to its path.
+        """
         section = {"file": str(self.secret), **secret}
         self.config = str(self.write_config(support.good_config([self.tmp / "Applications"], secret=section)))
 
     def search(self, text):
+        """Run `ml search <text> --json` through the CLI and return the parsed JSON (dict with "results"). Args: text: the query."""
         code, out, _ = self.call("search", text, "--json")
         return json.loads(out)
 
     def titles(self, text):
+        """Return only the titles of the results of search(text), in order. Args: text: the query. Returns: list of str."""
         return [r["title"] for r in self.search(text)["results"]]
 
 
@@ -343,6 +372,14 @@ class KeepSecret(SecretCase):
 class SecretConfig(unittest.TestCase):
     """Tests of "secret config" (test_secret_notify.py): 3 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: defaults; validation; a quicklink cannot be named secret."""
     def parse(self, **sections):
+        """Parse a config made from the good test config plus the given sections.
+
+        Args:
+            **sections: config sections to add or override, e.g. secret={...}.
+
+        Returns:
+            The parsed Config. Raises ConfigError when a section is invalid (tests rely on that).
+        """
         return parse_config(support.good_config(**sections), Path("/x/c.json"))
 
     def test_defaults(self):
@@ -444,10 +481,12 @@ class Keychain(SecretCase):
         calls = []
         with mock.patch.object(subprocess, "run", lambda c, check=False: calls.append(c) or type("R", (), {"returncode": 0})()):
             code, out, _ = self.call("secret-set", "NEWKEY")
-        self.assertEqual(code, 0)
-        self.assertEqual(calls[0], ["security", "add-generic-password", "-U", "-s", "justtothepoint-toolkit", "-a", "NEWKEY", "-w"])
-        self.assertRegex(self.secret.read_text(), r"(?m)^NEWKEY=$")
-        self.call("secret-set", "NEWKEY")  # twice: still one line
+            self.assertEqual(code, 0)
+            self.assertEqual(calls[0], ["security", "add-generic-password", "-U", "-s", "justtothepoint-toolkit", "-a", "NEWKEY", "-w"])
+            self.assertRegex(self.secret.read_text(), r"(?m)^NEWKEY=$")
+            # The second call MUST stay inside the `with`: outside it, `security add-generic-password` really ran on a Mac and asked for a password
+            # (found on 2026-12-15). The guard in support.py now makes such a mistake impossible.
+            self.call("secret-set", "NEWKEY")  # twice: still one line
         self.assertEqual(self.secret.read_text().count("NEWKEY="), 1)
 
     def test_secret_set_rejects_a_bad_name(self):
@@ -497,15 +536,33 @@ class EspansoOutOfTheWindow(CliCase):
 class HotkeyWatchdog(unittest.TestCase):
     """Tests of "hotkey watchdog" (test_secret_notify.py): 2 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: a tap switched off by macos is noticed and restarted; a dead thread is restarted too."""
     def make(self):
+        """Start a HotkeyListener whose key-listener factory is a fake, with no real keyboard tap.
+
+        Returns:
+            (listener, Fake): the started HotkeyListener and the Fake class, whose counters (Fake.started = how many
+            were created, Fake.alive = what is_alive() answers) let the test simulate a dead thread and see restarts.
+        """
         import myhotkey
 
         class Fake:
+            """Fake pynput-style listener: counts how many times it was created and answers is_alive() from a class flag.
+
+            It does not listen to any keys.
+            """
             started = 0
             alive = True
-            def __init__(self, **kw): Fake.started += 1
-            def start(self): pass
-            def stop(self): pass
-            def is_alive(self): return Fake.alive
+            def __init__(self, **kw):
+                """Count the creation in Fake.started. Args: **kw: ignored (the listener options)."""
+                Fake.started += 1
+            def start(self):
+                """Pretend to start; does nothing."""
+                pass
+            def stop(self):
+                """Pretend to stop; does nothing."""
+                pass
+            def is_alive(self):
+                """Return the class flag Fake.alive (tests flip it to simulate a dead thread)."""
+                return Fake.alive
 
         listener = myhotkey.HotkeyListener(("command",), "d", lambda: None, factory=Fake, swallow=True)
         listener.start()
@@ -546,13 +603,31 @@ class SilentTap(unittest.TestCase):
     """The tap can die without telling anyone: compare what the keyboard did with what our tap saw."""
 
     def make(self, key_age):
+        """Start a HotkeyListener with a fake always-alive listener and a controllable "age of last key" clock.
+
+        Args:
+            key_age: one-item list [seconds]; the listener's key_age callback returns key_age[0], so a test changes the
+                value to say how long ago the keyboard last saw a key.
+
+        Returns:
+            The started HotkeyListener.
+        """
         import myhotkey
 
         class Fake:
-            def __init__(self, **kw): pass
-            def start(self): pass
-            def stop(self): pass
-            def is_alive(self): return True
+            """Fake listener that does nothing and always reports it is alive (the watchdog must decide from key_age only)."""
+            def __init__(self, **kw):
+                """Accept and ignore the listener options. Args: **kw: ignored."""
+                pass
+            def start(self):
+                """Pretend to start; does nothing."""
+                pass
+            def stop(self):
+                """Pretend to stop; does nothing."""
+                pass
+            def is_alive(self):
+                """Always report the listener as alive (True)."""
+                return True
 
         listener = myhotkey.HotkeyListener(("command",), "d", lambda: None, factory=Fake, swallow=True, key_age=lambda: key_age[0])
         listener.start()

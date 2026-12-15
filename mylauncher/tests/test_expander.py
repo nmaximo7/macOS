@@ -33,6 +33,15 @@ class Parsing(unittest.TestCase):
     """parse_matches works on plain Python data: no YAML needed."""
 
     def parse(self, matches, strip=True):
+        """Call parse_matches with a plain list of matches (no YAML file).
+
+        Args:
+            matches: list of espanso match dicts.
+            strip: passed on as the third argument of parse_matches.
+
+        Returns:
+            what parse_matches returns: (snippets, skipped count).
+        """
         return parse_matches({"matches": matches}, "f.yml", strip)
 
     def test_trigger_and_triggers(self):
@@ -94,6 +103,7 @@ class Parsing(unittest.TestCase):
 class Reading(support.TempDirCase):
     """Tests of "reading" (test_expander.py): 8 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: finds yml and yaml in all subfolders but not hidden ones; loading with a fake loader needs no yaml; a broken file is reported and the others still load; missing folder."""
     def write(self, relative, text):
+        """Write `text` to <tmp>/esp/<relative> (creating folders) and return the path."""
         path = self.tmp / "esp" / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
@@ -212,7 +222,12 @@ class CopyAction(unittest.TestCase):
     def test_a_failed_notification_does_not_fail_the_copy(self):
         """Checks: A failed notification does not fail the copy."""
         class Flaky(support.FakeRunner):
+            """Runner that works like FakeRunner, but a notification (osascript) fails.
+
+            Used to prove that a failed notification does not make the copy fail.
+            """
             def __call__(self, command, input_text=None):
+                """Raise FileNotFoundError for osascript; otherwise behave like FakeRunner."""
                 if command[0] == "osascript":
                     raise FileNotFoundError()
                 return super().__call__(command, input_text)
@@ -251,6 +266,11 @@ class InTheLauncher(CliCase):
         self.config = str(self.write_config(data))
 
     def search(self, *words):
+        """Run `search` with the words and parse the JSON answer.
+
+        Returns:
+            (exit code, decoded JSON dictionary).
+        """
         code, out, _ = self.call("search", *words, "--json")
         return code, json.loads(out)
 

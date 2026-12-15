@@ -12,6 +12,14 @@ ROOT = Path(__file__).resolve().parent.parent
 INVENTORY = ROOT / "migration" / "inventory.sh"
 TEMPLATE = ROOT / "migration" / "gitignore.template"
 HAVE_GIT = shutil.which("git") is not None
+
+
+def clean_env() -> dict:
+    """Environment for running inventory.sh in a fake home: only a minimal PATH (no Homebrew/uv), no DOTFILES / STOW_PACKAGES / OUT of the real user.
+
+    Why: on your Mac the shell exports DOTFILES (your real ~/macOS), so the script inspected your real repository instead of the test's fake one (Step 20.55).
+    """
+    return {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "C"}
 HAVE_BASH = shutil.which("bash") is not None
 
 
@@ -55,7 +63,7 @@ class InventoryIsReadOnly(unittest.TestCase):
             (home / ".zshrc.local").write_text("export TOKEN=localsecret789\n")
             before = {p.relative_to(home).as_posix() for p in home.rglob("*")}
             out = home / "report.txt"
-            env = {**os.environ, "HOME": str(home), "STOW_PACKAGES": "zsh ssh nothere"}
+            env = {**clean_env(), "HOME": str(home), "STOW_PACKAGES": "zsh ssh nothere"}  # no Homebrew/uv: the script must not run them
             r = subprocess.run(["bash", str(INVENTORY), "--out", str(out)], capture_output=True, text=True, env=env, timeout=180)
             self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
             after = {p.relative_to(home).as_posix() for p in home.rglob("*")}
@@ -72,7 +80,19 @@ class InventoryIsReadOnly(unittest.TestCase):
             self.assertIn("end of report", text)
 
     def run_inventory(self, home, **extra):
-        env = {**os.environ, "HOME": str(home), **extra}
+        """Run migration/inventory.sh in a fake HOME and return the text of its report.
+
+        Args:
+            home: folder used as HOME (the report is written to home/report.txt).
+            **extra: extra environment variables for the script.
+
+        Returns:
+            The report file text.
+
+        Side effects:
+            Runs `bash inventory.sh --out ...` (up to 180 s); asserts exit code 0. It only reads the fake HOME.
+        """
+        env = {**clean_env(), "HOME": str(home), **extra}  # no Homebrew/uv on PATH: nothing real may run
         out = Path(home) / "report.txt"
         r = subprocess.run(["bash", str(INVENTORY), "--out", str(out)], capture_output=True, text=True, env=env, timeout=180)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
@@ -175,6 +195,15 @@ class InventoryIsReadOnly(unittest.TestCase):
 class GitignoreTemplate(unittest.TestCase):
     """Tests of "gitignore template" (test_migration.py): 2 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: deny by default with an allow list and a safety net; template lists every folder the guide says the repo has."""
     def ignored(self, repo, path):
+        """Ask git whether a path would be ignored in a repo (git check-ignore).
+
+        Args:
+            repo: path of the temp git repository.
+            path: path relative to the repo, e.g. "zsh/.zshrc".
+
+        Returns:
+            True if git ignores it, False if it would be tracked.
+        """
         return subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", "--", path]).returncode == 0
 
     def test_deny_by_default_with_an_allow_list_and_a_safety_net(self):
@@ -237,6 +266,17 @@ if [ "$1" = "list" ]; then printf 'NAME ID SIZE MODIFIED\n'; printf '%s\n' '{oll
         return bindir, log
 
     def run_script(self, tmp, bindir, listing, *args):
+        """Run migration/after-brew.sh with the fake programs first in PATH.
+
+        Args:
+            tmp: temp folder used as HOME; the package list is written to tmp/x.list.
+            bindir: folder with the fake `uv` and `ollama` (from fake_bin).
+            listing: text of the package list (lines like "uv-tool mflux").
+            *args: extra command line options for the script, e.g. "--run".
+
+        Returns:
+            The CompletedProcess (returncode, stdout, stderr).
+        """
         lst = Path(tmp) / "x.list"
         lst.write_text(listing)
         env = {**os.environ, "PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(tmp)}
@@ -598,13 +638,39 @@ class CheckBeforePush(unittest.TestCase):
     """Step 20.28: the second lock against publishing private files (the Facebook-profile incident)."""
 
     def git(self, repo, *args):
+        """Run a git command in a repo with a fixed author and committer, and fail the test if git fails.
+
+        Args:
+            repo: path of the repository (-C).
+            *args: git arguments, e.g. "add", ".".
+
+        Returns:
+            The CompletedProcess (stdout and stderr as text).
+        """
         env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
         return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=env, check=True)
 
     def run_check(self, repo, *args):
+        """Run migration/check-before-push.sh on a repo.
+
+        Args:
+            repo: path of the repository (--repo).
+            *args: extra options for the script.
+
+        Returns:
+            The CompletedProcess; the tests check its exit code and output (no check=True, so non-zero is allowed).
+        """
         return subprocess.run(["bash", str(CHECKER), "--repo", str(repo), *args], capture_output=True, text=True)
 
     def make_pair(self, tmp):
+        """Make a pretend remote and a clone of it, so there is something to push to.
+
+        Args:
+            tmp: folder in which origin/ and work/ are created.
+
+        Returns:
+            Path of the clone (work/); origin has one commit with README.md on branch main.
+        """
         origin = Path(tmp) / "origin"
         origin.mkdir()
         subprocess.run(["git", "init", "-q", "-b", "main", str(origin)], check=True)
@@ -753,6 +819,15 @@ class OpenClawRebuild(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_it(self, *args, lst=None):
+        """Run migration/openclaw-rebuild.sh with the fake skills folder, package list and PATH set up by setUp.
+
+        Args:
+            *args: extra options for the script, e.g. "--run".
+            lst: path of another package list to use instead of self.list (default None).
+
+        Returns:
+            The CompletedProcess (returncode, stdout, stderr).
+        """
         return subprocess.run(["bash", str(REBUILD), "--skills-dir", str(self.skills), "--list", str(lst or self.list), *args],
                               capture_output=True, text=True, env=self.env)
 
@@ -845,10 +920,25 @@ class StowPrepare(unittest.TestCase):
 
     @staticmethod
     def put(path, text):
+        """Write a text file, creating missing parent folders (static helper).
+
+        Args:
+            path: Path of the file.
+            text: its content.
+        """
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
     def run_it(self, *args, packages="zsh ssh code ghost"):
+        """Run migration/stow-prepare.sh against the fake repo and fake home built in setUp.
+
+        Args:
+            *args: extra options for the script, e.g. "--run".
+            packages: space-separated stow package names (default "zsh ssh code ghost").
+
+        Returns:
+            The CompletedProcess (returncode, stdout, stderr).
+        """
         return subprocess.run(["bash", str(PREPARE), "--repo", str(self.repo), "--home", str(self.home), "--packages", packages,
                                "--backup-dir", str(self.bk), *args], capture_output=True, text=True)
 

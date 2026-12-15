@@ -14,7 +14,14 @@ from mytypes import Item
 
 
 class EditExecuteCase(CliCase):
+    """Shared base class for the edit / execute CLI tests: a CliCase (temp folder, fake runner) with helpers to write data files and search."""
     def put(self, name, data):
+        """Write a JSON data file into the temp folder (e.g. the edit.json or execute.json list).
+
+        Args:
+            name: file name inside self.tmp.
+            data: any JSON-serialisable object (list or dict).
+        """
         (self.tmp / name).write_text(json.dumps(data), encoding="utf-8")
 
     def configure(self, **sections):
@@ -22,10 +29,12 @@ class EditExecuteCase(CliCase):
         self.config = str(self.write_config(support.good_config([self.tmp / "Applications"], **sections)))
 
     def search(self, text):
+        """Run `ml search <text> --json` through the CLI and return the parsed JSON (dict with "results"). Args: text: the query."""
         code, out, _ = self.call("search", text, "--json")
         return json.loads(out)
 
     def titles(self, text):
+        """Return only the titles of the results of search(text), in order. Args: text: the query. Returns: list of str."""
         return [r["title"] for r in self.search(text)["results"]]
 
 
@@ -189,6 +198,11 @@ class EditSearch(EditExecuteCase):
 class EditorAction(support.TempDirCase):
     """Tests of "editor action" (test_edit_execute.py): 3 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: fallback to the default text editor when the editor fails; fallback when the program does not exist; dry run runs nothing and does not need the file."""
     def item(self):
+        """Create a small file f.txt in the temp folder and return an "edit_file" Item that targets it.
+
+        Returns:
+            Item with id "edit:f" whose target is the path of f.txt.
+        """
         (self.tmp / "f.txt").write_text("x")
         return Item("edit:f", "f", "edit", "edit_file", target=str(self.tmp / "f.txt"))
 
@@ -197,6 +211,15 @@ class EditorAction(support.TempDirCase):
         results = iter([1, 0])  # `open -a Missing` fails, `open -t` works
 
         def runner(command, input_text=None):
+            """Fake runner whose first call fails (return code 1, the editor) and second call works (`open -t`).
+
+            Args:
+                command: argv list to "run".
+                input_text: stdin text, ignored.
+
+            Returns:
+                The FakeRunner result with the next return code from `results` (1 then 0).
+            """
             return support.FakeRunner(returncode=next(results))(command)
 
         result = edit_file(self.item(), runner=runner)
@@ -209,6 +232,18 @@ class EditorAction(support.TempDirCase):
         calls = []
 
         def runner(command, input_text=None):
+            """Fake runner: raises FileNotFoundError for the program "nvim" (not installed), succeeds for anything else.
+
+            Args:
+                command: argv list; every command is also appended to `calls`.
+                input_text: stdin text, ignored.
+
+            Returns:
+                A FakeRunner result for every other program.
+
+            Raises:
+                FileNotFoundError: when command[0] == "nvim".
+            """
             calls.append(command)
             if command[0] == "nvim":
                 raise FileNotFoundError
@@ -355,6 +390,7 @@ class ExecuteActions(support.TempDirCase):
     def test_spawn_failure_is_reported(self):
         """Checks: Spawn failure is reported."""
         def boom(command, log):
+            """Fake `spawn` that always fails. Args: command: ignored. log: ignored. Raises: PermissionError("no")."""
             raise PermissionError("no")
 
         result = execute_background(self.ITEM, options=RunOptions(spawn=boom))
@@ -390,6 +426,15 @@ class ExecuteActions(support.TempDirCase):
 class ConfigSections(unittest.TestCase):
     """Tests of "config sections" (test_edit_execute.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: defaults; editor forms; execute settings; the five words must all differ."""
     def parse(self, **sections):
+        """Parse a config made from the good test config plus the given sections.
+
+        Args:
+            **sections: config sections to add or override, e.g. edit={...}.
+
+        Returns:
+            The parsed Config (its folder is the fake /x/conf, so edit.json defaults to /x/conf/edit.json).
+            Raises ConfigError when a section is invalid (tests rely on that).
+        """
         return parse_config(support.good_config(**sections), Path("/x/conf/myconfiguration.json"))
 
     def test_defaults(self):
@@ -512,7 +557,7 @@ class Favorites(EditExecuteCase):
         """Checks: The shipped list."""
         from myexecute import load_execute
         root = Path(__file__).resolve().parent.parent
-        for where in ("conf", "defaults"):
+        for where in ("defaults",):  # conf/ is YOUR copy (you may reorder it); only the shipped defaults/ is tested
             entries = {e.name: e for e in load_execute(root / where / "favorites.json")}
             self.assertEqual(list(entries), self.SHIPPED, where)
             # the dangerous or irreversible ones ask first; the harmless "open this page" ones do not

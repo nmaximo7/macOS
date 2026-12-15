@@ -32,6 +32,10 @@ PAGE = "---\ntitle: Line integral\ncategories: Calculus maths\n---\n# The vector
 
 
 class Base(unittest.TestCase):
+    """Base class: temporary fortunes and page files and a config using them.
+
+    setUp builds self.f, self.page and self.cfg. Used by Parsing, Adding, Command.
+    """
     def setUp(self):
         """Create the fixtures of each test (it runs again before every test method, so tests never share state)."""
         tmp = tempfile.TemporaryDirectory()
@@ -44,6 +48,14 @@ class Base(unittest.TestCase):
         self.cfg = dataclasses.replace(M.load_config(support.REAL_CONFIG), quotes_fortunes=self.f, quotes_site_folder=None)
 
     def run_cmd(self, **kw):
+        """Run `ml quotes` with fakes.
+
+        Args:
+            **kw: command-line options replacing the defaults (action "create").
+
+        Returns:
+            (exit code, stdout, stderr); the random generator is seeded (1).
+        """
         args = types.SimpleNamespace(**{"action": "create", "text": [], "author": "", "count": 0, "topic": None, **kw})
         out, err = io.StringIO(), io.StringIO()
         with redirect_stderr(err):

@@ -71,6 +71,14 @@ class HelpCase(CliCase):
         self.runner = support.FakeRunner(outputs={("zsh", "-ic", "alias"): ALIASES})
 
     def set_help(self, **extra):
+        """Write a config whose "help" section points into the temporary folder.
+
+        Args:
+            **extra: more or replaced fields of the help section.
+
+        Side effects:
+            sets self.config to the path of a new config.json.
+        """
         t = self.tmp
         section = {
             "cache_seconds": 0,
@@ -87,10 +95,12 @@ class HelpCase(CliCase):
         self.config = str(self.write_config(data))
 
     def search(self, text):
+        """Run `search TEXT --json` and return the decoded dictionary."""
         code, out, _ = self.call("search", text, "--json")
         return json.loads(out)
 
     def titles(self, text):
+        """Titles of the results for `text`, in order."""
         return [r["title"] for r in self.search(text)["results"]]
 
 
@@ -386,6 +396,7 @@ class Report(HelpCase):
 class ConfigHelp(unittest.TestCase):
     """Tests of "config help" (test_help.py): 4 test(s), run with the others by `python3 -m unittest discover -s tests`. For example: defaults and paths; words must differ; types; a quicklink cannot use the help word."""
     def parse(self, **section):
+        """Parse good_config(help=section) and return the Config."""
         return parse_config(support.good_config(help=section), "t.json")
 
     def test_defaults_and_paths(self):
