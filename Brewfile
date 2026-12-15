@@ -31,6 +31,8 @@ brew "gemini-cli"
 brew "git-filter-repo"
 # Configurable static site generator
 brew "hugo"
+# Tools and libraries to manipulate images in select formats
+brew "imagemagick"
 # Mac App Store command-line interface
 brew "mas"
 # Interpreted, interactive, object-oriented programming language
