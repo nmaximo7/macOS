@@ -119,7 +119,7 @@ rich==15.0.0
     # via -r requirements.in
 soupsieve==4.1.5
     # via beautifulsoup4
-tqdm==4.70.1
+tqdm==4.70.2
     # via huggingface-hub
 typing-extensions==4.16.0
     # via
