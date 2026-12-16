@@ -6,16 +6,14 @@
 
 # 'subprocess' allows Python to run other programs on your computer,
 # just like you would type commands into a Terminal or Command Prompt.
-import subprocess
-
 # 'shutil' stands for "shell utilities". It helps with file operations
 # and finding out if certain programs are installed on your computer.
 import shutil
+import subprocess
 
 # 'pathlib' is the modern Python toolkit for working with file and folder
 # paths across different operating systems (Mac, Windows, Linux).
 from pathlib import Path
-
 
 # =====================================================================
 # CUSTOM ERROR DEFINITION

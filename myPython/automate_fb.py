@@ -1,4 +1,5 @@
 from pathlib import Path
+
 from playwright.sync_api import sync_playwright
 
 profile_dir = Path.home() / "playwright-youtube-profile"

@@ -1,5 +1,6 @@
 from datetime import date
-from litcal_roman import get_liturgical_day, CalendarConfig
+
+from litcal_roman import CalendarConfig, get_liturgical_day
 
 today = date.today()
 liturgical_day = get_liturgical_day(today, CalendarConfig.us())
