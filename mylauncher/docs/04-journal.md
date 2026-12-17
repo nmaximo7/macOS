@@ -622,3 +622,11 @@ You pointed out that the updated zip had the same name as the previous one. **St
 
 **Report:** only `test_shortcuts` still ended with a crash (code -5), although each of its tests passes alone: they crash only together. So the cause is a second real Tk window in the same process.
 **Fix (not verified on a Mac):** `myshortcuts_app.show()` got a `front=` parameter (like the other code, the tests pass a do-nothing instead of the real `lift` / `-topmost` / `focus_force`); the tests switch the float timer off; the 3 `Window` tests share ONE Tk root (created once, destroyed once) instead of creating a new one per test. If it still crashes, the next step is to run that file test by test.
+
+## Step 20.58 — 2026-12-16 — `document.txt` to iterate on, two pictures, `prayer image` without a prompt
+
+**You asked for:** (2) the results of Ollama and of `prayer create` go to `~/document.txt` so you can iterate on them; (3) only two pictures, posted on the website and Facebook; (4) `prayer image` with no prompt takes it from `~/document.txt`, with the gospel of the day in it.
+**Your three answers:** `prayer create` writes the whole revised prayer (it already contains the reflection and the Gospel reading, the layout of your example); the `myollama` answer REPLACES `document.txt`; `prayer image` uses the text itself (no extra Ollama call).
+**Done:** `myprompt.save_response` keeps the replaced text in `~/document.previous.txt` (one step back) and is used by `myollama` and `prayer create`; `myrevise.prompt_from_document` (cleans, cuts at 1500 characters); `gospel.image_count` 3 → 2 and `myollama.response` → `~/document.txt` (shipped values; `merge_conf.py` takes them over in your conf); a launcher row "One new picture from ~/document.txt".
+**Safety found on the way:** the new tests could have overwritten the REAL `~/document.txt` of the Mac running them, so `support.good_config` and the prayer tests now point `myollama.document/response` at a temporary folder (and a test checks it).
+**Decisions and honest limits:** one step back only (a second `myollama` run loses the very first text; copy it if you care). A long prose text as a picture prompt gives a weaker picture; a typed prompt still wins. Not tried on your Mac: the picture quality from the document, and the real posting with two pictures.

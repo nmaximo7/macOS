@@ -1,4 +1,4 @@
-# roadmap.md — where the project is, and where it is going (2026-12-13, Step 20.57, version 0.19.60)
+# roadmap.md — where the project is, and where it is going (2026-12-13, Step 20.58, version 0.19.61)
 
 For you, and for the next Claude session: read this first, then `04-journal.md` (newest entries at the bottom) and `testing.md`.
 
@@ -25,7 +25,7 @@ A Raycast/Alfred-like launcher for **your** Mac: a keyboard-driven window (`Cmd+
 | Tests & docs | `tests/`, `docs/` | `testing.md`; the docs are checked by tests |
 
 ## 3. Where we are (Steps 20.46 to 20.52, this week)
-Prayer group with review/one-prompt-per-image · direct favorites (bankinter, facebook, gmail, antigravity = `open -a Gemini`, openclaw) · shortcuts window (`ml shortcuts`, floating under AeroSpace, app names after workspaces) · `myollama` (Espanso prompts on `~/document.txt`, answer saved in `~/documentResponse.txt`) · `edit` goes to workspace C · `quotes create/add` · docstring + testing + environment documentation (this step).
+Prayer group with review/one-prompt-per-image · direct favorites (bankinter, facebook, gmail, antigravity = `open -a Gemini`, openclaw) · shortcuts window (`ml shortcuts`, floating under AeroSpace, app names after workspaces) · `myollama` (Espanso prompts on `~/document.txt`, answer saved in `~/document.txt`, the same file you iterate on (Step 20.58)) · `edit` goes to workspace C · `quotes create/add` · docstring + testing + environment documentation (this step).
 
 ## 4. Not yet proven on your Mac (the honest list)
 First real runs are the next real work; report with `ml report`:

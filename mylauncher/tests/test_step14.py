@@ -639,7 +639,7 @@ class Gospel(CliCase):
         """Checks: Clean prompt."""
         self.assertEqual(self.G.clean_prompt('<think>hmm</think>\n"Prompt: A wide shot\nof a hill."'), "A wide shot of a hill.")
 
-    def test_image_flow_theme_prompt_then_three_named_jpg_pictures_and_a_note(self):
+    def test_image_flow_theme_prompt_then_two_named_jpg_pictures_and_a_note(self):
         """Checks: Image flow theme prompt then three named jpg pictures and a note."""
         cfg = M.load_config(Path(self.config))
         exe = self.tmp / "gen"
@@ -672,10 +672,10 @@ class Gospel(CliCase):
         self.assertEqual((theme, prompt), ("Sermon_On_The_Mount", "A cinematic wide shot of the hill, golden light."))
         self.assertIn("Blessed are the poor", asked[0]["prompt"])
         self.assertEqual(len(asked), 1)  # ONE prompt for all pictures
-        self.assertEqual([p.name for p in paths], [f"Sermon_On_The_Mount_{n}.jpg" for n in (1, 2, 3)])
+        self.assertEqual([p.name for p in paths], [f"Sermon_On_The_Mount_{n}.jpg" for n in (1, 2)])  # Step 20.58: two pictures by default
         self.assertEqual(list(self.out.glob("*.png")), [])  # the PNGs are gone
         gen = [c for c in calls if c[0] != "sips"]
-        self.assertEqual(len({c[c.index("--seed") + 1] for c in gen}), 3)  # three different pictures
+        self.assertEqual(len({c[c.index("--seed") + 1] for c in gen}), 2)  # two different pictures
         self.assertTrue(all(c[c.index("--prompt") + 1] == prompt for c in gen))
         self.assertIn(prompt, next(self.out.glob("*.md")).read_text())
 
@@ -984,7 +984,9 @@ class PostFlow(Prayer):
         """
         import dataclasses
         self.run_cmd()  # prayer + three pictures
-        return dataclasses.replace(self.cfg2, post_remote_host="srv", **over)
+        # Step 20.58: `prayer create` writes ~/document.txt; a test never touches the real one
+        safe = {"myollama_document": self.tmp / "document.txt", "myollama_response": self.tmp / "document.txt"}
+        return dataclasses.replace(self.cfg2, post_remote_host="srv", **{**safe, **over})
 
     def post_opener(self, answer="TITLE: There was the Lamb standing on Mount Zion.\nDESCRIPTION: I, John, looked and there was the Lamb."):
         """Make a fake model for the post step and remember every prompt in self.asked.

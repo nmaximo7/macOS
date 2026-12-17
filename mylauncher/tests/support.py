@@ -133,6 +133,10 @@ def good_config(folders=(), **changes) -> dict:
         data["expander"] = {"copy_log": "", "paste": False, **data.get("expander", {})}
     if isinstance(data.get("power", {}), dict):
         data["power"] = {"lock_file": "", **data.get("power", {})}  # no marker file in the real ~/Library
+    if isinstance(data.get("myollama", {}), dict):
+        import tempfile
+        safe = tempfile.mkdtemp(prefix="myollama-")  # Step 20.58: `prayer create` and `myollama` WRITE ~/document.txt: tests must never touch the real one
+        data["myollama"] = {"document": f"{safe}/document.txt", "response": f"{safe}/document.txt", **data.get("myollama", {})}
     if isinstance(data.get("timer", {}), dict):
         import tempfile
         data["timer"] = {"folder": tempfile.mkdtemp(prefix="timers-"), **data.get("timer", {})}  # never the real ~/.config/mylauncher/timers

@@ -5,7 +5,7 @@ What it does (the first approximation you asked for):
   2. the text of the prayer WITHOUT Hugo front matter and WITHOUT pictures goes to the clipboard (pbcopy) and to DATE-facebook.txt;
   3. Playwright opens Chrome with a dedicated profile (you sign in to Facebook once; the profile remembers it);
   4. you open "Create post" and "Photo/video" and press Enter in the terminal;
-  5. the text is pasted into the post and the three pictures are attached;
+  5. the text is pasted into the post and the pictures are attached (two by default: gospel.image_count);
   6. the browser stays open: you read it and press Post yourself. Nothing is ever published automatically.
 
 Two ways to get the browser (facebook.mode):

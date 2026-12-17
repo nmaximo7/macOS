@@ -147,7 +147,7 @@ class RunOptions:
     weather_format: str = "%c+%t"  # weather: wttr.in format (%c icon, %t temperature, %h humidity, %w wind...)
     weather_timeout: int = 6  # weather: seconds before giving up
     gospel_folder: str = ""  # daily_gospel: where the DATE-gospel-* files are
-    gospel_image_count: int = 3
+    gospel_image_count: int = 2
     news_feeds_file: str = ""  # news: conf/feeds.json
     news_cache_folder: str = "~/Library/Caches/mylauncher"
     news_timeout: int = 8

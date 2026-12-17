@@ -102,6 +102,7 @@ import mypost
 import myfacebook
 import myexpander
 import myprayer
+import myprompt
 import myrevise
 import myassistant
 import mybriefing
@@ -538,7 +539,7 @@ def prayer_items(config: Config, rest: str) -> list:
     tail = parts[1].strip() if len(parts) > 1 else ""
     rows = {
         "create": ("Create today's prayer (text you can edit)", "Prayer + pictures; opens the revised document in VS Code, copies the text, shows the image prompt", "📝", False),
-        "image": ("One new picture from your own prompt", "prayer image a lamb on a green hill   -> THEME_1NewVersion.jpg, then _2, _3...; nothing old is deleted", "🎨", False),
+        "image": ("One new picture from your own prompt", "prayer image a lamb on a green hill   -> THEME_1NewVersion.jpg, then _2, _3...; nothing old is deleted; no prompt = ~/document.txt", "🎨", False),
         "website": ("Post the revised prayer on the website", "Builds the Hugo post from YOUR revised document and uploads it (asks before it runs)", "🌐", True),
         "facebook": ("Facebook post from the revised prayer", "Text in the clipboard, the browser pastes it; YOU press Post", "📘", False),
     }
@@ -549,6 +550,8 @@ def prayer_items(config: Config, rest: str) -> list:
         if name == "image":
             if not tail:
                 out.append(Item(id="info:prayer_image", title=f"{title}: type ONE prompt", kind="prefix", action="prefix_hint", complete="prayer image ", subtitle=subtitle, icon=icon, badge="Prayer"))
+                out.append(Item(id="ai:prayer_image_document", title="One new picture from ~/document.txt (no prompt)", kind="ai", action="execute_terminal", target=_ml_command("prayer", "image"),
+                                complete="prayer image", subtitle="The text of ~/document.txt (what `prayer create` wrote, or your myollama result) is the prompt", icon=icon, badge="Prayer"))
                 continue
             out.append(Item(id="ai:prayer_image", title=title, kind="ai", action="execute_terminal", target=_ml_command("prayer", "image", tail),
                             complete=f"prayer image {tail}", subtitle=tail[:140], icon=icon, badge="Prayer"))
@@ -2046,6 +2049,7 @@ def _prayer_create_report(args, config: Config, runner, folder: Path, day: str, 
     """
     text = myrevise.plain_text(markdown)
     copied = myfacebook.copy_to_clipboard(text, runner)
+    saved = myprompt.save_response(config.myollama_document, text, label="prayer")  # Step 20.58: the document you iterate on with myollama and `prayer image`
     opened = False
     if not args.no_edit:
         try:
@@ -2055,6 +2059,7 @@ def _prayer_create_report(args, config: Config, runner, folder: Path, day: str, 
     print(f"\n📝 The revised document ({'made now' if created else 'ALREADY THERE: your changes are kept, nothing was overwritten'}):\n   {doc}", file=out)
     print(("   ✔ opened in your editor (edit.editor)" if opened else "   (not opened: " + ("--no-edit" if args.no_edit else "the editor could not be started; open the file yourself") + ")"), file=out)
     print(("✔ the text (without the picture lines) is in the clipboard: paste it anywhere" if copied else "(the clipboard was not available: copy the text from the document)") + f"  ({len(text)} characters)", file=out)
+    print(saved + "   (`ml myollama TRIGGER` works on it; `ml prayer image` with no prompt makes a picture from it)", file=out)
     print(f"\n🎬 Theme: {data.get('theme', '')}\n   The prompt that made the pictures:\n   {data.get('image_prompt') or '(none: the pictures were not made; run  ml prayer create --refresh)'}", file=out)
     print("\n" + myrevise.picture_report(folder, data, markdown, doc), file=out)
     print("\n▶ NEXT\n   1. Edit the text in the document and save it.\n"
@@ -2073,9 +2078,15 @@ def _prayer_create_report(args, config: Config, runner, folder: Path, day: str, 
 def _prayer_image(args, config: Config, runner, opener, today, out) -> int:
     """ml prayer image "PROMPT": ONE new picture, named THEME_<n>NewVersion.jpg (n = 1, 2, 3... one more at each call). Nothing that exists is changed."""
     err = sys.stderr
+    typed = [w for w in (args.prompts or []) if w and w.strip()]
     try:
-        prompt = myrevise.one_prompt(args.prompts)
-    except ValueError as error:
+        if typed:
+            prompt = myrevise.one_prompt(typed)
+        else:  # Step 20.58: no prompt typed = the text of ~/document.txt (what `prayer create` wrote, or what myollama made of it)
+            document = config.myollama_document
+            prompt = myrevise.prompt_from_document(myprompt.read_document(document))
+            print(f"(no prompt typed: the prompt is the text of {document}, {len(prompt)} characters)", file=err, flush=True)
+    except (ValueError, myprompt.MyollamaError) as error:
         print(f"error: {error}", file=err)
         return 2
     folder = Path(config.gospel_image_folder).expanduser()
@@ -2734,7 +2745,7 @@ def make_parser() -> argparse.ArgumentParser:
     gimage_p.set_defaults(func=cmd_daily_gospel_image)
     prayer_p = sub.add_parser("prayer", parents=[common], help="review the daily prayer before posting: create (editable text) | image (new pictures) | website | facebook")
     prayer_p.add_argument("action", choices=["create", "image", "website", "facebook"], help="create: prayer + pictures + a document you edit; image: ONE new picture from your prompt; website / facebook: post YOUR revised version")
-    prayer_p.add_argument("prompts", nargs="*", help="image only: ONE prompt (one picture per command), with or without quotes")
+    prayer_p.add_argument("prompts", nargs="*", help="image only: ONE prompt (one picture per command), with or without quotes; none = the text of ~/document.txt")
     prayer_p.add_argument("--refresh", action="store_true", help="create: make everything again (the old files are MOVED to an old/ folder, not deleted)")
     prayer_p.add_argument("--no-edit", action="store_true", help="create: do not open the document in the editor")
     prayer_p.add_argument("--no-open", action="store_true", help="create / image: do not open the pictures folder")

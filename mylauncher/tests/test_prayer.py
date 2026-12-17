@@ -46,11 +46,53 @@ class Pure(unittest.TestCase):
             R.one_prompt(["  "])
         self.assertEqual([R.next_number({}), R.next_number({"image_versions": ["a"]}), R.next_number({"image_versions": ["a", "b"]})], [1, 2, 3])
 
+    def test_the_prompt_made_of_the_document_is_clean_and_cut(self):
+        """Checks: The prompt made of the document is clean and cut (Step 20.58)."""
+        text = "🕯️ For reflection:\n\n1. Is light **here**?\n\n![A](A_1.jpg)\n\n> At that time,\n> John summoned two.\n\n🔗 Sources: [x](http://x)\n"
+        self.assertEqual(R.prompt_from_document(text), "🕯️ For reflection: 1. Is light here? At that time, John summoned two.")
+        cut = R.prompt_from_document("word " * 1000, limit=50)
+        self.assertLessEqual(len(cut), 54)
+        self.assertTrue(cut.endswith(" ..."))
+        with self.assertRaises(ValueError):
+            R.prompt_from_document("  \n ![A](A_1.jpg)\n")
+
+    def test_save_response_keeps_one_step_back(self):
+        """Checks: Save response keeps one step back (Step 20.58)."""
+        import tempfile
+        import myprompt
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "document.txt"
+            self.assertNotIn("kept in", myprompt.save_response(path, "first", label="prayer"))  # nothing to keep the first time
+            self.assertFalse(myprompt.previous_path(path).exists())
+            line = myprompt.save_response(path, "second")
+            self.assertIn("document.previous.txt", line)
+            self.assertEqual(path.read_text(), "second\n")
+            self.assertEqual(myprompt.previous_path(path).read_text(), "first\n")
+            self.assertEqual(myprompt.previous_path(Path("~/document.txt")).name, "document.previous.txt")
+
+    def test_the_shipped_defaults_for_step_20_58(self):
+        """Checks: The shipped defaults for step 20 58: two pictures, the answer in document.txt, and the merge takes them over."""
+        import merge_conf
+        for where in ("defaults",):
+            data = json.loads((Path(M.__file__).resolve().parent.parent / where / "myconfiguration.json").read_text())
+            self.assertEqual(data["gospel"]["image_count"], 2)
+            self.assertEqual(data["myollama"]["response"], "~/document.txt")
+        self.assertIn(("myconfiguration.json", ("gospel", "image_count")), merge_conf.UPDATE)
+        self.assertIn(("myconfiguration.json", ("myollama", "response")), merge_conf.UPDATE)
+        self.assertEqual(M.Config.__dataclass_fields__["gospel_image_count"].default, 2)
+
+    def test_the_test_configuration_never_points_at_the_real_document(self):
+        """Checks: The test configuration never points at the real document (~/document.txt)."""
+        from myconfig import parse_config
+        cfg = parse_config(support.good_config(), Path("x"))
+        self.assertNotEqual(cfg.myollama_document, Path("~/document.txt").expanduser())
+        self.assertNotEqual(cfg.myollama_response, Path("~/documentResponse.txt").expanduser())
+
     def test_the_launcher_rows(self):
         """Checks: The launcher rows."""
         cfg = M.load_config(support.REAL_CONFIG)
         rows = {i.id: i for i in M.tool_items(cfg, "prayer", "")}
-        self.assertEqual(sorted(rows), ["ai:prayer_create", "ai:prayer_facebook", "ai:prayer_website", "info:prayer_image"])
+        self.assertEqual(sorted(rows), ["ai:prayer_create", "ai:prayer_facebook", "ai:prayer_image_document", "ai:prayer_website", "info:prayer_image"])
         self.assertTrue(rows["ai:prayer_website"].confirm)
         self.assertFalse(rows["ai:prayer_facebook"].confirm)
         image = M.tool_items(cfg, "prayer", "image a lamb on a hill")[0]
@@ -184,6 +226,42 @@ class Flow(T14.PostFlow):
         self.assertEqual(out.count("✔ USED  "), 3)  # still the three ORIGINAL ones: you decide
         self.assertEqual(self.prayer("image", "words", "without", "quotes")[0], 0)
         self.assertIn("words without quotes", json.loads((self.folder / "2026-11-23-gospel.json").read_text())["image_version_prompts"][-1]["prompt"])
+
+    def test_create_writes_the_whole_prayer_to_the_document_and_keeps_the_old_text(self):
+        """Checks: Create writes the whole prayer to the document and keeps the old text (Step 20.58)."""
+        document = self.cfg.myollama_document
+        self.assertFalse(document.exists())
+        code, out, err = self.prayer("create")
+        self.assertEqual(code, 0, err)
+        text = document.read_text()
+        self.assertIn("Blessed are the poor", text)  # the gospel of the day
+        self.assertIn("For reflection", text)
+        self.assertNotIn("![", text)  # no picture lines
+        self.assertIn(str(document), out)
+        document.write_text("MY ITERATION\n")
+        self.prayer("create")  # the revised document is yours; the document.txt is filled again, and the old one is kept
+        self.assertEqual(M.myprompt.previous_path(document).read_text(), "MY ITERATION\n")
+
+    def test_image_without_a_prompt_uses_the_document(self):
+        """Checks: Image without a prompt uses the document (Step 20.58)."""
+        self.prayer("create")
+        self.cfg.myollama_document.write_text("A shepherd and a lamb\n\n> on a hill at dawn\n")
+        code, out, err = self.prayer("image")
+        self.assertEqual(code, 0, err)
+        self.assertIn("no prompt typed", err)
+        data = json.loads((self.folder / "2026-11-23-gospel.json").read_text())
+        self.assertEqual(data["image_version_prompts"][-1]["prompt"], "A shepherd and a lamb on a hill at dawn")
+        code, _, err = self.prayer("image", "a typed prompt wins")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads((self.folder / "2026-11-23-gospel.json").read_text())["image_version_prompts"][-1]["prompt"], "a typed prompt wins")
+
+    def test_image_without_a_prompt_and_without_a_document_says_what_to_do(self):
+        """Checks: Image without a prompt and without a document says what to do (Step 20.58)."""
+        self.prayer("create")
+        self.cfg.myollama_document.unlink()
+        code, _, err = self.prayer("image")
+        self.assertEqual(code, 2)
+        self.assertIn("document", err)
 
     def test_image_errors(self):
         """Checks: Image errors."""

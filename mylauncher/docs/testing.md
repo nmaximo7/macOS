@@ -3,7 +3,7 @@
 Written for a novice and for the next person (or the next Claude session) who must change the code without breaking it.
 
 ## 1. The numbers (Step 20.52)
-* **About 1,200 tests (1222 at Step 20.57)**, all with Python's built-in `unittest` (no pytest needed).
+* **About 1,200 tests (1229 at Step 20.58)**, all with Python's built-in `unittest` (no pytest needed).
 * **127 are skipped on the machine where I (Claude) work**, because it is Linux without `tkinter` (124) and without macOS bits (3). On your Mac, with Python 3.13 + tkinter, those run too. Every run of the suite on a real Mac is therefore worth more than mine.
 * Nothing in the tests touches the network, your Keychain, your clipboard, your real `~/Library`, Docker or Ollama: all of those are replaced by **fakes** (section 4).
 

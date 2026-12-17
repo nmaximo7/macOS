@@ -212,7 +212,7 @@ class Config:
     quotes_topic: str = "auto"
     myollama_document: Path = Path("~/document.txt")  # Step 20.49: `ml myollama TRIGGER`: the text that an Espanso prompt is applied to
     myollama_files: tuple = ("prompt.yml", "prompt2.yml")  # the Espanso files (in expander.folder, any subfolder) whose triggers are prompts
-    myollama_response: Path = Path("~/documentResponse.txt")  # Step 20.50: the answer of Ollama is also saved here
+    myollama_response: Path = Path("~/document.txt")  # Step 20.58: the answer of Ollama is saved here, in the document, so you can iterate (before: ~/documentResponse.txt)
     myollama_model: str = ""  # "" = ollama.model
     myollama_num_ctx: int = 0  # 0 = leave Ollama's default; a long document may need 8192 or more
     shortcuts_path: Path = Path("shortcuts.json")  # Step 20.48: the shortcuts window (ml shortcuts): sections -> shortcut + description_action
@@ -281,7 +281,7 @@ class Config:
     timer_big_clock_seconds: int = 30
     gospel_feed_url: str = "https://rss.evangelizo.org/rss/v2/evangelizo_rss-am.xml"
     gospel_timeout: int = 20
-    gospel_image_count: int = 3
+    gospel_image_count: int = 2
     gospel_image_folder: str = "~/Pictures/daily-gospel"
     gospel_opening_prayers: Path = Path("opening_prayers.md")
     gospel_closing_prayers: Path = Path("closing_prayers.md")
@@ -698,7 +698,7 @@ def parse_config(data, path: Path) -> Config:
     if not gospel_url.startswith(("http://", "https://")):
         raise ConfigError("gospel.feed_url must be an http(s) address")
     gospel_timeout = _check(gs.get("timeout_seconds", 20), int, "gospel.timeout_seconds")
-    gospel_count = _check(gs.get("image_count", 3), int, "gospel.image_count")
+    gospel_count = _check(gs.get("image_count", 2), int, "gospel.image_count")
     if gospel_timeout < 1 or not 1 <= gospel_count <= 12:
         raise ConfigError("gospel: timeout_seconds >= 1 and image_count between 1 and 12")
     def _beside(value, label):  # a file next to the configuration unless it is an absolute path
@@ -916,7 +916,7 @@ def parse_config(data, path: Path) -> Config:
     my_files = _check(my_section.get("files", ["prompt.yml", "prompt2.yml"]), list, "myollama.files")
     if not my_files or not all(isinstance(f, str) and f.strip() for f in my_files):
         raise ConfigError("myollama.files must be a list of file names such as [\"prompt.yml\", \"prompt2.yml\"]")
-    my_response = Path(_check(my_section.get("response", "~/documentResponse.txt"), str, "myollama.response")).expanduser()
+    my_response = Path(_check(my_section.get("response", "~/document.txt"), str, "myollama.response")).expanduser()
     my_model = _check(my_section.get("model", ""), str, "myollama.model")
     my_ctx = _check(my_section.get("num_ctx", 0), int, "myollama.num_ctx")
     if my_ctx < 0:

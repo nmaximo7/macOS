@@ -86,7 +86,7 @@ Section `create_image` in `conf/myconfiguration.json`:
 | `timeout_seconds` | 1800 | only the OpenRouter HTTP request uses it (mflux has no time limit) |
 | `keychain_service`, `keychain_user` | `justtothepoint-toolkit`, `OPENROUTER_API_KEY` | where your `openrouter.py` keeps the key |
 
-Section `gospel` (picture part): `image_count` (3), `image_folder`, `image_format` (`jpg`|`png`), `image_quality` (1–100, JPEG).
+Section `gospel` (picture part): `image_count` (2 since Step 20.58), `image_folder`, `image_format` (`jpg`|`png`), `image_quality` (1–100, JPEG).
 Prompt: `gospel_image` in `conf/prompts.json` (placeholders `{title}`, `{reading}`).
 
 ## 5. How to…

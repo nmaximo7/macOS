@@ -115,7 +115,7 @@
   "myollama": {
     "document": "~/document.txt",
     "files": ["prompt.yml", "prompt2.yml"],
-    "response": "~/documentResponse.txt",
+    "response": "~/document.txt",
     "model": "",
     "num_ctx": 0
   },
@@ -462,7 +462,7 @@
   "gospel": {
     "feed_url": "https://rss.evangelizo.org/rss/v2/evangelizo_rss-am.xml",
     "timeout_seconds": 20,
-    "image_count": 3,
+    "image_count": 2,
     "image_folder": "~/Pictures/daily-gospel",
     "opening_prayers_file": "opening_prayers.md",
     "closing_prayers_file": "closing_prayers.md",

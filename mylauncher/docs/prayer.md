@@ -5,7 +5,7 @@ Companion file: `images.md` (the pictures). Version of this text: mylauncher 0.1
 
 ## 0. `ml prayer`: review and change the prayer BEFORE it is posted (Step 20.46)
 
-**Why it exists.** `ml daily-gospel` makes the prayer and three pictures without asking you anything, and `daily-gospel-post` / `daily-gospel-facebook`
+**Why it exists.** `ml daily-gospel` makes the prayer and two pictures (`gospel.image_count`, was three before Step 20.58) without asking you anything, and `daily-gospel-post` / `daily-gospel-facebook`
 publish exactly that. Sometimes a sentence or a picture is not good enough. `ml prayer` puts a **review step** in the middle: you correct the text, you
 try other pictures, and only then you post. Nothing the program made is ever deleted or overwritten by this step.
 
@@ -20,6 +20,14 @@ The four commands (in the launcher type `prayer`; in a terminal `ml prayer ...`)
 
 The old favorites `prayer_website` and `prayer_facebook` are gone: they are now `prayer website` and `prayer facebook`. (`python merge_conf.py`
 removes the old rows from your `conf/favorites.json` when you never edited them.)
+
+### 0.0 Step 20.58: two pictures, and `~/document.txt` to iterate on
+
+* **Two pictures, not three.** `gospel.image_count` is now **2** (`merge_conf.py` takes the new value over your old 3). They are placed after the reading and after the reflection, and posted on the website and on Facebook. Want three again: set `gospel.image_count` to 3 in `conf/myconfiguration.json` (and run `ml prayer create --refresh`).
+* **`prayer create` writes `~/document.txt`**: the whole revised prayer **as text** (date, opening, the Gospel reading as a quote, the reflection questions `🕯️ For reflection:`, the Lord's Prayer, the closing, the sources; no picture lines). It is the same text as the clipboard. Whatever was in `~/document.txt` before is kept in `~/document.previous.txt` (one step back, replaced at the next run). The file name is the setting `myollama.document`.
+* **`ml myollama TRIGGER` iterates on it**: the answer of Ollama is written to `~/document.txt` too (setting `myollama.response`, now the same file), so the next `ml myollama` works on the answer, and so on. Again the text that was replaced goes to `~/document.previous.txt`: you can always go ONE step back (`cp ~/document.previous.txt ~/document.txt`). The old `~/documentResponse.txt` is no longer written.
+* **`prayer image` with no prompt** makes ONE picture from the text of `~/document.txt` itself: pictures lines, Markdown signs and the sources line are removed, spaces are joined, and the first 1500 characters are used (a picture model reads about 500 tokens; the rest would be ignored). A prompt typed after the command always wins. In the launcher: `prayer image` shows "One new picture from ~/document.txt (no prompt)". Honest note: a long prose text makes a weaker picture than a short English description; the typed prompt is still the better way when you care.
+* **Careful:** `prayer create` replaces `~/document.txt`. If you are iterating with `myollama`, copy what you want to keep first (the previous text is kept only one step).
 
 ### 0.1 The revised document: the one file that decides
 
@@ -220,7 +228,7 @@ adds a fourth line or numbering is still handled.
 | `opening_prayers_file` | `opening_prayers.md` | list of opening prayers |
 | `closing_prayers_file` | `closing_prayers.md` | list of closing prayers |
 | `sources` | JustToThePoint, Be Still Prayer, Pray As You Go, Vatican News Word of the Day | last line: `[{"title": ..., "url": ...}]` |
-| `image_count`, `image_folder`, `image_format`, `image_quality` | 3, `~/Pictures/daily-gospel`, `jpg`, 95 | pictures; also the folder of the .md and .json files |
+| `image_count`, `image_folder`, `image_format`, `image_quality` | 2, `~/Pictures/daily-gospel`, `jpg`, 95 | pictures; also the folder of the .md and .json files |
 
 The model itself is `ollama.model` (and `ollama.think`, `ollama.timeout_seconds`, `ollama.keep_alive`...), shared with `explain`,
 `deep_study`, etc.

@@ -9,7 +9,7 @@ What it does, with the files of defaults/ (the configuration that ships with thi
   * favorites.json: copied if you have none; otherwise the favorites you do not have yet (by name) are added at the end, yours are never touched;
   * feeds.json, opening_prayers.md, closing_prayers.md, shortcuts.json: copied if you have none (they are yours to edit, never overwritten);
   * UPDATES (listed in UPDATE below) take the new value even if you have an old one: they are settings whose old default was
-    replaced on purpose in this version (the image size and quality, the picture description prompt).
+    replaced on purpose in this version (the image size and quality, the picture description prompt, the number of prayer pictures, the myollama answer file).
   * PORTABLE PATHS (Step 20.23): the literal paths of this Mac ("~/macOS/scripts", "~/macOS/Espanso/...", "~/macOS/mylauncher/cli/ml") are REWRITTEN to the
     placeholders {paths.NAME} / {mylauncher} (see cli/mypaths.py) in myconfiguration.json, favorites.json, docker.json, execute.json and edit.json. Same meaning
     on this Mac, but the folder can now move. Backups (.bak) are made, running it twice changes nothing, --dry-run shows what would change.
@@ -28,6 +28,8 @@ UPDATE = {  # (file, path of keys) -> take the shipped value
     ("myconfiguration.json", ("create_image", "mflux_args")),
     ("myconfiguration.json", ("create_image", "crop_size")),
     ("myconfiguration.json", ("create_image", "timeout_seconds")),
+    ("myconfiguration.json", ("gospel", "image_count")),  # Step 20.58: two pictures (was three)
+    ("myconfiguration.json", ("myollama", "response")),  # Step 20.58: the answer goes to ~/document.txt (was ~/documentResponse.txt)
     ("prompts.json", ("caption_image",)),
     ("prompts.json", ("gospel_image",)),  # now answers NAME: and PROMPT:
 }

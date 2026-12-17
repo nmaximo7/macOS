@@ -1,7 +1,7 @@
 """The REVISED prayer of `ml prayer`: the text you may edit and the pictures you may replace, before they go to the website or to Facebook.
 
 GUIDED TOUR (for someone who is just starting to program) ---------------------------------------------------------------
-`ml daily-gospel` makes a prayer and three pictures and NEVER asks you anything. Sometimes the text or a picture is not good enough. So `ml prayer`
+`ml daily-gospel` makes a prayer and two pictures (gospel.image_count) and NEVER asks you anything. Sometimes the text or a picture is not good enough. So `ml prayer`
 adds ONE extra file per day, the "revised document":
 
     ~/Pictures/daily-gospel/2026-12-08-prayer-revised.md
@@ -84,6 +84,28 @@ def one_prompt(words) -> str:
     if not prompt:
         raise ValueError('give ONE prompt (one picture per command):  ml prayer image "a lamb on a green hill at dawn, oil painting"')
     return prompt
+
+
+DOCUMENT_PROMPT_CHARS = 1500  # a picture model reads about 500 tokens: the beginning of a longer text is enough (and the end would be ignored anyway)
+
+
+def prompt_from_document(text: str, limit: int = DOCUMENT_PROMPT_CHARS) -> str:
+    """The picture prompt made of a whole document (`prayer image` with no prompt, Step 20.58): the text itself, cleaned and cut.
+
+    Cleaned = the picture lines, the Markdown signs (`>` of a quote, `#`, `*`) and the sources line are removed and every run of spaces / new lines becomes one
+    space. Cut = at most `limit` characters, at the end of a word. Empty text = a ValueError that says what to do.
+
+    Example: prompt_from_document("🕯️ For reflection:\n\n1. Light?\n\n> At that time") -> "🕯️ For reflection: 1. Light? At that time"
+    """
+    text = IMAGE_LINE.sub("", text or "")
+    text = re.sub(r"(?m)^\s*(?:🔗 Sources:.*|[>#]+ ?)", "", text)
+    text = re.sub(r"[*_`]+", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        raise ValueError("the document has no text to make a picture from: write or paste the text in it, or type a prompt:  ml prayer image \"a lamb at dawn\"")
+    if len(text) > limit:
+        text = text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + " ..."
+    return text
 
 
 def next_number(data: dict) -> int:

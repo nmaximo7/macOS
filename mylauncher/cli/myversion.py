@@ -22,8 +22,8 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-VERSION = "0.19.60"
-STEP = "Step 20.57"
+VERSION = "0.19.61"
+STEP = "Step 20.58"
 BUILT = "2026-12-13"
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -54,7 +54,7 @@ def one_line(root: Path = ROOT) -> str:
         root: the project folder whose files are fingerprinted (default: this project).
 
     Returns:
-        A line such as "0.19.60 (Step 20.57, 2026-12-13) files 123, fingerprint ab12cd34": version, step, build date, how many files were
+        A line such as "0.19.61 (Step 20.58, 2026-12-13) files 123, fingerprint ab12cd34": version, step, build date, how many files were
         counted and a short hash of their contents (two machines with the same hash run the same files).
 
     Side effects:

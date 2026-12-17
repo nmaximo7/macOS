@@ -37,7 +37,7 @@ matches:
 * The cursor marker `$|$` is removed (like in the launcher's snippet search).
 
 ## 3b. The answer is saved too
-After the answer is complete it is written to `~/documentResponse.txt` (setting `myollama.response`). The file is **replaced at each run**: copy it elsewhere if you want to keep one. If you stop the command with Ctrl+C nothing is saved. A file that cannot be written gives a warning line; the answer was already on the screen.
+After the answer is complete it is written to `~/document.txt` (setting `myollama.response`, Step 20.58: the SAME file as the document, so the next run works on the answer and you can iterate). The text it replaces is first kept in `~/document.previous.txt` (**one step back**, replaced at each run: `cp ~/document.previous.txt ~/document.txt` goes back; copy a version elsewhere if you want to keep more). `ml prayer create` also writes the prayer in `~/document.txt`, and `ml prayer image` with no prompt makes a picture from it. If you stop the command with Ctrl+C nothing is saved. A file that cannot be written gives a warning line; the answer was already on the screen.
 
 ## 4. What is sent
 ```

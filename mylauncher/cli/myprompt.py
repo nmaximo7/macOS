@@ -18,12 +18,14 @@ THE PIECES
   find          exact trigger first, then the same ignoring case; nothing found = the prompts that START like it (or contain it), as suggestions.
   compose       prompt + blank line + document. The prompt comes FIRST because models follow the instruction best when they read it before the text.
   read_document the document, or a MyollamaError with a sentence that says what to do (missing, empty, not text).
-  save_response the answer of Ollama is also written to ~/documentResponse.txt (setting myollama.response); replaced at each run.
+  save_response the answer of Ollama is written to ~/document.txt (setting myollama.response) so that you can iterate; the text it replaces is kept in
+                ~/document.previous.txt (one step back). `prayer create` writes its prayer to the same file the same way (Step 20.58).
   body          the JSON for Ollama's /api/generate (the same one `explain` sends, plus `options.num_ctx` when you set myollama.num_ctx).
 Try it:   python3 -c "import sys; sys.path.insert(0,'cli'); import myprompt as p; print(p.normalize('pmath'), p.normalize(';PMATH '))"
 """
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import myexpander
@@ -120,18 +122,31 @@ def read_document(path) -> str:
     return text
 
 
-def save_response(path, answer: str) -> str:
-    """Write the answer of Ollama to `path` (replaced each time; the old one is gone) and return a line that says where. Never raises:
-    a file that cannot be written is a warning, the answer was already shown."""
+def previous_path(path) -> Path:
+    """Where the text that is about to be replaced is kept: ~/document.txt -> ~/document.previous.txt (Step 20.58)."""
+    path = Path(path).expanduser()
+    return path.with_name(f"{path.stem}.previous{path.suffix}")
+
+
+def save_response(path, answer: str, label: str = "answer") -> str:
+    """Write `answer` to `path` and return a line that says where. Never raises: a file that cannot be written is a warning, the text was already shown.
+
+    Step 20.58: the file is how you ITERATE (the answer of Ollama becomes the document of the next run, `prayer create` fills it with the prayer), so what
+    was there before is first copied to `previous_path(path)` (~/document.previous.txt): ONE step back, replaced at the next run. `label` only changes the words
+    of the returned line ("answer", "prayer")."""
     path = Path(path).expanduser()
     if not (answer or "").strip():
-        return f"(no answer to save in {path})"
+        return f"(no {label} to save in {path})"
+    kept = ""
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_file() and path.read_text(encoding="utf-8", errors="replace").strip():
+            shutil.copyfile(path, previous_path(path))
+            kept = f"   (the text that was there before is kept in {previous_path(path)})"
         path.write_text(answer.strip() + "\n", encoding="utf-8")
     except OSError as error:
-        return f"warning: could not save the answer in {path}: {error}"
-    return f"📄 answer saved in {path}"
+        return f"warning: could not save the {label} in {path}: {error}"
+    return f"📄 {label} saved in {path}{kept}"
 
 
 def body(config, text: str, model: str = "") -> dict:
