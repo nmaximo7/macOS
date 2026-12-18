@@ -1,0 +1,62 @@
+#!/bin/bash
+# MyLauncher.app - the double-click face of the portable folder (Step 20.59).
+#
+# This file is only a MENU. Every real action is a command of bin/mlbox (so you can also run it in a terminal and read its log).
+# It finds the folder it sits in:   BOX/MyLauncher.app/Contents/MacOS/MyLauncher   ->   BOX
+# Texts are given to osascript as ARGUMENTS (never pasted into its program), so no text can be taken for a command.
+
+here="$(cd "$(dirname "$0")/../../.." && pwd -P)"
+mlbox="$here/bin/mlbox"
+
+dialog() {   # dialog "text" -> shows an OK box (text cut to 1400 characters: macOS boxes cannot scroll)
+  osascript -e 'on run argv' -e 'display dialog (item 1 of argv) with title "MyLauncher" buttons {"OK"} default button "OK"' -e 'end run' "$(printf '%s' "$1" | head -c 1400)" >/dev/null 2>&1
+}
+
+if [ ! -x "$mlbox" ]; then
+  dialog "MyLauncher.app must stay inside its folder (the one that also contains bin, python, mylauncher and data). I looked in: $here
+
+Move the app back, or make an alias to it (Finder: right-click > Make Alias) and keep the real app in the folder."
+  exit 1
+fi
+
+# Tidy first-time habit: a copy that came from the internet may carry the 'quarantine' mark; removing it is exactly what 'repair' does.
+run() {   # run LABEL COMMAND...  -> runs it, shows the end of what it printed, keeps the whole text in data/logs
+  label="$1"; shift
+  mkdir -p "$here/data/logs"
+  out="$here/data/logs/last-$label.txt"
+  "$mlbox" "$@" >"$out" 2>&1
+  code=$?
+  tail_text="$(tail -n 18 "$out")"
+  dialog "$label finished (exit code $code).
+
+$tail_text
+
+The whole text: $out"
+}
+
+while true; do
+  choice="$(osascript -e 'on run argv' \
+    -e 'set r to choose from list argv with title "MyLauncher" with prompt "What do you want to do?" default items {item 1 of argv} OK button name "Do it" cancel button name "Close"' \
+    -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' \
+    "1. Install on this Mac (first time)" \
+    "2. Check everything" \
+    "3. Repair" \
+    "4. Start / restart MyLauncher" \
+    "5. Stop MyLauncher" \
+    "6. Back up my settings" \
+    "7. Restore my ~/macOS snapshot" \
+    "8. Where is everything?" \
+    "9. Open the documentation" 2>/dev/null)"
+  case "$choice" in
+    1.*) run install install ;;
+    2.*) run check check ;;
+    3.*) run repair repair ;;
+    4.*) run start restart ;;
+    5.*) run stop stop ;;
+    6.*) run backup backup ;;
+    7.*) run kit kit ;;
+    8.*) run where where ;;
+    9.*) "$mlbox" docs >/dev/null 2>&1 ;;
+    *) exit 0 ;;
+  esac
+done

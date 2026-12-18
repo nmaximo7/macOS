@@ -11,6 +11,7 @@ All of this is written for a novice programmer. If you only read one thing: **`u
 | manage passwords (Keychain), open KeePassXC / Passwords with a secret | `secrets.md` |
 | my YouTube numbers (views, subscribers, comments) | `youtube.md` |
 | move the whole folder to another Mac (what is and is not self-contained) | **`portability.md`** |
+| build ONE portable folder (private Python, source, docs, settings, a snapshot of ~/macOS) and install it on another Mac | **`app.md`** |
 | move your WHOLE Mac to a new Mac, step by step for a novice (repo cleanup, inventory, Homebrew, stow, SSH...) | **`migration.md`** |
 | The AI commands: `explain`, `deep_study`, `describe_image` with Ollama **and** OpenRouter (`explain_openrouter`...), prompts, API keys | **`llm.md`** |
 | Docker, Tor, SearXNG, the polite web search (`docker searx start`, `docker tor start`, `docker search_searx`) | **`docker.md`** |

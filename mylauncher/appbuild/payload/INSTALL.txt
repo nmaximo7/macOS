@@ -1,0 +1,45 @@
+MyLauncher - the portable folder
+================================
+
+WHAT THIS IS
+  One folder with EVERYTHING mylauncher needs: the program, its own Python (no Homebrew, no internet), all documentation, your
+  settings (data/conf), the source code, the tests, and (if it was built with it) a snapshot of your ~/macOS repository.
+
+ON THE NEW MAC (about 5 minutes, all steps are safe to repeat)
+
+  1. COPY the whole folder to the new Mac, anywhere you like (for example your home folder).
+     Use AirDrop, Syncthing, a USB disk or `rsync -a`. If you make a zip, make it with Finder's "Compress" or
+         ditto -c -k --keepParent MyLauncher MyLauncher.zip
+     (a plain `zip` may lose the two small links inside; `repair` makes them again if that happens).
+
+  2. OPEN a Terminal in the folder and run:
+
+         bin/mlbox install
+
+     It fixes permissions, removes the "downloaded from the internet" mark, makes the `ml` shortcut, starts mylauncher at login and
+     tells you the ONE path to allow in System Settings > Privacy & Security (Accessibility and Input Monitoring).
+     (Prefer no Terminal? Double-click MyLauncher.app and choose "1. Install on this Mac". If macOS refuses to open the app because
+      it is from an unidentified developer: right-click the app > Open > Open. Once.)
+
+  3. CHECK:        bin/mlbox check          (it ends with "OK: no problem found." or tells you the first thing to try)
+
+  4. SECRETS do not travel (they live in the macOS Keychain, on purpose). Re-enter each one:   ml secret-set NAME
+     The names you used are in docs/secrets.md and `ml secret` lists them.
+
+  5. YOUR ~/macOS REPOSITORY (optional):   bin/mlbox kit
+     restores the snapshot into ~/macOS, only if that folder does not exist or is empty. Then read docs/migration.md.
+
+IF SOMETHING GOES WRONG
+  bin/mlbox repair        then        bin/mlbox check          (nothing is deleted, your data/ is never touched)
+  The log of every command: data/logs/mlbox.log. The troubleshooting page: mylauncher/docs/05-troubleshooting.md.
+
+MOVING THE FOLDER LATER
+  Move it, then run  bin/mlbox install  again: the permission you granted is tied to the PATH of the private Python (inside the folder),
+  so macOS asks you to allow the new path once.
+
+UPDATING
+  Build a new folder on the Mac where you develop (mylauncher/appbuild/build_app.sh), copy it next to this one, then
+         bin/mlbox update /path/to/the/new/MyLauncher
+  Your data/ stays, new settings are added to it, a backup is made first (data/backups/).
+
+THE FULL GUIDE:  mylauncher/docs/app.md

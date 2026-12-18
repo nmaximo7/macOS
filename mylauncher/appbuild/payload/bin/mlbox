@@ -1,0 +1,362 @@
+#!/bin/bash
+# mlbox - the maintenance tool of the portable MyLauncher folder (Step 20.59).
+#
+# The folder it lives in (call it BOX) looks like this; nothing outside of it is needed to RUN mylauncher:
+#
+#   BOX/MyLauncher.app/   the double-click app: a menu that calls this tool
+#   BOX/bin/mlbox         THIS file
+#   BOX/python/           a private Python 3.13 with tkinter and all the libraries already installed (nothing to download on a new Mac)
+#   BOX/mylauncher/       the whole project: source, docs, defaults, tests, migration tools
+#                         (mylauncher/.venv -> ../python and mylauncher/conf -> ../data/conf are links, so the project finds them where it expects)
+#   BOX/data/             YOUR settings (data/conf), backups, logs. Updating the program never touches it.
+#   BOX/kit/macOS/        a snapshot of your ~/macOS dotfiles repository (optional; restored only on request, never over an existing folder)
+#   BOX/wheels/           the libraries as files, so that "repair" works without internet
+#   BOX/VERSION, BOX/MANIFEST.sha256, BOX/INSTALL.txt
+#
+# USAGE:   bin/mlbox COMMAND        (run  bin/mlbox help  for the list)
+#
+# WRITTEN FOR macOS's OLD bash 3.2: no arrays of arrays, no "mapfile", no "${var,,}". Every command prints what it does and
+# ends with a line that says OK or what to do. Nothing here deletes your data.
+# For tests, MLBOX_OS / MLBOX_ARCH / MLBOX_HOME / MLBOX_DRY pretend another system (see tests/test_appbuild.py).
+
+set -u
+
+# ---------------------------------------------------------------- where am I
+self="$0"
+while [ -L "$self" ]; do                     # follow symbolic links (the shortcut ~/.local/bin/mlbox)
+  target="$(readlink "$self")"
+  case "$target" in /*) self="$target" ;; *) self="$(dirname "$self")/$target" ;; esac
+done
+BOX="$(cd "$(dirname "$self")/.." && pwd -P)"
+PY="$BOX/python/bin/python3"
+PROJECT="$BOX/mylauncher"
+DATA="$BOX/data"
+LOG="$DATA/logs/mlbox.log"
+OS="${MLBOX_OS:-$(uname -s)}"
+ARCH="${MLBOX_ARCH:-$(uname -m)}"
+HOME_DIR="${MLBOX_HOME:-$HOME}"
+DRY="${MLBOX_DRY:-0}"
+
+bad=0   # number of problems found by "check"
+
+# ---------------------------------------------------------------- small helpers
+say()  { printf '%s\n' "$*"; }
+ok()   { printf '  ✔ %s\n' "$*"; }
+warn() { printf '  ! %s\n' "$*"; }
+fail() { printf '  ✘ %s\n' "$*"; bad=$((bad + 1)); }
+step() { printf '\n== %s\n' "$*"; }
+note() { mkdir -p "$DATA/logs" 2>/dev/null && printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$LOG" 2>/dev/null; }
+is_mac() { [ "$OS" = "Darwin" ]; }
+
+# sha256 of a file: macOS has "shasum", most Linux has "sha256sum".
+sha_check() {   # sha_check MANIFEST   (run inside BOX) -> prints the lines that are NOT "OK", returns 1 if there is any problem
+  local out rc
+  if command -v shasum >/dev/null 2>&1; then out="$(shasum -a 256 -c "$1" 2>&1)"; rc=$?
+  else out="$(sha256sum -c "$1" 2>&1)"; rc=$?; fi
+  printf '%s\n' "$out" | grep -v ': OK$'
+  return $rc
+}
+
+human_size() {   # human_size KILOBYTES
+  awk -v k="$1" 'BEGIN { if (k > 1048576) printf "%.1f GB", k/1048576; else if (k > 1024) printf "%.0f MB", k/1024; else printf "%d KB", k }'
+}
+
+# ---------------------------------------------------------------- where / version
+cmd_where() {
+  step "Where is everything?"
+  say "  the folder (BOX)        $BOX"
+  say "  the double-click app    $BOX/MyLauncher.app"
+  say "  Python (private)        $BOX/python"
+  say "  the project             $PROJECT      (docs: $PROJECT/docs)"
+  say "  YOUR settings           $DATA/conf"
+  say "  backups, logs           $DATA/backups   $DATA/logs"
+  say "  the ~/macOS snapshot    $BOX/kit/macOS"
+  say "  the libraries (files)   $BOX/wheels"
+  say "  outside the folder (cannot travel, see docs/app.md): the Keychain secrets, the start-at-login agent, the privacy permissions,"
+  say "    ~/.config/mylauncher (history, timers, browser profile), the programs in /Applications"
+}
+
+cmd_version() {
+  if [ -f "$BOX/VERSION" ]; then cat "$BOX/VERSION"; else say "no VERSION file: this folder is damaged or was not made by build_app.py"; fi
+}
+
+# ---------------------------------------------------------------- check
+check_layout() {
+  step "1. The folder is complete"
+  for item in bin/mlbox python/bin/python3 mylauncher/cli/mylauncher.py mylauncher/app/mylauncher_app.py mylauncher/defaults mylauncher/docs data/conf/myconfiguration.json VERSION INSTALL.txt MyLauncher.app/Contents/Info.plist MyLauncher.app/Contents/MacOS/MyLauncher; do
+    if [ -e "$BOX/$item" ]; then ok "$item"; else fail "missing: $item   (fix: mlbox repair, or copy the folder again)"; fi
+  done
+  for item in wheels kit/macOS; do
+    if [ -d "$BOX/$item" ]; then ok "$item/"; else warn "$item/ is not there (optional: repair needs wheels/, 'kit' needs kit/macOS)"; fi
+  done
+  # the two links that let the unchanged project find its Python and its settings
+  if [ -L "$PROJECT/.venv" ] && [ "$(readlink "$PROJECT/.venv")" = "../python" ]; then ok "mylauncher/.venv -> ../python"; else fail "mylauncher/.venv is not the link to ../python   (fix: mlbox repair)"; fi
+  if [ -L "$PROJECT/conf" ] && [ "$(readlink "$PROJECT/conf")" = "../data/conf" ]; then ok "mylauncher/conf -> ../data/conf"; else fail "mylauncher/conf is not the link to ../data/conf   (fix: mlbox repair)"; fi
+}
+
+check_system() {
+  step "2. This Mac"
+  if is_mac; then ok "macOS ($(sw_vers -productVersion 2>/dev/null || echo '?'))"; else warn "this is $OS, not macOS: mylauncher's window, hotkey and menu bar need macOS (the checks below still run)"; fi
+  if [ "$ARCH" = "arm64" ] || [ "$ARCH" = "aarch64" ]; then ok "Apple silicon ($ARCH)"; else warn "architecture is $ARCH: the bundled Python was made for Apple silicon (arm64). On an Intel Mac, build the folder there"; fi
+  free_kb="$(df -k "$BOX" 2>/dev/null | awk 'NR==2 {print $4}')"
+  if [ -n "${free_kb:-}" ] && [ "$free_kb" -lt 1048576 ] 2>/dev/null; then warn "only $(human_size "$free_kb") free where the folder is"; else ok "free space: $(human_size "${free_kb:-0}")"; fi
+}
+
+check_python() {
+  step "3. The private Python and its libraries"
+  if [ ! -x "$PY" ]; then fail "$PY is not executable   (fix: mlbox repair)"; return; fi
+  version="$("$PY" -c 'import sys; print(sys.version.split()[0])' 2>&1)" || { fail "Python does not start: $version"; return; }
+  ok "Python $version  ($("$PY" -c 'import sys,os; print(os.path.realpath(sys.executable))'))"
+  mods="tkinter yaml pynput"
+  is_mac && mods="$mods AppKit Quartz"
+  for m in $mods; do
+    if err="$("$PY" -c "import $m" 2>&1)"; then ok "import $m"; else fail "import $m fails: $(printf '%s' "$err" | tail -1)   (fix: mlbox repair)"; fi
+  done
+  tk="$("$PY" -c 'import tkinter; print(tkinter.TkVersion)' 2>/dev/null)" && say "    (Tk $tk)"
+}
+
+check_integrity() {
+  step "4. Nothing was damaged on the way (checksums of the program files)"
+  if [ ! -f "$BOX/MANIFEST.sha256" ]; then warn "no MANIFEST.sha256"; return; fi
+  if [ "${QUICK:-0}" = "1" ]; then say "  (skipped: --quick)"; return; fi
+  mkdir -p "$DATA"
+  count="$(wc -l < "$BOX/MANIFEST.sha256" | tr -d ' ')"
+  if (cd "$BOX" && sha_check MANIFEST.sha256) > "$DATA/.manifest-problems" 2>&1; then rm -f "$DATA/.manifest-problems"; ok "$count files match their checksum"
+  else
+    fail "some files are different from the day the folder was made (damaged copy, or you edited them):"
+    head -8 "$DATA/.manifest-problems" | sed 's/^/      /'
+    rm -f "$DATA/.manifest-problems"
+    say "      (edited a file on purpose? fine: this is only a warning of change. Not on purpose? copy the folder again.)"
+  fi
+}
+
+check_macos_bits() {
+  step "5. macOS details"
+  if ! is_mac; then say "  (skipped: not macOS)"; return; fi
+  if xattr -p com.apple.quarantine "$BOX/MyLauncher.app" >/dev/null 2>&1; then warn "MyLauncher.app is marked 'downloaded from the internet' (quarantine): macOS may refuse it.   Fix: mlbox repair"; else ok "no quarantine mark on the app"; fi
+  if launchctl list 2>/dev/null | grep -q 'com.mylauncher.app'; then ok "the start-at-login agent is loaded"; else warn "the start-at-login agent is not loaded (first time? run: mlbox install)"; fi
+  if [ -L "$HOME_DIR/.local/bin/ml" ] && [ "$(readlink "$HOME_DIR/.local/bin/ml")" = "$PROJECT/cli/ml" ]; then ok "the shortcut ~/.local/bin/ml points here"; else warn "no shortcut 'ml' to this folder (mlbox install makes ~/.local/bin/ml)"; fi
+}
+
+check_project() {
+  step "6. The project's own check (ml doctor)"
+  if [ ! -x "$PY" ] || [ ! -f "$PROJECT/cli/mylauncher.py" ]; then say "  (skipped)"; return; fi
+  if [ "${QUICK:-0}" = "1" ]; then say "  (skipped: --quick)"; return; fi
+  "$PY" "$PROJECT/cli/mylauncher.py" doctor 2>&1 | head -30 | sed 's/^/    /'
+}
+
+check_kit() {
+  step "7. The ~/macOS snapshot"
+  if [ -d "$BOX/kit/macOS" ]; then
+    ok "kit/macOS present ($(human_size "$(du -sk "$BOX/kit/macOS" 2>/dev/null | awk '{print $1}')"))"
+    [ -d "$HOME_DIR/macOS" ] && say "    ~/macOS already exists on this Mac: 'mlbox kit' will not touch it" || say "    ~/macOS does not exist here: 'mlbox kit' can restore it"
+  else warn "no kit/macOS (the folder was built without it)"; fi
+}
+
+cmd_check() {
+  QUICK=0; [ "${1:-}" = "--quick" ] && QUICK=1
+  bad=0
+  say "mlbox check  -  $(cmd_version | head -1)"
+  note "check start"
+  check_layout; check_system; check_python; check_integrity; check_macos_bits; check_project; check_kit
+  step "Result"
+  if [ "$bad" -eq 0 ]; then say "  OK: no problem found."; else say "  $bad problem(s) marked ✘ above. First thing to try:  bin/mlbox repair   then   bin/mlbox check"; fi
+  note "check end, problems=$bad"
+  return "$bad"
+}
+
+# ---------------------------------------------------------------- repair
+cmd_repair() {
+  step "Repair (safe to run again and again; your data/ is never touched)"
+  note "repair start"
+  # 1 permissions
+  chmod a+x "$BOX/bin/mlbox" "$BOX/MyLauncher.app/Contents/MacOS/MyLauncher" 2>/dev/null
+  for f in cli/ml cli/mylauncher.py app/mylauncher-app app/mylauncher_app.py app/mylauncher-autostart app/myautostart.py setup.sh; do chmod a+x "$PROJECT/$f" 2>/dev/null; done
+  ok "permissions of the programs"
+  # 2 the two links (a copy tool that does not keep links, e.g. a plain zip, turns them into files or loses them)
+  if [ ! -L "$PROJECT/.venv" ] || [ "$(readlink "$PROJECT/.venv")" != "../python" ]; then rm -rf "$PROJECT/.venv" 2>/dev/null; ln -s ../python "$PROJECT/.venv" && ok "link mylauncher/.venv -> ../python (made again)"; else ok "link mylauncher/.venv"; fi
+  if [ ! -L "$PROJECT/conf" ] || [ "$(readlink "$PROJECT/conf")" != "../data/conf" ]; then
+    if [ -d "$PROJECT/conf" ] && [ ! -L "$PROJECT/conf" ] && [ ! -d "$DATA/conf" ]; then mkdir -p "$DATA" && mv "$PROJECT/conf" "$DATA/conf"; fi   # a real conf folder is YOUR data: move it, never delete it
+    if [ -d "$PROJECT/conf" ] && [ ! -L "$PROJECT/conf" ]; then fail "mylauncher/conf is a real folder AND data/conf exists: not touching either. Decide by hand which one is yours."
+    else ln -s ../data/conf "$PROJECT/conf" && ok "link mylauncher/conf -> ../data/conf (made again)"; fi
+  else ok "link mylauncher/conf"; fi
+  # python/bin/python (the name the project asks for)
+  if [ -x "$BOX/python/bin/python3" ] && [ ! -e "$BOX/python/bin/python" ]; then ln -s python3 "$BOX/python/bin/python" && ok "python/bin/python"; fi
+  # 3 quarantine and the "downloaded" mark
+  if is_mac; then xattr -dr com.apple.quarantine "$BOX" 2>/dev/null; ok "removed the 'downloaded from the internet' mark"; else say "  (quarantine: not macOS, skipped)"; fi
+  # 4 libraries again, from the files in wheels/ (no internet)
+  if [ -d "$BOX/wheels" ] && [ -x "$PY" ] && [ -f "$PROJECT/app/requirements.txt" ]; then
+    if [ "$DRY" = "1" ]; then say "  (dry run: would reinstall the libraries from wheels/)"
+    elif "$PY" -m pip install --quiet --no-index --find-links "$BOX/wheels" --force-reinstall -r "$PROJECT/app/requirements.txt" >"$DATA/logs/pip-repair.log" 2>&1; then ok "libraries reinstalled from wheels/ (no internet used)"
+    else fail "could not reinstall the libraries; see $DATA/logs/pip-repair.log"; fi
+  else warn "no wheels/ (or no Python): libraries not reinstalled"; fi
+  mkdir -p "$DATA/logs" "$DATA/backups"
+  note "repair end"
+  say ""; say "Now run:  bin/mlbox check"
+}
+
+# ---------------------------------------------------------------- install on this Mac
+cmd_install() {
+  step "Install on this Mac (first time, or after moving the folder)"
+  note "install start"
+  cmd_repair
+  if [ ! -x "$PY" ] || ! "$PY" -c "import tkinter, yaml" 2>/dev/null; then say ""; say "STOP: the private Python does not work. See the lines above."; return 1; fi
+  # the shortcut `ml`
+  mkdir -p "$HOME_DIR/.local/bin"
+  link="$HOME_DIR/.local/bin/ml"
+  if [ -L "$link" ] || [ ! -e "$link" ]; then ln -sfn "$PROJECT/cli/ml" "$link" && ok "shortcut: ~/.local/bin/ml -> this folder (make sure ~/.local/bin is in your PATH)"
+  else warn "~/.local/bin/ml already exists and is not a link: left alone"; fi
+  link2="$HOME_DIR/.local/bin/mlbox"
+  if [ -L "$link2" ] || [ ! -e "$link2" ]; then ln -sfn "$BOX/bin/mlbox" "$link2" && ok "shortcut: ~/.local/bin/mlbox"; fi
+  # start at login
+  if is_mac && [ "$DRY" != "1" ]; then
+    if "$PROJECT/app/mylauncher-autostart" install >"$DATA/logs/autostart.log" 2>&1; then ok "start at login installed (log: $DATA/logs/autostart.log)"; else fail "could not install start at login; see $DATA/logs/autostart.log"; fi
+  else say "  (start at login: skipped, not macOS or dry run)"; fi
+  real="$("$PY" -c 'import os, sys; print(os.path.realpath(sys.executable))')"
+  if is_mac && [ "$DRY" != "1" ]; then printf '%s' "$real" | pbcopy 2>/dev/null; fi
+  say ""
+  say "ONE thing macOS asks you to do by hand (it cannot be scripted, for your safety):"
+  say "  System Settings > Privacy & Security > Accessibility   and   Input Monitoring"
+  say "  press +, then Cmd+Shift+G, paste this path (it is already in your clipboard), Open, switch it on:"
+  say ""
+  say "      $real"
+  say ""
+  say "  (This path is INSIDE the folder: if you move the folder, run 'mlbox install' again and add the new path.)"
+  if is_mac && [ "$DRY" != "1" ]; then
+    open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" 2>/dev/null
+    sleep 1
+    open "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent" 2>/dev/null
+  fi
+  say ""
+  say "Then:  mlbox restart   and   mlbox check.   Secrets (Keychain) do not travel: re-enter them with  ml secret-set NAME  (names: ml secret)."
+  note "install end"
+}
+
+# ---------------------------------------------------------------- start / stop / restart
+cmd_stop() {
+  step "Stop mylauncher"
+  if [ "$DRY" = "1" ] || ! is_mac; then say "  (skipped: not macOS or dry run)"; return 0; fi
+  "$PROJECT/app/mylauncher-autostart" stop >/dev/null 2>&1
+  pkill -f "$PROJECT/app/mylauncher_app.py" 2>/dev/null
+  ok "stopped"
+}
+cmd_start() {
+  step "Start mylauncher"
+  if [ "$DRY" = "1" ] || ! is_mac; then say "  (skipped: not macOS or dry run)"; return 0; fi
+  "$PROJECT/app/mylauncher-autostart" restart >/dev/null 2>&1 && ok "started (menu bar icon + hotkey)" || fail "could not start: run  mlbox check"
+}
+cmd_restart() { cmd_stop; cmd_start; }
+
+# ---------------------------------------------------------------- backup
+cmd_backup() {
+  step "Back up YOUR settings"
+  stamp="$(date '+%Y-%m-%d-%H%M%S')"
+  mkdir -p "$DATA/backups"
+  out="$DATA/backups/data-$stamp.tar.gz"
+  if tar -czf "$out" -C "$BOX" --exclude='data/backups' --exclude='data/logs' data 2>/dev/null; then ok "saved: $out ($(human_size "$(du -sk "$out" | awk '{print $1}')"))"; say "  restore: tar -xzf '$out' -C '$BOX'   (after stopping mylauncher)"; note "backup $out"
+  else fail "could not write $out"; return 1; fi
+}
+
+# ---------------------------------------------------------------- docs
+cmd_docs() {
+  step "Documentation"
+  say "  start here:      $BOX/INSTALL.txt"
+  say "  this folder:     $PROJECT/docs/app.md"
+  say "  all the docs:    $PROJECT/docs/README.md"
+  if is_mac && [ "$DRY" != "1" ]; then open "$PROJECT/docs" 2>/dev/null; fi
+}
+
+# ---------------------------------------------------------------- kit: restore the ~/macOS snapshot
+cmd_kit() {
+  dest="$HOME_DIR/macOS"
+  if [ "${1:-}" = "--to" ] && [ -n "${2:-}" ]; then dest="$2"; fi
+  step "Restore the snapshot of your ~/macOS repository into $dest"
+  [ -d "$BOX/kit/macOS" ] || { fail "this folder has no kit/macOS (it was built without the snapshot)"; return 1; }
+  if [ -e "$dest" ] && [ -n "$(ls -A "$dest" 2>/dev/null)" ]; then
+    say "  $dest already exists and is not empty: NOT touching it (never overwritten)."
+    say "  Choose another place:   mlbox kit --to ~/macOS-from-kit      (then compare with:  diff -rq ~/macOS ~/macOS-from-kit | head)"
+    return 1
+  fi
+  mkdir -p "$dest" || { fail "cannot create $dest"; return 1; }
+  if command -v rsync >/dev/null 2>&1; then rsync -a "$BOX/kit/macOS/" "$dest/" ; else cp -R -P "$BOX/kit/macOS/." "$dest/"; fi
+  # shellcheck disable=SC2181
+  [ $? -eq 0 ] && ok "restored into $dest ($(human_size "$(du -sk "$dest" | awk '{print $1}')"))" || { fail "copy failed"; return 1; }
+  say "  Next (docs/migration.md): stow packages, Homebrew (Brewfile), your scripts. Secrets are NOT in the snapshot (Keychain)."
+  say "  Git: this is the snapshot of the repository ($dest/.git, if it was included). Run  cd $dest && git status  and read it before committing anything."
+  note "kit restored to $dest"
+}
+
+# ---------------------------------------------------------------- update from a newer folder
+cmd_update() {
+  new="${1:-}"
+  step "Update the program from a newer folder (your data/ stays)"
+  [ -n "$new" ] || { say "  usage: mlbox update /path/to/the/NEW/MyLauncher/folder"; return 2; }
+  new="$(cd "$new" 2>/dev/null && pwd -P)" || { fail "cannot open $1"; return 2; }
+  [ "$new" != "$BOX" ] || { fail "that is this very folder"; return 2; }
+  for item in python mylauncher bin MyLauncher.app VERSION; do [ -e "$new/$item" ] || { fail "$new is not a MyLauncher folder (missing $item)"; return 2; }; done
+  say "  from: $new   ($(head -1 "$new/VERSION"))"
+  say "  to:   $BOX   ($(head -1 "$BOX/VERSION" 2>/dev/null))"
+  cmd_backup || return 1
+  cmd_stop
+  # the program parts, never data/. Each part is copied NEXT to the old one, then swapped, so a failed copy leaves the old part working.
+  # (mylauncher/conf and mylauncher/.venv are relative links: in the copy they point at THIS folder's data/ and python/.)
+  for part in python wheels MyLauncher.app mylauncher; do
+    [ -e "$new/$part" ] || continue
+    rm -rf "$BOX/$part.new" "$BOX/$part.old"
+    if cp -R -P "$new/$part" "$BOX/$part.new"; then
+      [ -e "$BOX/$part" ] && mv "$BOX/$part" "$BOX/$part.old"
+      mv "$BOX/$part.new" "$BOX/$part" && rm -rf "$BOX/$part.old"
+      ok "replaced $part"
+    else rm -rf "$BOX/$part.new"; fail "could not copy $part: the old one is untouched"; return 1; fi
+  done
+  # bin/ and the version files: replaced by "write next to it, then rename", so a running script is never cut in half
+  for f in bin/mlbox VERSION MANIFEST.sha256 INSTALL.txt; do
+    [ -f "$new/$f" ] && { cp "$new/$f" "$BOX/$f.new" && mv -f "$BOX/$f.new" "$BOX/$f"; }
+  done
+  chmod a+x "$BOX/bin/mlbox"
+  if [ -d "$new/kit" ]; then say "  (kit/ is not copied by update: it is big. Copy it yourself if you want the new snapshot: cp -R -P '$new/kit' '$BOX/kit.new' and swap)"; fi
+  ok "program replaced"
+  # new settings of the new version are ADDED to your conf; your values are never overwritten (merge_conf.py)
+  ( cd "$PROJECT" && "$PY" merge_conf.py ) 2>&1 | tail -5 | sed 's/^/    /'
+  cmd_repair
+  cmd_start
+  say ""; say "Updated. Run  mlbox check"
+}
+
+# ---------------------------------------------------------------- help
+cmd_help() {
+  cat <<'HELP'
+mlbox - the tool of the portable MyLauncher folder
+
+  mlbox check [--quick]     look at everything and say what is wrong (changes nothing)
+  mlbox repair              fix permissions, links, the "downloaded" mark, and reinstall the libraries from wheels/
+  mlbox install             first time on a Mac (or after moving the folder): repair + `ml` shortcut + start at login + the permission to grant
+  mlbox start | stop | restart
+  mlbox backup              one .tar.gz of data/ (your settings) in data/backups/
+  mlbox kit [--to DIR]      restore the snapshot of your ~/macOS repository (never over an existing, non-empty folder)
+  mlbox update NEWFOLDER    replace the program with the one in a newer MyLauncher folder; data/ is kept, new settings are merged in
+  mlbox where               where everything is
+  mlbox docs                where the documentation is
+  mlbox version
+
+Everything is explained in docs/app.md (inside this folder) and INSTALL.txt.
+HELP
+}
+
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  check) cmd_check "$@" ;;
+  repair) cmd_repair ;;
+  install) cmd_install ;;
+  start) cmd_start ;;
+  stop) cmd_stop ;;
+  restart) cmd_restart ;;
+  backup) cmd_backup ;;
+  kit) cmd_kit "$@" ;;
+  update) cmd_update "$@" ;;
+  where) cmd_where ;;
+  docs) cmd_docs ;;
+  version) cmd_version ;;
+  help|-h|--help) cmd_help ;;
+  *) say "unknown command: $cmd"; cmd_help; exit 2 ;;
+esac

@@ -1,0 +1,24 @@
+# kit-exclude.txt - what the build leaves OUT of the snapshot of your ~/macOS repository (kit/macOS).
+# One pattern per line. A pattern WITHOUT a slash matches a file or folder NAME at any depth (like .gitignore); with a slash it matches
+# the path from the top of ~/macOS. Lines starting with # are comments. Edit freely; the build prints what it copied and what it skipped.
+#
+# 1. Rebuilt by a command, never worth carrying
+.venv
+venv
+node_modules
+__pycache__
+*.pyc
+.ruff_cache
+.mypy_cache
+.pytest_cache
+.DS_Store
+._*
+.stfolder
+# 2. Never copy Time Machine data
+Backups.backupdb
+# 3. Your password DATABASE. It is encrypted, but a copy of it inside a folder that travels is exactly what the Keychain rule avoids.
+#    Remove the next line ONLY if you really want it in the snapshot (then guard the folder like a password).
+*.kdbx
+# 4. Optional, not excluded by default (bulky is fine for you): uncomment to leave out
+# tools
+# myPython

@@ -2,6 +2,8 @@
 
 Written for a novice. Version of this text: mylauncher 0.19.48 (Step 20.45). Your wish (Step 20.22): *"a package fully contained (source, conf, docs...) that I can transfer between systems; whenever possible everything lives inside the mylauncher folder; if something cannot, tell me."* This page is that audit. **Rule from now on:** new work goes inside the folder; whatever cannot is listed here.
 
+> **Step 20.59:** for a ready-to-move package (private Python, all docs, your settings and a snapshot of `~/macOS`, one command to install) see **`app.md`**. This page stays the audit of what can and cannot travel.
+
 ## 1. What is already self-contained (everything in the folder)
 Source (`cli/`, `app/`, `tools/`), settings (`conf/`, `defaults/`), docs (`docs/`), tests (`tests/`), the Tor compose file (`docker/tor/compose.yaml`), the fixed copies of your scripts (`extras/`), `setup.sh`, `merge_conf.py`. Zip the folder (without `.venv/` and `__pycache__/`) and it is complete.
 
