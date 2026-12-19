@@ -9,12 +9,18 @@ Companion file: `images.md` (the pictures). Version of this text: mylauncher 0.1
 publish exactly that. Sometimes a sentence or a picture is not good enough. `ml prayer` puts a **review step** in the middle: you correct the text, you
 try other pictures, and only then you post. Nothing the program made is ever deleted or overwritten by this step.
 
-The four commands (in the launcher type `prayer`; in a terminal `ml prayer ...`):
+### 0.00 Step 20.60: who makes what (read this first)
+
+* **Only `prayer create` makes things**: the prayer, the pictures and the revised document. It does it once a day: run again, it reuses what exists (use `--refresh` to start over; the old files are MOVED, never deleted).
+* **`prayer website` and `prayer facebook` NEVER make anything.** Before, they silently made the whole prayer and the pictures again when a piece was missing, which was slow and unwanted. Now, if the prayer, the pictures or the revised document of today are missing, they stop at once with `error: ... is not there, and ml prayer website never makes anything. Run ml prayer create first`, and they change nothing.
+* **Pictures have their own launcher word, `create image`**, no longer the `prayer` family: `create image` (no prompt) makes ONE picture from the text of `~/document.txt`; `create image your prompt` makes one from your words. The file goes to `create_image.folder` (not the prayer folder): to use it in the prayer, copy it to the prayer folder and change the picture line of the revised document to its name (section 0.2). The launcher no longer shows `prayer image`; the older terminal command `ml prayer image` still works (it names pictures `..._NewVersion` inside the prayer folder and lists them in the report), described below.
+
+The four commands (in the launcher type `prayer`: only create, website, facebook; in a terminal `ml prayer ...`):
 
 | Command | What it does | Asks first? |
 |---|---|---|
 | `prayer create` | Makes today's prayer and pictures (it calls `ml daily-gospel`), then your **revised document**, opens it in VS Code, copies the text to the clipboard and shows the image prompt | no |
-| `prayer image "prompt"` | Makes ONE new picture from your prompt, named `THEME_1NewVersion.jpg`, then `_2NewVersion`, `_3NewVersion`... at each call. Nothing old is touched | no |
+| `ml prayer image "prompt"` (older, terminal only) | Makes ONE new picture from your prompt, named `THEME_1NewVersion.jpg`, then `_2NewVersion`, `_3NewVersion`... at each call. Nothing old is touched | no |
 | `prayer website` | Builds the Hugo post from **your revised document** and uploads it and the pictures it names | yes (launcher) |
 | `prayer facebook` | Puts **your revised text** in the clipboard; the browser pastes it and attaches the pictures it names; you press Post | no |
 
@@ -93,7 +99,7 @@ NEW VERSIONS (made by `prayer image`, never replace anything):
 ```
 prayer create                  # 1. wait; VS Code opens the text, Finder the pictures
                                # 2. edit the text, save
-prayer image "..."             # 3. only if a picture is not good: one prompt, one new picture; repeat if you want more
+create image ...               # 3. (launcher) only if a picture is not good: one new picture; copy it to the prayer folder
                                # 4. edit the picture lines of the document (the ones you replace), save
 prayer website                 # 5. it asks first; then the post and pictures go to the server
 prayer facebook                # 6. the browser pastes; you press Post

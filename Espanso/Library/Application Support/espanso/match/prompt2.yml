@@ -66,5 +66,6 @@ matches:
     - trigger: ";previewprayer"
       replace: |
         Could you offer thoughtful, constructive feedback on this prayer and suggest an improved version while preserving its meaning, faith, and personal tone?
+        Provide an alternative three questions reflection about the bible text.
         Then, write a separate, detailed AI image-generation prompt for an image that reflects the prayer’s themes and mood.
         Please don’t add text or lettering to the image.

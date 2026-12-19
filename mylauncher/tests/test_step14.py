@@ -386,7 +386,27 @@ class CreateImage(CliCase):
         self.assertEqual((row["kind"], row["action"]), ("ai", "execute_terminal"))
         self.assertIn("create-image", row["target"])
         _, out, _ = self.call("search", "create image", "--json")
-        self.assertIn("what should it show", json.loads(out)["results"][0]["title"])
+        titles = [r["title"] for r in json.loads(out)["results"]]  # Step 20.60: two rows
+        self.assertTrue(any("what should it show" in x or "type it" in x for x in titles), titles)
+        self.assertTrue(any("~/document.txt" in x for x in titles), titles)
+
+    def test_create_image_without_a_prompt_uses_the_document(self):
+        """Checks: `ml create-image` with no prompt makes the picture from the text of the document (Step 20.60); an empty or missing document says what to do."""
+        document = M.load_config(self.config).myollama_document
+        self.assertNotEqual(document, Path("~/document.txt").expanduser())  # never the real file of the Mac
+        seen = []
+        runner = support.FakeRunner(outputs={("security", "find-generic-password", "-s", "justtothepoint-toolkit", "-a", "OPENROUTER_API_KEY", "-w"): "sk-secret\n"})
+        opener = self.opener({"data": [{"b64_json": self.PNG, "media_type": "image/png"}]}, seen)
+        code, _, err = self.call("create-image", "--backend", "openrouter", "--no-open", "--folder", str(self.out), runner=runner, opener=opener)
+        self.assertEqual(code, 2)  # no document yet
+        self.assertIn("document", err)
+        document.parent.mkdir(parents=True, exist_ok=True)
+        document.write_text("A shepherd and a lamb\n\n> on a hill at dawn\n")
+        code, _, err = self.call("create-image", "--backend", "openrouter", "--no-open", "--folder", str(self.out), runner=runner, opener=opener)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(seen[0][1]["prompt"], "A shepherd and a lamb on a hill at dawn")
+        self.assertEqual(len(list(self.out.glob("*.png"))), 1)
+        self.assertNotIn("sk-secret", err)
 
     def test_openrouter_saves_the_picture_with_the_key_from_the_keychain_and_never_prints_it(self):
         """Checks: Openrouter saves the picture with the key from the keychain and never prints it."""

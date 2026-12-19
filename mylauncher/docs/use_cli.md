@@ -116,6 +116,7 @@ Hosted versions: `ml explain-openrouter TOPIC`, `ml deep-study-openrouter TOPIC`
 
 ### 4.6 Pictures
 ```
+ml create-image                                          NO prompt: the text of ~/document.txt is the prompt (Step 20.60; --folder, --backend, --no-open work too)
 ml create-image a red fox in the snow ~/Pictures/fox       (the last word is the folder if it starts with / or ~)
 ml create-image a red fox --folder ~/Pictures/fox --backend mflux --no-open
 ```
@@ -151,9 +152,9 @@ ml shortcuts --print                 the same list as text in the terminal
 ml prayer create                     prayer + pictures + YOUR editable DATE-prayer-revised.md (opened in VS Code, text in the clipboard, image prompt shown)
 ml prayer create --refresh           make everything again (the old files are MOVED to an old/ folder, never deleted)
 ml prayer create --no-edit           do not open the editor
-ml prayer image "prompt"             ONE new picture: ..._1NewVersion.jpg, then _2, _3... at each call; nothing old is replaced
-ml prayer website                    the Hugo post built from YOUR document and the pictures named in it (--dry-run, --no-upload, --draft, --new-title)
-ml prayer facebook                   the Facebook text from YOUR document (--copy-only, --dry-run, --cdp)
+ml prayer image "prompt"             (older; the launcher uses `create image`) ONE new picture: ..._1NewVersion.jpg, then _2, _3... at each call; nothing old is replaced
+ml prayer website                    (makes NOTHING: needs prayer create first) the Hugo post built from YOUR document and the pictures named in it (--dry-run, --no-upload, --draft, --new-title)
+ml prayer facebook                   (makes NOTHING: needs prayer create first) the Facebook text from YOUR document (--copy-only, --dry-run, --cdp)
 ```
 
 **Order of the routine:** `ml daily-gospel-post` first (the website: http://192.168.1.46:1313/prayer/DATE/), then `ml daily-gospel-facebook`. Facebook does not publish on your website. Both make the prayer first if it does not exist. Dashed and underscore spellings (`daily_gospel_post`) both work.

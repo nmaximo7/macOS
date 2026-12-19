@@ -33,7 +33,7 @@ feedparser==6.0.14
     # via -r requirements.in
 feedparser-sgmllib==2.1.0
     # via feedparser
-filelock==4.6.2
+filelock==4.7.0
     # via huggingface-hub
 fsspec==2026.9.0
     # via huggingface-hub
@@ -88,9 +88,9 @@ peewee==4.5.3
     # via yfinance
 platformdirs==4.16.0
     # via yfinance
-playwright==1.66.0
+playwright==1.66.1
     # via -r requirements.in
-protobuf==7.37.0
+protobuf==7.37.1
     # via yfinance
 pycparser==3.12
     # via cffi

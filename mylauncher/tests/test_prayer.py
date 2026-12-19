@@ -92,11 +92,13 @@ class Pure(unittest.TestCase):
         """Checks: The launcher rows."""
         cfg = M.load_config(support.REAL_CONFIG)
         rows = {i.id: i for i in M.tool_items(cfg, "prayer", "")}
-        self.assertEqual(sorted(rows), ["ai:prayer_create", "ai:prayer_facebook", "ai:prayer_image_document", "ai:prayer_website", "info:prayer_image"])
+        self.assertEqual(sorted(rows), ["ai:prayer_create", "ai:prayer_facebook", "ai:prayer_website"])  # Step 20.60: no image row
         self.assertTrue(rows["ai:prayer_website"].confirm)
         self.assertFalse(rows["ai:prayer_facebook"].confirm)
-        image = M.tool_items(cfg, "prayer", "image a lamb on a hill")[0]
-        self.assertTrue(image.target.endswith("prayer image 'a lamb on a hill'"), image.target)
+        self.assertEqual(M.tool_items(cfg, "prayer", "image a lamb"), [])
+        two = M.tool_items(cfg, "create_image", "")  # Step 20.60: create image has TWO rows
+        self.assertEqual([i.id for i in two], ["ai:create_image_document", "info:create_image"])
+        self.assertTrue(two[0].target.endswith("create-image"), two[0].target)
         self.assertEqual([i.id for i in M.tool_items(cfg, "prayer", "web")], ["ai:prayer_website"])
 
 
@@ -175,7 +177,8 @@ class Flow(T14.PostFlow):
         edits = [c for c, _ in self.log if c[:3] == ["open", "-a", "Visual Studio Code"]]
         self.assertEqual(edits[0][3], str(self.doc()))
         self.assertIn("The prompt that made the pictures", out)
-        self.assertIn('ml prayer image "your prompt"', out)
+        self.assertIn("create image", out)
+        self.assertNotIn("ml prayer image", out)
         self.assertIn("(Saturday_Of_Week_33_1.png)   →   ![Saturday_Of_Week_33_1NewVersion.png]", out)
         self.assertIn("✔ USED", out)
 
@@ -314,12 +317,33 @@ class Flow(T14.PostFlow):
         self.assertNotIn("![", text)
         self.assertIn("MY BETTER SENTENCE", [i for c, i in self.log if c == ["pbcopy"]][0])
 
-    def test_website_without_a_document_makes_one_from_the_prayer(self):
-        """Checks: Website without a document makes one from the prayer."""
+    def test_website_and_facebook_never_make_anything(self):
+        """Checks: Website and facebook never make anything (Step 20.60): no document, no prayer, no pictures: they say to run `prayer create`."""
+        import dataclasses
+        before = sorted(p.name for p in self.folder.rglob("*"))
+        for action in ("website", "facebook"):
+            code, _, err = self.prayer(action, runner=self.recorder())  # prayer and pictures exist, the revised document does not
+            self.assertEqual(code, 1, action)
+            self.assertIn("revised document", err)
+            self.assertIn("ml prayer create", err)
+        empty = dataclasses.replace(self.cfg, gospel_image_folder=str(self.tmp / "nothing-here"))
+        for action in ("website", "facebook"):
+            code, _, err = self.prayer(action, cfg=empty, runner=self.recorder())
+            self.assertEqual(code, 1)
+            self.assertIn("never makes anything", err)
+        self.assertEqual(before, sorted(p.name for p in self.folder.rglob("*")))  # nothing was written
+        self.assertFalse((self.tmp / "nothing-here").exists())
+        self.assertEqual(self.cmds, [])  # nothing was uploaded, no model asked
+
+    def test_website_does_not_make_the_pictures_again(self):
+        """Checks: Website with a missing picture stops instead of making the pictures again (Step 20.60)."""
+        self.prayer("create")
+        for picture in self.folder.glob("*_1.png"):
+            picture.unlink()
         code, _, err = self.prayer("website", runner=self.recorder())
-        self.assertEqual(code, 0, err)
-        self.assertTrue(self.doc().exists())
-        self.assertIn("no revised document yet", err)
+        self.assertEqual(code, 1)
+        self.assertIn("pictures", err)
+        self.assertFalse(list(self.folder.glob("*_1.png")))  # still gone: nothing was made
 
 
 class Merge(unittest.TestCase):

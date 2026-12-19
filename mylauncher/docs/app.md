@@ -1,8 +1,8 @@
-# app.md — the portable MyLauncher folder (Step 20.59)
+# app.md — the portable MyLauncher folder (Step 20.59, updated 20.60)
 
-Written for a novice. Version of this text: mylauncher 0.19.62 (Step 20.59). Your wish (2026-12-17): *"a mac app, easy to install and to move between machines, where everything lives inside and is copied to the destination: all documentation, configuration, source code, everything possible. Bulky does not matter; it must be self-documented, easy to install and maintain, and very robust."*
+Written for a novice. Version of this text: mylauncher 0.19.63 (Step 20.60). Your wish (2026-12-17): *"a mac app, easy to install and to move between machines, where everything lives inside and is copied to the destination: all documentation, configuration, source code, everything possible. Bulky does not matter; it must be self-documented, easy to install and maintain, and very robust."*
 
-**Status, honestly: written and tested on Linux (30+ tests with a fake Python), NOT yet run on a Mac.** Section 9 lists exactly what only your Mac can prove. Please run section 3 and send me what it prints.
+**Status, honestly: tested on Linux (30+ tests with a fake Python) AND built and checked once on your Mac (2026-12-18: build, `mlbox check`, double-click menu all fine).** NOT yet tried: moving it to ANOTHER Mac. Section 9 lists what is still unproven. The step-by-step reference (create, zip, install, refresh, every option) is `app-options.md`. Please run section 3 and send me what it prints.
 
 ## 0. In one minute
 * You run **one command on the Mac where you work**. It builds a folder called **`MyLauncher`**. That folder holds: a double-click app (`MyLauncher.app`), a **private Python** (with tkinter and all libraries already installed), the **whole project** (source, docs, tests, migration tools), **your settings** (`data/conf`) and a **snapshot of your `~/macOS` repository** (`kit/`).
@@ -87,13 +87,12 @@ Also: the folder is for **Apple-silicon Macs** (the wheels are arm64). For an In
 * **Robustness rules:** the builder never overwrites a build and lists every file it could not copy; `mlbox` never deletes `data/`, never overwrites a non-empty `~/macOS`, works with macOS's old bash 3.2, and every step prints ✔ / ! / ✘ with the fix.
 * **Where the code is:** `appbuild/build_app.py` (builder), `appbuild/payload/bin/mlbox`, `appbuild/payload/MyLauncher.app/`, `appbuild/payload/INSTALL.txt`, `appbuild/kit-exclude.txt`; tests: `tests/test_appbuild.py`.
 
-## 9. NOT verified on a Mac (please try, and tell me)
-1. `uv python install 3.13` really gives a Python with **tkinter** (the build checks the import and stops if not).
-2. `pip download --only-binary=:all:` finds arm64 wheels for **pyobjc-framework-Cocoa / Quartz** and **pynput** (the build stops with pip's message if not).
-3. The mylauncher **window and menu bar** with **Tk 8.6** (your Homebrew Python has Tk 9.1): look, fonts, focus.
-4. The **double-click menu** (`osascript` dialogs) and Gatekeeper's behaviour on a folder that arrived by AirDrop.
+## 9. What is verified and what is NOT
+**Verified on your Mac (2026-12-18):** 1. the bundled Python has tkinter (it reports Tk 9.0); 2. the arm64 libraries (pynput, AppKit, Quartz) install and import; 4. the double-click menu works and *Check everything* ends with exit code 0; 6. the build with your real `~/macOS` took a few minutes and made about 3.3 GB (3.2 GB of it the copy of `~/macOS`).
+**NOT verified (please try, and tell me):**
+3. The mylauncher **window and menu bar** with the bundled **Tk 9.0**: look, fonts, focus.
+4. Gatekeeper's behaviour on a folder that arrived by AirDrop on ANOTHER Mac.
 5. `launchctl`/`mylauncher-autostart install` with the private Python's path, and the Accessibility / Input Monitoring grant for that path.
-6. How long the build takes and how big the folder is with your real `~/macOS`.
 Tell me the last lines of the build, of `mlbox check`, and what looks different.
 
 ## 10. Troubleshooting

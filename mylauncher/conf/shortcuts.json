@@ -137,19 +137,15 @@
     "shortcuts": [
       {
         "shortcut": "prayer create",
-        "description_action": "Make the prayer and pictures, edit the text in VS Code, text to the clipboard"
-      },
-      {
-        "shortcut": "prayer image PROMPT",
-        "description_action": "ONE new picture from your prompt (..._1NewVersion, _2NewVersion...)"
+        "description_action": "The ONLY step that makes things: prayer, two pictures, document (edit in VS Code, text to the clipboard)"
       },
       {
         "shortcut": "prayer website",
-        "description_action": "Post the revised prayer on the website (asks first)"
+        "description_action": "Post what prayer create made on the website (makes nothing; asks first)"
       },
       {
         "shortcut": "prayer facebook",
-        "description_action": "Facebook post from the revised prayer"
+        "description_action": "Facebook post from what prayer create made (makes nothing)"
       }
     ]
   },
@@ -173,8 +169,12 @@
         "description_action": "Describe a picture in detail"
       },
       {
+        "shortcut": "create image",
+        "description_action": "Make a picture from the text of ~/document.txt (no prompt)"
+      },
+      {
         "shortcut": "create image PROMPT",
-        "description_action": "Make a picture from a prompt"
+        "description_action": "Make a picture from a prompt you type"
       },
       {
         "shortcut": "news",

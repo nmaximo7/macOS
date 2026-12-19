@@ -61,7 +61,7 @@ Every word, what it does, a first example and where it is explained. `help <word
 | `news` | headlines from your RSS feeds | `news technology` | 4.11 |
 | `explain`, `deep_study`, `describe_image` | local AI (Ollama) | `explain recursion` | 4.12 |
 | `explain_openrouter`, `deep_study_openrouter`, `describe_image_openrouter` | the same, answered by OpenRouter | `explain_openrouter recursion` | 4.12 |
-| `create image` | make a picture (mflux) | `create image a red fox` | 4.12 |
+| `create image` | make a picture (mflux): from ~/document.txt, or from a prompt | `create image a red fox` | 4.12 |
 | `copy_image_topic` | copy the pictures about a topic | `copy_image_topic religious` | 4.12 |
 | `briefing` | your day: calendar, mail, to-do | `daily briefing` | 4.12 |
 | `daily_gospel`, `daily_gospel_image` | the prayer of the day and its pictures | `daily_gospel` | 4.13, `prayer.md` |
@@ -284,6 +284,7 @@ They use your local Ollama model (`ollama.model`, default `qwen3.8:27b`); the pr
 | `explain quantum entanglement` | a terminal opens; the beginner explanation is written as it is produced |
 | `deep_study entropy` | the deeper version: intuition, analogies, why it works |
 | `describe_image ~/Pictures/a.png` | detailed description; **no file = your newest screenshot** |
+| `create image` (alone) | two rows: **Create image from ~/document.txt (no prompt)** and **Create image from a prompt: type it** (Step 20.60) |
 | `create image a red fox in the snow ~/Pictures/fox` | a terminal makes a 1920×1080 picture (mflux, FLUX.2 Klein; slow, best quality) and opens it. The last word is the folder if it starts with `/` or `~` |
 | `copy_image_topic ~/Pictures \| religious \| ~/Desktop/rel` | copies the pictures about a topic to a folder (the three parts separated by `\|`); or `copy_image_topic religious` with the `images` section |
 | `daily briefing` | a terminal prints your day: calendar and mail (gog) and to-do (qmd), written by the model |
@@ -308,9 +309,9 @@ Type `myollama ;pmath` (or just `myollama pm` and pick the row) and Enter: a ter
 Type `shortcuts` and Enter: a big window with your shortcuts in sections (AeroSpace, launcher, favorites, functions, scripts) stays open until you press **Esc**. The sections and rows are in `conf/shortcuts.json`; see `shortcuts.md`.
 
 ### 4.13b `prayer`: review and change the prayer before it is posted (Step 20.46)
-Type `prayer` and you see four rows (each runs `ml prayer ...` in a terminal):
+Type `prayer` and you see three rows (each runs `ml prayer ...` in a terminal). Only `prayer create` makes anything; `website` and `facebook` only post what it made (Step 20.60):
 * **`prayer create`**: makes today's prayer and pictures (like `daily_gospel`) **and** your own editable copy, `DATE-prayer-revised.md`. It opens that file in VS Code, puts the text in the clipboard, and shows the prompt that made the pictures. Run it again and your edits are kept.
-* **`prayer image a lamb on a green hill`**: ONE new picture from your prompt, named `..._1NewVersion.jpg`, then `_2NewVersion`, `_3NewVersion`... at each call. Nothing old is deleted or replaced; the terminal lists every picture, where it is and which ones are in use.
+* Pictures are `create image` (see 4.12): no prompt = the text of `~/document.txt`; with words = your prompt. (`prayer image` is no longer in the launcher.)
 * **`prayer website`** (asks first) and **`prayer facebook`**: post **your revised document** and the pictures named in it.
 Everything, with an example day, is in `prayer.md`.
 

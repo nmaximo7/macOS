@@ -251,12 +251,12 @@ def build_items(config: Config) -> list:
     items.append(
         Item(
             id="prefix:prayer",
-            title="Prayer (prayer create | image | website | facebook)",
+            title="Prayer (prayer create | website | facebook)",
             kind="prefix",
             action="prefix_hint",
             keywords=("prayer", "gospel", "facebook", "website"),
             complete="prayer ",
-            subtitle="Review the daily prayer before posting: edit the text, make new pictures, then post it",
+            subtitle="Make the prayer once (create), edit it, then post it (website, facebook); posting never makes anything",
             icon="🙏",
         )
     )
@@ -433,8 +433,10 @@ def tool_items(config: Config, word: str, rest: str) -> list:
         return quotes_items(config, rest)
     if word == "create_image":
         prompt, folder = myimage.split_folder(rest, config.create_image_folder)
-        if not prompt.strip():
-            return [Item(id="info:create_image", title="Create image: what should it show?", kind="prefix", action="prefix_hint", complete="create image ",
+        if not prompt.strip():  # Step 20.60: two rows: the text of ~/document.txt, or a prompt you type
+            return [Item(id="ai:create_image_document", title="Create image from ~/document.txt (no prompt)", kind="ai", action="execute_terminal", target=_ml_command("create-image"),
+                         complete="create image", subtitle=f"The text of ~/document.txt (what `prayer create` wrote, or your myollama result) is the prompt  →  {folder}", icon="🎨", badge="Image"),
+                    Item(id="info:create_image", title="Create image from a prompt: type it", kind="prefix", action="prefix_hint", complete="create image ",
                          subtitle="create image a red fox in the snow [FOLDER]   (folder = last word starting with / or ~)", icon="🎨", badge="Image")]
         return [Item(id="ai:create_image", title=f"Create image: {prompt}", kind="ai", action="execute_terminal", target=_ml_command("create-image", "--", rest.strip()),
                      complete=f"create image {rest.strip()}", subtitle=f"{config.create_image_backend}: { {'mflux': Path(config.create_image_mflux_command).name, 'ollama': config.create_image_ollama_model}.get(config.create_image_backend, config.create_image_openrouter_model) }  →  {folder}",
@@ -533,28 +535,18 @@ def myollama_items(config: Config, rest: str) -> list:
 
 
 def prayer_items(config: Config, rest: str) -> list:
-    """`prayer`, `prayer image a | b | c`: the four steps of the prayer family. Each row runs `ml prayer ...` in a terminal window (docs/prayer.md)."""
+    """`prayer`: the three steps of the prayer family (create, website, facebook; pictures are `create image`, Step 20.60). Each row runs `ml prayer ...` in a terminal window (docs/prayer.md)."""
     parts = rest.split(maxsplit=1)
     sub = parts[0].lower() if parts else ""
     tail = parts[1].strip() if len(parts) > 1 else ""
     rows = {
-        "create": ("Create today's prayer (text you can edit)", "Prayer + pictures; opens the revised document in VS Code, copies the text, shows the image prompt", "📝", False),
-        "image": ("One new picture from your own prompt", "prayer image a lamb on a green hill   -> THEME_1NewVersion.jpg, then _2, _3...; nothing old is deleted; no prompt = ~/document.txt", "🎨", False),
-        "website": ("Post the revised prayer on the website", "Builds the Hugo post from YOUR revised document and uploads it (asks before it runs)", "🌐", True),
+        "create": ("Create today's prayer (text you can edit)", "The ONLY step that makes things (prayer + two pictures); opens the revised document in VS Code, copies the text", "📝", False),
+        "website": ("Post the revised prayer on the website", "Builds the Hugo post from what `prayer create` made (and you edited) and uploads it; creates nothing (asks before it runs)", "🌐", True),
         "facebook": ("Facebook post from the revised prayer", "Text in the clipboard, the browser pastes it; YOU press Post", "📘", False),
     }
     out = []
     for name, (title, subtitle, icon, confirm) in rows.items():
         if sub and not name.startswith(sub):
-            continue
-        if name == "image":
-            if not tail:
-                out.append(Item(id="info:prayer_image", title=f"{title}: type ONE prompt", kind="prefix", action="prefix_hint", complete="prayer image ", subtitle=subtitle, icon=icon, badge="Prayer"))
-                out.append(Item(id="ai:prayer_image_document", title="One new picture from ~/document.txt (no prompt)", kind="ai", action="execute_terminal", target=_ml_command("prayer", "image"),
-                                complete="prayer image", subtitle="The text of ~/document.txt (what `prayer create` wrote, or your myollama result) is the prompt", icon=icon, badge="Prayer"))
-                continue
-            out.append(Item(id="ai:prayer_image", title=title, kind="ai", action="execute_terminal", target=_ml_command("prayer", "image", tail),
-                            complete=f"prayer image {tail}", subtitle=tail[:140], icon=icon, badge="Prayer"))
             continue
         out.append(Item(id=f"ai:prayer_{name}", title=title, kind="ai", action="execute_terminal", target=_ml_command("prayer", name), complete=f"prayer {name}", subtitle=subtitle,
                         icon=icon, badge="Prayer", confirm=confirm))
@@ -1663,7 +1655,7 @@ def cmd_news(args, config: Config, fetcher=None, **_) -> int:
 
 
 def cmd_create_image(args, config: Config, runner=default_runner, opener=None, **_) -> int:
-    """ml create-image PROMPT [FOLDER]: a picture from a prompt (mflux, Ollama or OpenRouter), saved in FOLDER."""
+    """ml create-image [PROMPT] [FOLDER]: a picture from a prompt (mflux, Ollama or OpenRouter), saved in FOLDER. No PROMPT = the text of ~/document.txt."""
     # Normally `runner` CAPTURES a program's output. For a slow image model we want the progress bar to appear in the
     # terminal, so in real life we swap in a runner that does not capture (except for the small `security`/`open` helpers).
     # A function defined INSIDE another function (a "closure") is fine in Python; `_real=default_runner` freezes the
@@ -1686,7 +1678,16 @@ def cmd_create_image(args, config: Config, runner=default_runner, opener=None, *
     if args.folder:
         text = f"{text} {args.folder}"
     try:
-        paths, prompt, backend = myimage.generate(config, text, runner, opener or myimage.urllib.request.urlopen, backend=args.backend or "", model=args.model or "")
+        if args.words:
+            paths, prompt, backend = myimage.generate(config, text, runner, opener or myimage.urllib.request.urlopen, backend=args.backend or "", model=args.model or "")
+        else:  # Step 20.60: no prompt typed = the text of ~/document.txt is the prompt (the folder is create_image.folder, or --folder)
+            prompt = myrevise.prompt_from_document(myprompt.read_document(config.myollama_document))
+            print(f"(no prompt typed: the prompt is the text of {config.myollama_document}, {len(prompt)} characters)", file=sys.stderr, flush=True)
+            paths, backend = myimage.make(config, prompt, args.folder or config.create_image_folder, runner, opener or myimage.urllib.request.urlopen,
+                                          backend=args.backend or "", model=args.model or "")
+    except (ValueError, myprompt.MyollamaError) as error:
+        print(f"ml create-image: {error}", file=sys.stderr)
+        return 2
     except myimage.ImageError as error:
         print(f"ml create-image: {error}", file=sys.stderr)
         return 1
@@ -2001,23 +2002,27 @@ def cmd_prayer(args, config: Config, runner=default_runner, spawn=default_spawn,
     out = out or sys.stdout
     err = sys.stderr
     if action != "image" and args.prompts:
-        print(f"ml prayer {action} takes no extra words (only  ml prayer image  takes the prompts).", file=err)
+        print(f"ml prayer {action} takes no extra words (only the older  ml prayer image  takes prompts).", file=err)
         return 2
     if action == "image":
         return _prayer_image(args, config, runner, opener, today, out)
-    folder, day, data, status = _prayer_ensure(args, config, runner, spawn, sleep, opener, fetcher, today, err, refresh=(action == "create" and args.refresh))
-    if data is None or not myprayer.prayer_done(data):
-        print("error: the prayer could not be made, so there is nothing to revise or post.", file=err)
-        return 1
-    doc, created, markdown = _prayer_document(folder, day, data, config)
     if action == "create":
+        folder, day, data, status = _prayer_ensure(args, config, runner, spawn, sleep, opener, fetcher, today, err, refresh=args.refresh)
+        if data is None or not myprayer.prayer_done(data):
+            print("error: the prayer could not be made, so there is nothing to revise or post.", file=err)
+            return 1
+        doc, created, markdown = _prayer_document(folder, day, data, config)
         return _prayer_create_report(args, config, runner, folder, day, data, doc, created, markdown, status, out)
-    # website / facebook: they need the pictures too
-    if not myprayer.images_done(data, folder, config.gospel_image_count):
-        print("error: the pictures are not complete, so nothing is posted. Run  ml prayer create --refresh  to make them again.", file=err)
+    # website / facebook (Step 20.60): they NEVER make a prayer, a picture or a document. Only `ml prayer create` does; they use what is already there.
+    folder = Path(config.gospel_image_folder).expanduser()
+    day = today.strftime("%Y-%m-%d")
+    data = myprayer.load_day(folder, day)
+    doc = myrevise.revised_path(folder, day)
+    if data is None or not myprayer.prayer_done(data) or not myprayer.images_done(data, folder, config.gospel_image_count) or not doc.exists():
+        missing = ("the prayer" if data is None or not myprayer.prayer_done(data) else "the pictures" if not myprayer.images_done(data, folder, config.gospel_image_count) else "the revised document")
+        print(f"error: {missing} of today ({day}) is not there, and `ml prayer {action}` never makes anything.\n  Run  ml prayer create  first (once; it makes the prayer, the pictures and the document).", file=err)
         return 1
-    if created:
-        print(f"(there was no revised document yet: {doc.name} was made from the generated prayer. Next time you can edit it first with  ml prayer create)", file=err, flush=True)
+    markdown = doc.read_text(encoding="utf-8")
     names = myrevise.image_names(markdown)
     images = [folder / n for n in names]
     missing = [p.name for p in images if not p.exists()]
@@ -2059,13 +2064,12 @@ def _prayer_create_report(args, config: Config, runner, folder: Path, day: str, 
     print(f"\n📝 The revised document ({'made now' if created else 'ALREADY THERE: your changes are kept, nothing was overwritten'}):\n   {doc}", file=out)
     print(("   ✔ opened in your editor (edit.editor)" if opened else "   (not opened: " + ("--no-edit" if args.no_edit else "the editor could not be started; open the file yourself") + ")"), file=out)
     print(("✔ the text (without the picture lines) is in the clipboard: paste it anywhere" if copied else "(the clipboard was not available: copy the text from the document)") + f"  ({len(text)} characters)", file=out)
-    print(saved + "   (`ml myollama TRIGGER` works on it; `ml prayer image` with no prompt makes a picture from it)", file=out)
+    print(saved + "   (`ml myollama TRIGGER` works on it; `create image` with no prompt makes a picture from it)", file=out)
     print(f"\n🎬 Theme: {data.get('theme', '')}\n   The prompt that made the pictures:\n   {data.get('image_prompt') or '(none: the pictures were not made; run  ml prayer create --refresh)'}", file=out)
     print("\n" + myrevise.picture_report(folder, data, markdown, doc), file=out)
     print("\n▶ NEXT\n   1. Edit the text in the document and save it.\n"
-          "   2. A picture not good? ONE prompt at a time (the prompt above is a good start); repeat as often as you like:\n"
-          "        ml prayer image \"your prompt\"        -> ..._1NewVersion, then ..._2NewVersion, ...\n"
-          "      Then, in the document, change the picture line you want to replace to the new file name.\n"
+          "   2. A picture not good? Launcher: create image (no prompt = ~/document.txt) or  create image your prompt.\n"
+          "      Put the new file in the prayer folder and change the picture line of the document to its name.\n"
           "   3. ml prayer website    (the post of your website)      ml prayer facebook    (the Facebook post)", file=out)
     if config.create_image_open_after and not args.no_open:
         try:
@@ -2707,7 +2711,7 @@ def make_parser() -> argparse.ArgumentParser:
     news_p.add_argument("--list", action="store_true", help="list the categories")
     news_p.set_defaults(func=cmd_news)
     image_p = sub.add_parser("create-image", aliases=["create_image"], parents=[common], help="make a picture from a prompt (Ollama image model or OpenRouter)")
-    image_p.add_argument("words", nargs="+", help="the prompt; a last word starting with / or ~ is the folder")
+    image_p.add_argument("words", nargs="*", help="the prompt; a last word starting with / or ~ is the folder. No prompt = the text of ~/document.txt (myollama.document)")
     image_p.add_argument("--folder", default="", help="where to save it (default: create_image.folder)")
     image_p.add_argument("--backend", choices=["mflux", "ollama", "openrouter"], default="", help="override create_image.backend")
     image_p.add_argument("--model", default="", help="override the model of the backend")
@@ -2743,7 +2747,7 @@ def make_parser() -> argparse.ArgumentParser:
     gimage_p.add_argument("--prompt-only", action="store_true", help="only write the prompt (no pictures)")
     gimage_p.add_argument("--no-open", action="store_true", help="do not open the folder afterwards")
     gimage_p.set_defaults(func=cmd_daily_gospel_image)
-    prayer_p = sub.add_parser("prayer", parents=[common], help="review the daily prayer before posting: create (editable text) | image (new pictures) | website | facebook")
+    prayer_p = sub.add_parser("prayer", parents=[common], help="the daily prayer: create (makes everything, once) | website | facebook (post what create made; they never make anything). image = older command, the launcher now uses create image")
     prayer_p.add_argument("action", choices=["create", "image", "website", "facebook"], help="create: prayer + pictures + a document you edit; image: ONE new picture from your prompt; website / facebook: post YOUR revised version")
     prayer_p.add_argument("prompts", nargs="*", help="image only: ONE prompt (one picture per command), with or without quotes; none = the text of ~/document.txt")
     prayer_p.add_argument("--refresh", action="store_true", help="create: make everything again (the old files are MOVED to an old/ folder, not deleted)")
