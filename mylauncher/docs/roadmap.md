@@ -1,4 +1,4 @@
-# roadmap.md — where the project is, and where it is going (2026-12-18, Step 20.60, version 0.19.63)
+# roadmap.md — where the project is, and where it is going (2026-12-20, Step 20.61, version 0.19.64)
 
 For you, and for the next Claude session: read this first, then `04-journal.md` (newest entries at the bottom) and `testing.md`.
 

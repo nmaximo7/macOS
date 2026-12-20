@@ -31,6 +31,7 @@ Every folder or file that is outside the project folder is written ONCE here, an
 | `paths.prayer_assets` | assets of the daily-gospel skill |
 | `paths.keepassxc_database` | the `.kdbx` file opened by `ml unlock keepassxc` |
 | `paths.mflux` | the `mflux-generate-flux2` program |
+| `paths.mypython` | your Hugo toolkit folder (`check links` runs `content_creation.py` from it); default `{paths.macos}/myPython` |
 
 ## Applications and system
 | Setting | Meaning |

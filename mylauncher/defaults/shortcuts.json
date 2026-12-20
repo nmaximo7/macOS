@@ -173,6 +173,14 @@
         "description_action": "Make a picture from the text of ~/document.txt (no prompt)"
       },
       {
+        "shortcut": "check links",
+        "description_action": "Check the links of the page you edited last (your Hugo toolkit; changes nothing)"
+      },
+      {
+        "shortcut": "check links PAGE",
+        "description_action": "Check the links of one page of your website"
+      },
+      {
         "shortcut": "create image PROMPT",
         "description_action": "Make a picture from a prompt you type"
       },

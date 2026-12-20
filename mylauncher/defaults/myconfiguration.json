@@ -137,7 +137,8 @@
     "skills": "{paths.macos}/claude/skills",
     "prayer_assets": "{paths.macos}/claude/skills/daily-gospel/assets",
     "keepassxc_database": "{paths.macos}/KeePassXC/Documents/Passwords/passwords.kdbx",
-    "mflux": "{paths.macos}/myPython/.venv/bin/mflux-generate-flux2"
+    "mflux": "{paths.macos}/myPython/.venv/bin/mflux-generate-flux2",
+    "mypython": "{paths.macos}/myPython"
   },
   "tor": {
     "compose_file": "",

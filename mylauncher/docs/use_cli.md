@@ -116,6 +116,7 @@ Hosted versions: `ml explain-openrouter TOPIC`, `ml deep-study-openrouter TOPIC`
 
 ### 4.6 Pictures
 ```
+ml check-links [PAGE] [--hide-ok]                        do all the links of a page of your website work? (your myPython toolkit; no page = the one you edited last; changes nothing; docs/check-links.md)
 ml create-image                                          NO prompt: the text of ~/document.txt is the prompt (Step 20.60; --folder, --backend, --no-open work too)
 ml create-image a red fox in the snow ~/Pictures/fox       (the last word is the folder if it starts with / or ~)
 ml create-image a red fox --folder ~/Pictures/fox --backend mflux --no-open

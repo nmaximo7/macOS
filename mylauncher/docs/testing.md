@@ -3,7 +3,7 @@
 Written for a novice and for the next person (or the next Claude session) who must change the code without breaking it.
 
 ## 1. The numbers (Step 20.52)
-* **About 1,200 tests (1261 at Step 20.60)**, all with Python's built-in `unittest` (no pytest needed).
+* **About 1,200 tests (1266 at Step 20.61)**, all with Python's built-in `unittest` (no pytest needed).
 * **127 are skipped on the machine where I (Claude) work**, because it is Linux without `tkinter` (124) and without macOS bits (3). On your Mac, with Python 3.13 + tkinter, those run too. Every run of the suite on a real Mac is therefore worth more than mine.
 * Nothing in the tests touches the network, your Keychain, your clipboard, your real `~/Library`, Docker or Ollama: all of those are replaced by **fakes** (section 4).
 
@@ -40,6 +40,7 @@ You can also run only some files: `tests/run_on_mac.py test_window test_menubar`
 | `test_containers.py` | Docker, Tor, SearXNG |
 | `test_shortcuts.py`, `test_step20_50.py` | the shortcuts window and its AeroSpace labels, `edit` in workspace C |
 | `test_myollama.py`, `test_quotes.py` | `myollama` and `quotes` |
+| `test_checklinks.py` | `ml check-links` and the launcher word `check links` (fake toolkit, nothing real runs) |
 | `test_appbuild.py` | the portable-app builder and `mlbox` (fake Python, fake repo, no network) |
 | `test_window.py`, `test_menubar.py`, `test_app_logic.py`, `test_autostart.py` | the GUI parts (Tk, menu bar, hotkey, launchd): most of them need tkinter |
 | `test_migration.py` | the migration scripts and their templates |

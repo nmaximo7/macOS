@@ -398,7 +398,7 @@ def snippet_problem(config: Config) -> Item | None:
 
 # The "tool words": typing `timer 5m` or `explain entropy` shows ONE row that starts a tool.
 # ("deep-study" with a dash is accepted too: detect_mode normalises both spellings.)
-TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "prayer", "myollama")
+TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "check_links", "prayer", "myollama")
 
 
 _ml_command = ml_command
@@ -431,6 +431,15 @@ def tool_items(config: Config, word: str, rest: str) -> list:
         return myollama_items(config, rest)
     if word == "quotes":
         return quotes_items(config, rest)
+    if word == "check_links":  # Step 20.61: your myPython content_links.py, through content_creation.py --only links
+        page = rest.strip()
+        if not page:
+            return [Item(id="ai:check_links_last", title="Check the links of the page you edited last", kind="ai", action="execute_terminal", target=_ml_command("check-links"),
+                         complete="check links", subtitle="your Hugo toolkit finds the newest .md, asks your Hugo server and the web; changes nothing", icon="🔗", badge="Links"),
+                    Item(id="info:check_links", title="Check the links of one page: type its path", kind="prefix", action="prefix_hint", complete="check links ",
+                         subtitle="check links calculus/lineintegralspace.md   (full path, or relative to the Hugo site)", icon="🔗", badge="Links")]
+        return [Item(id="ai:check_links", title=f"Check the links of {Path(page).name}", kind="ai", action="execute_terminal", target=_ml_command("check-links", "--", page),
+                     complete=f"check links {page}", subtitle="reports broken links and anchors; changes nothing", icon="🔗", badge="Links")]
     if word == "create_image":
         prompt, folder = myimage.split_folder(rest, config.create_image_folder)
         if not prompt.strip():  # Step 20.60: two rows: the text of ~/document.txt, or a prompt you type
@@ -491,6 +500,7 @@ def tool_items(config: Config, word: str, rest: str) -> list:
 def normalize_query(query: str) -> str:
     """'create image x' and 'create-image x' become 'create_image x' (same length, so the coloured prefix stays right)."""
     query = re.sub(r"^(\s*)create[ -]image(?=\s|$)", r"\1create_image", query, flags=re.IGNORECASE)
+    query = re.sub(r"^(\s*)check[ -]links(?=\s|$)", r"\1check_links", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)secret[ -]set(?=\s|$)", r"\1secret_set", query, flags=re.IGNORECASE)
     return re.sub(r"^(\s*)emoji[ -](add|remove)(?=\s|$)", lambda m: f"{m.group(1)}emoji_{m.group(2).lower()}", query, flags=re.IGNORECASE)  # same length: 'secret-set' = 'secret_set'
 
@@ -731,6 +741,8 @@ def _search(config: Config, query: str, limit: int | None = None, runner=default
         return [Match(i, SCORE_MODE) for i in tool_items(config, word, rest)]
     if query.strip().lower() == "create_image":
         return [Match(i, SCORE_MODE) for i in tool_items(config, "create_image", "")]
+    if query.strip().lower() == "check_links":
+        return [Match(i, SCORE_MODE) for i in tool_items(config, "check_links", "")]
     if query.strip().lower() == "news":
         return [Match(i, SCORE_MODE) for i in tool_items(config, "news", "")]
     if query.strip().lower() == "prayer":
@@ -1652,6 +1664,37 @@ def cmd_news(args, config: Config, fetcher=None, **_) -> int:
         if args.summary and e["summary"]:
             print(f"{'':>13}{e['summary']}")
     return 0
+
+
+def check_links_command(toolkit: Path, page: str = "", hide_ok: bool = False) -> list:
+    """The command that checks links: your myPython python running content_creation.py --only links [PAGE] (pure: only builds the list).
+
+    Why content_creation.py and not content_links.py: it already knows how to find a page (full path, relative to the Hugo site, or no page = the
+    one you edited last) and it prints the same report and returns 0 / 1 / 2 as documented there.
+    """
+    command = [str(toolkit / ".venv" / "bin" / "python"), "content_creation.py", "--only", "links"]
+    if hide_ok:
+        command.append("--hide-ok")
+    if page:
+        command.append(page)
+    return command
+
+
+def cmd_check_links(args, config: Config, runner=None, **_) -> int:
+    """ml check-links [PAGE]: do all the links of a page of your website work? Runs your myPython toolkit; changes nothing. Step 20.61, docs/check-links.md."""
+    toolkit = Path(args.toolkit or config.paths.get("mypython") or (Path(config.paths.get("macos", "~/macOS")) / "myPython")).expanduser()
+    python = toolkit / ".venv" / "bin" / "python"
+    if not (toolkit / "content_creation.py").is_file():
+        print(f"ml check-links: {toolkit}/content_creation.py not found. Your Hugo toolkit (myPython) should be there: set paths.mypython in the settings, or use --toolkit FOLDER.", file=sys.stderr)
+        return 2
+    if not python.exists():
+        print(f"ml check-links: {python} not found. Build the toolkit's environment once:  cd {toolkit} && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt", file=sys.stderr)
+        return 2
+    command = check_links_command(toolkit, args.page, args.hide_ok)
+    print(f"(running in {toolkit}: {' '.join(command[1:])})", file=sys.stderr, flush=True)
+    run = runner or (lambda cmd, cwd: subprocess.run(cmd, cwd=cwd, check=False))  # not captured: the report (Rich) shows in the terminal as it comes
+    result = run(command, str(toolkit))
+    return int(getattr(result, "returncode", result) or 0)
 
 
 def cmd_create_image(args, config: Config, runner=default_runner, opener=None, **_) -> int:
@@ -2710,6 +2753,11 @@ def make_parser() -> argparse.ArgumentParser:
     news_p.add_argument("--summary", action="store_true", help="also print each summary")
     news_p.add_argument("--list", action="store_true", help="list the categories")
     news_p.set_defaults(func=cmd_news)
+    links_p = sub.add_parser("check-links", aliases=["check_links"], parents=[common], help="do all the links of a page of your website work? (your myPython toolkit; changes nothing)")
+    links_p.add_argument("page", nargs="?", default="", help="the .md page (full path, or relative to the Hugo site, with or without content/). No page = the one you edited last")
+    links_p.add_argument("--hide-ok", action="store_true", help="print only the problems")
+    links_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
+    links_p.set_defaults(func=cmd_check_links)
     image_p = sub.add_parser("create-image", aliases=["create_image"], parents=[common], help="make a picture from a prompt (Ollama image model or OpenRouter)")
     image_p.add_argument("words", nargs="*", help="the prompt; a last word starting with / or ~ is the folder. No prompt = the text of ~/document.txt (myollama.document)")
     image_p.add_argument("--folder", default="", help="where to save it (default: create_image.folder)")
