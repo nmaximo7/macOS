@@ -32,6 +32,8 @@ generator = torch.Generator("cuda").manual_seed(42)
 image = pipe(
     prompt,
     negative_prompt=negative_prompt,
+    width=896,
+    height=512,
     num_inference_steps=30,
     guidance_scale=7.5,
     generator=generator,

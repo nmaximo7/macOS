@@ -54,12 +54,13 @@ def judge_link(ref, target, probe, ctx) -> Verdict:
         return Verdict(level, "ERR", probe.error)
     status = probe.status
     if 200 <= status < 300:
-        if (
-            target.fragment
-            and target.internal
-            and probe.ids is not None
-            and target.fragment not in probe.ids
-        ):
+        if target.fragment and target.internal and probe.ids is not None and target.fragment not in probe.ids:
+            # Your site turns "#React Native" into "#react-native" (the browser address
+            # showed it), so a spaced / capitalised anchor is fine when its Hugo-style
+            # version exists on the page.
+            slug = "-".join(target.fragment.lower().split())
+            if slug in probe.ids:
+                return Verdict("ok", str(status), f"anchor written #{target.fragment}, the site uses #{slug}")
             return Verdict(
                 "bad",
                 str(status),

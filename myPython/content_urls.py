@@ -103,13 +103,10 @@ def _hugo_settings():
     """Return (server, root) from .env, or raise a clear error saying what to add."""
     s = get_settings()
     if not s.hugo_server:
-        raise HugoConfigError(
-            "HUGO_SERVER is not set in .env (for example HUGO_SERVER=192.168.1.46:1313)"
-        )
+        raise HugoConfigError("HUGO_SERVER is not set in .env (for example HUGO_SERVER=192.168.1.46:1313)")
     if s.hugo_root is None:
         raise HugoConfigError(
-            "HUGO_ROOT is not set in .env "
-            "(for example HUGO_ROOT=/Volumes/MacDatosMaster/justtothepoint)"
+            "HUGO_ROOT is not set in .env (for example HUGO_ROOT=/Volumes/MacDatosMaster/justtothepoint)"
         )
     return s.hugo_server, s.hugo_root
 
@@ -177,9 +174,7 @@ def _safe_url(url: str) -> str:
         host, sep, port = netloc.rpartition(":") if ":" in netloc else (netloc, "", "")
         try:
             netloc = (
-                (host.encode("idna").decode("ascii") + sep + port)
-                if sep
-                else netloc.encode("idna").decode("ascii")
+                (host.encode("idna").decode("ascii") + sep + port) if sep else netloc.encode("idna").decode("ascii")
             )
         except UnicodeError:
             pass
@@ -214,9 +209,7 @@ def _content_url_path(path: Path, root: Path) -> str:
     try:
         rel = path.relative_to(content)
     except ValueError:
-        raise ValueError(
-            f"{path} is not inside {content} (check HUGO_ROOT in .env)"
-        ) from None
+        raise ValueError(f"{path} is not inside {content} (check HUGO_ROOT in .env)") from None
     fields = _fields_of(path)
     if fields.get("url"):
         url = fields["url"]
@@ -258,21 +251,15 @@ class Ref:
     target: str  # exactly as written in the page
     label: str = ""  # link text, or the alt text of an image
     source: str = "markdown"  # markdown | html | shortcode | autolink | bare | definition | frontmatter | theme
-    region: str = (
-        ""  # only for source == "theme": head | nav | main | aside | foot | meta | page
-    )
+    region: str = ""  # only for source == "theme": head | nav | main | aside | foot | meta | page
 
 
 _FENCE = re.compile(r"^[ \t>]*(`{3,}|~{3,})")
 _CODE_SPAN = re.compile(r"(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 _DEF = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*(<[^>]*>|\S+)")
-_HTML_A = re.compile(
-    r"<a\b[^<>]*?\bhref\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>\"']+))[^<>]*>", re.I
-)
+_HTML_A = re.compile(r"<a\b[^<>]*?\bhref\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>\"']+))[^<>]*>", re.I)
 _HTML_IMG = re.compile(r"<img\b[^<>]*>", re.I)
-_ATTR = re.compile(
-    r"""([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"""
-)
+_ATTR = re.compile(r"""([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""")
 _FIGURE = re.compile(r"\{\{[<%]\s*figure\b(.*?)[>%]\}\}", re.I | re.S)
 _REF_SC = re.compile(r"\{\{[<%]\s*(?:rel)?ref\s+(?:\"[^\"]+\"|'[^']+'|\S+?)\s*[>%]\}\}")
 _AUTOLINK = re.compile(r"<((?:https?://|mailto:)[^>\s]+)>", re.I)
@@ -415,9 +402,7 @@ def _scan_line(s: str, n: int, refs: list) -> None:
             continue
         href = next(g for g in m.groups() if g is not None)
         close = s.find("</a>", m.end())
-        label = (
-            re.sub(r"<[^>]+>", "", s[m.end() : close]).strip() if close != -1 else ""
-        )
+        label = re.sub(r"<[^>]+>", "", s[m.end() : close]).strip() if close != -1 else ""
         refs.append(Ref(n, "link", href, label, "html"))
         consumed.append((m.start(), close + 4 if close != -1 else m.end()))
     for m in _HTML_IMG.finditer(s):
@@ -603,9 +588,7 @@ class PageContext:
         images such as  featured_image: images/x.jpg).
         """
         target = html.unescape(raw.strip())
-        target = re.sub(
-            r"\\([!-/:-@\[-`{-~])", r"\1", target
-        )  # markdown backslash escapes
+        target = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", target)  # markdown backslash escapes
         if not target:
             return Target("bad", note="empty target")
         if "{{" in target:
@@ -644,14 +627,8 @@ class PageContext:
             same_port = server.port is not None and parts.port == server.port
         except ValueError:  # a nonsense port such as :abc
             return absolute
-        if (
-            same_port
-            and (parts.hostname or "").lower() in local
-            and (server.hostname or "").lower() not in local
-        ):
-            return urlunsplit(
-                (server.scheme, server.netloc, parts.path, parts.query, parts.fragment)
-            )
+        if same_port and (parts.hostname or "").lower() in local and (server.hostname or "").lower() not in local:
+            return urlunsplit((server.scheme, server.netloc, parts.path, parts.query, parts.fragment))
         return absolute
 
     def _resolve_shortcode(self, target: str) -> Target:
@@ -665,11 +642,7 @@ class PageContext:
         arg = next(g for g in m.groups()[:3] if g)
         arg, _, frag = arg.partition("#")
         frag = frag or (m.group(4) or "")[1:]
-        base = (
-            self.root / CONTENT_DIR / arg.lstrip("/")
-            if arg.startswith("/")
-            else self.path.parent / arg
-        )
+        base = self.root / CONTENT_DIR / arg.lstrip("/") if arg.startswith("/") else self.path.parent / arg
         base = Path(os.path.normpath(base))
         for cand in (
             base,
@@ -790,9 +763,7 @@ class _RenderedScanner(HTMLParser):
             self._a = [self._region(), a["href"], []]
         elif tag == "img":
             alt = a.get("alt", "")
-            for src in [a.get("src") or a.get("data-src")] + _srcset(
-                a.get("srcset", "")
-            ):
+            for src in [a.get("src") or a.get("data-src")] + _srcset(a.get("srcset", "")):
                 if src:
                     self.items.append(("image", src, alt, self._region()))
             if self._a is not None:
@@ -810,9 +781,7 @@ class _RenderedScanner(HTMLParser):
                 or a.get("name", "").lower() in ("twitter:image", "twitter:image:src")
             )
         ):
-            self.items.append(
-                ("image", a["content"], a.get("property") or a.get("name"), "meta")
-            )
+            self.items.append(("image", a["content"], a.get("property") or a.get("name"), "meta"))
 
     def handle_endtag(self, tag):
         if tag == "head":
@@ -845,11 +814,7 @@ def _theme_targets(ctx, page_html: str, kinds, known_targets: list) -> list:
     Left out: things already listed from the Markdown, mailto:/javascript: links, links that stay in
     the same page (table of contents, heading anchors), and repeated ones (shown once with "xN").
     """
-    known = {
-        (r.kind, t.url.rstrip("/"), t.fragment)
-        for r, t in known_targets
-        if t.status == "fetch"
-    }
+    known = {(r.kind, t.url.rstrip("/"), t.fragment) for r, t in known_targets if t.status == "fetch"}
     scanner = _RenderedScanner()
     scanner.feed(page_html)
     scanner.close()
@@ -922,9 +887,7 @@ class Checker:
         self.workers = workers
         https = urllib.request.HTTPSHandler(context=make_ssl_context())
         # Your own Hugo server is on the local network: never go through a proxy to reach it.
-        self._internal = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}), _NoRedirect(), https
-        )
+        self._internal = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect(), https)
         self._external = urllib.request.build_opener(_NoRedirect(), https)
         self._cache: dict = {}
         self._lock = threading.Lock()
@@ -948,9 +911,7 @@ class Checker:
         """jobs: [(url, mode)] -> {(url, mode): Probe}, asking up to `workers` servers at once."""
         results = {}
         with ThreadPoolExecutor(max_workers=self.workers) as pool:
-            futures = {
-                pool.submit(self.probe, url, mode): (url, mode) for url, mode in jobs
-            }
+            futures = {pool.submit(self.probe, url, mode): (url, mode) for url, mode in jobs}
             for fut in as_completed(futures):
                 results[futures[fut]] = fut.result()
                 if on_done:
@@ -1048,9 +1009,7 @@ class Checker:
         if isinstance(reason, (socket.timeout, TimeoutError)):
             probe.error, probe.timeout, probe.transient = "timeout", True, True
         elif isinstance(reason, ssl.SSLCertVerificationError):
-            probe.error = (
-                f"SSL certificate problem ({getattr(reason, 'verify_message', reason)})"
-            )
+            probe.error = f"SSL certificate problem ({getattr(reason, 'verify_message', reason)})"
         elif isinstance(reason, ssl.SSLError):
             probe.error = f"SSL error ({reason})"
         elif isinstance(reason, socket.gaierror):
@@ -1101,9 +1060,7 @@ class Evaluation:
     rows: list = field(default_factory=list)  # [(Ref, Verdict)] in page order
 
 
-def evaluate(
-    page, *, kinds, probe_mode, judge, checker=None, include_theme=True
-) -> Evaluation:
+def evaluate(page, *, kinds, probe_mode, judge, checker=None, include_theme=True) -> Evaluation:
     """Scan the page, ask the servers and judge every link/image.
 
     kinds:         which refs to look at: ("link",) or ("image",)
@@ -1139,10 +1096,7 @@ def evaluate(
             "in the future, not synced yet, or has Hugo not rebuilt?"
         )
 
-    targets = [
-        (r, ctx.resolve(r.target, root_relative=(r.source == "frontmatter")))
-        for r in refs
-    ]
+    targets = [(r, ctx.resolve(r.target, root_relative=(r.source == "frontmatter"))) for r in refs]
     if include_theme and home.ok:
         if home.html:
             targets += _theme_targets(ctx, home.html, kinds, targets)
@@ -1152,9 +1106,7 @@ def evaluate(
             ) + "the served page is not HTML: menu/header/footer were not checked."
     if not targets:
         return ev
-    jobs = sorted(
-        {(t.url, probe_mode(r, t)) for r, t in targets if t.status == "fetch"}
-    )
+    jobs = sorted({(t.url, probe_mode(r, t)) for r, t in targets if t.status == "fetch"})
     results: dict = {}
     if jobs:
         with Progress(
@@ -1173,9 +1125,7 @@ def evaluate(
         elif target.status == "bad":
             verdict = Verdict("bad", "ERR", target.note)
         else:
-            verdict = judge(
-                ref, target, results[(target.url, probe_mode(ref, target))], ctx
-            )
+            verdict = judge(ref, target, results[(target.url, probe_mode(ref, target))], ctx)
         ev.rows.append((ref, verdict))
     return ev
 
@@ -1242,11 +1192,7 @@ def print_evaluation(ev: Evaluation, noun: str, show_ok: bool = True) -> int:
     if counts["skip"]:
         parts.append(f"{counts['skip']} skipped")
     theme = sum(1 for ref, _ in ev.rows if not ref.line)
-    text = (
-        f"{len(ev.rows)} {noun}(s): "
-        + ", ".join(parts)
-        + (f"  ({theme} from the theme)" if theme else "")
-    )
+    text = f"{len(ev.rows)} {noun}(s): " + ", ".join(parts) + (f"  ({theme} from the theme)" if theme else "")
     summary = Text(text, style=BAD_STYLE if counts["bad"] else OK_STYLE)
     console.print(summary)
     return counts["bad"]

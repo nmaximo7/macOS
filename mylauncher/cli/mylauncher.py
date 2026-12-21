@@ -398,7 +398,7 @@ def snippet_problem(config: Config) -> Item | None:
 
 # The "tool words": typing `timer 5m` or `explain entropy` shows ONE row that starts a tool.
 # ("deep-study" with a dash is accepted too: detect_mode normalises both spellings.)
-TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "check_links", "prayer", "myollama")
+TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "check_links", "check_website", "prayer", "myollama")
 
 
 _ml_command = ml_command
@@ -431,6 +431,16 @@ def tool_items(config: Config, word: str, rest: str) -> list:
         return myollama_items(config, rest)
     if word == "quotes":
         return quotes_items(config, rest)
+    if word == "check_website":  # Step 20.62: every link and image of the site, then a report in ~/check-website.md
+        section = rest.strip()
+        if section:
+            return [Item(id="ai:check_website_section", title=f"Check the website section: {section}", kind="ai", action="execute_terminal",
+                         target=_ml_command("check-website", "--section", section), complete=f"check website {section}",
+                         subtitle=f"only content/{section}; the report goes to ~/check-website.md", icon="🌐", badge="Website")]
+        return [Item(id="ai:check_website", title="Check the whole website", kind="ai", action="execute_terminal", target=_ml_command("check-website"), complete="check website",
+                     subtitle="every link and image on your Hugo server + the live home page  →  report in ~/check-website.md; changes nothing", icon="🌐", badge="Website"),
+                Item(id="info:check_website", title="Only one section: type its folder after check website", kind="prefix", action="prefix_hint", complete="check website ",
+                     subtitle="check website calculus   (a quick trial in a terminal: ml check-website --limit 10)", icon="🌐", badge="Website")]
     if word == "check_links":  # Step 20.61: your myPython content_links.py, through content_creation.py --only links
         page = rest.strip()
         if not page:
@@ -501,6 +511,7 @@ def normalize_query(query: str) -> str:
     """'create image x' and 'create-image x' become 'create_image x' (same length, so the coloured prefix stays right)."""
     query = re.sub(r"^(\s*)create[ -]image(?=\s|$)", r"\1create_image", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)check[ -]links(?=\s|$)", r"\1check_links", query, flags=re.IGNORECASE)
+    query = re.sub(r"^(\s*)check[ -]website(?=\s|$)", r"\1check_website", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)secret[ -]set(?=\s|$)", r"\1secret_set", query, flags=re.IGNORECASE)
     return re.sub(r"^(\s*)emoji[ -](add|remove)(?=\s|$)", lambda m: f"{m.group(1)}emoji_{m.group(2).lower()}", query, flags=re.IGNORECASE)  # same length: 'secret-set' = 'secret_set'
 
@@ -741,6 +752,8 @@ def _search(config: Config, query: str, limit: int | None = None, runner=default
         return [Match(i, SCORE_MODE) for i in tool_items(config, word, rest)]
     if query.strip().lower() == "create_image":
         return [Match(i, SCORE_MODE) for i in tool_items(config, "create_image", "")]
+    if query.strip().lower() == "check_website":
+        return [Match(i, SCORE_MODE) for i in tool_items(config, "check_website", "")]
     if query.strip().lower() == "check_links":
         return [Match(i, SCORE_MODE) for i in tool_items(config, "check_links", "")]
     if query.strip().lower() == "news":
@@ -1680,15 +1693,53 @@ def check_links_command(toolkit: Path, page: str = "", hide_ok: bool = False) ->
     return command
 
 
-def cmd_check_links(args, config: Config, runner=None, **_) -> int:
-    """ml check-links [PAGE]: do all the links of a page of your website work? Runs your myPython toolkit; changes nothing. Step 20.61, docs/check-links.md."""
+def hugo_toolkit(args, config: Config, need: str = "content_creation.py"):
+    """Find your myPython toolkit for check-links / check-website. Returns (toolkit, python, problem): `problem` is '' or the sentence to print."""
     toolkit = Path(args.toolkit or config.paths.get("mypython") or (Path(config.paths.get("macos", "~/macOS")) / "myPython")).expanduser()
     python = toolkit / ".venv" / "bin" / "python"
-    if not (toolkit / "content_creation.py").is_file():
-        print(f"ml check-links: {toolkit}/content_creation.py not found. Your Hugo toolkit (myPython) should be there: set paths.mypython in the settings, or use --toolkit FOLDER.", file=sys.stderr)
-        return 2
+    if not (toolkit / need).is_file():
+        return toolkit, python, f"{toolkit}/{need} not found. Your Hugo toolkit (myPython) should be there: set paths.mypython in the settings, or use --toolkit FOLDER."
     if not python.exists():
-        print(f"ml check-links: {python} not found. Build the toolkit's environment once:  cd {toolkit} && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt", file=sys.stderr)
+        return toolkit, python, f"{python} not found. Build the toolkit's environment once:  cd {toolkit} && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt"
+    return toolkit, python, ""
+
+
+def check_website_command(toolkit: Path, script: Path, options: list) -> list:
+    """The command of check-website: the toolkit's python runs mylauncher's extras/check_website.py (pure: only builds the list)."""
+    return [str(toolkit / ".venv" / "bin" / "python"), str(script), "--toolkit", str(toolkit), *options]
+
+
+def cmd_check_website(args, config: Config, runner=None, **_) -> int:
+    """ml check-website: ALL links and images of your site on your Hugo server, plus the live home page; terminal + a Markdown report. Step 20.62."""
+    toolkit, python, problem = hugo_toolkit(args, config, need="content_links.py")
+    script = Path(__file__).resolve().parent.parent / "extras" / "check_website.py"
+    if not problem and not (toolkit / "content_images.py").is_file():
+        problem = f"{toolkit}/content_images.py not found (the toolkit must have content_links.py and content_images.py)."
+    if not problem and not script.is_file():
+        problem = f"{script} not found (unzip the current mylauncher zip into ~/macOS)."
+    if problem:
+        print(f"ml check-website: {problem}", file=sys.stderr)
+        return 2
+    options = []
+    for flag, value in (("--section", args.section), ("--report", args.report), ("--online-url", args.online_url)):
+        if value:
+            options += [flag, value]
+    if args.limit:
+        options += ["--limit", str(args.limit)]
+    for flag, on in (("--show-ok", args.show_ok), ("--include-drafts", args.include_drafts), ("--no-online", args.no_online)):
+        if on:
+            options.append(flag)
+    command = check_website_command(toolkit, script, options)
+    run = runner or (lambda cmd, cwd: subprocess.run(cmd, cwd=cwd, check=False))  # not captured: progress shows live in the terminal
+    result = run(command, str(toolkit))
+    return int(getattr(result, "returncode", result) or 0)
+
+
+def cmd_check_links(args, config: Config, runner=None, **_) -> int:
+    """ml check-links [PAGE]: do all the links of a page of your website work? Runs your myPython toolkit; changes nothing. Step 20.61, docs/check-links.md."""
+    toolkit, python, problem = hugo_toolkit(args, config)
+    if problem:
+        print(f"ml check-links: {problem}", file=sys.stderr)
         return 2
     command = check_links_command(toolkit, args.page, args.hide_ok)
     print(f"(running in {toolkit}: {' '.join(command[1:])})", file=sys.stderr, flush=True)
@@ -2753,6 +2804,16 @@ def make_parser() -> argparse.ArgumentParser:
     news_p.add_argument("--summary", action="store_true", help="also print each summary")
     news_p.add_argument("--list", action="store_true", help="list the categories")
     news_p.set_defaults(func=cmd_news)
+    website_p = sub.add_parser("check-website", aliases=["check_website"], parents=[common], help="ALL links and images of your site on your Hugo server + the live home page; terminal and a Markdown report")
+    website_p.add_argument("--section", default="", help="only the pages under content/SECTION")
+    website_p.add_argument("--limit", type=int, default=0, metavar="N", help="only the first N pages (a quick trial)")
+    website_p.add_argument("--show-ok", action="store_true", help="also print the links and images that work")
+    website_p.add_argument("--include-drafts", action="store_true", help="also check pages with draft: true (default: skipped, Hugo does not serve them)")
+    website_p.add_argument("--no-online", action="store_true", help="do not check the live site")
+    website_p.add_argument("--online-url", default="", help="the live site to check (default https://justtothepoint.com)")
+    website_p.add_argument("--report", default="", help="where to write the Markdown report (default ~/check-website.md)")
+    website_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
+    website_p.set_defaults(func=cmd_check_website)
     links_p = sub.add_parser("check-links", aliases=["check_links"], parents=[common], help="do all the links of a page of your website work? (your myPython toolkit; changes nothing)")
     links_p.add_argument("page", nargs="?", default="", help="the .md page (full path, or relative to the Hugo site, with or without content/). No page = the one you edited last")
     links_p.add_argument("--hide-ok", action="store_true", help="print only the problems")

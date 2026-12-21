@@ -29,6 +29,7 @@ Meaning of every key, privacy notes (what leaves your Mac) and the "always stop 
 
 ## 4. `extras/content_creation.py` and the `.env` of `myPython`
 That script (from your `myPython` project, kept in `extras/` for reference) imports `myconfig` of **that** project, which reads **that** project's `.env`. Keys it names: `HUGO_ROOT` (your Hugo site), `HUGO_SERVER`, `MODELS_NEWCONTENT`, `AUTHOR`. In `content_quotes.py` (also yours, not in this repo): `TOPIC`, `NUMBER_QUOTES`, `FORTUNES_PATH`, `QUOTE_SOURCES`.
+`ml check-website` reads the same toolkit `.env` (`HUGO_ROOT`, `HUGO_SERVER`) through the toolkit's own `myconfig.get_settings()`; mylauncher never reads it itself.
 `ml quotes` does **not** read any of these. Their equivalents are in `myconfiguration.json`, section `quotes`: `fortunes` (= `FORTUNES_PATH`), `count` (= `NUMBER_QUOTES`), `topic` (= `TOPIC`), `site_folder` (= `HUGO_ROOT/content`). Nothing to copy by hand.
 
 ## 5. Secrets: the rules (never break them)

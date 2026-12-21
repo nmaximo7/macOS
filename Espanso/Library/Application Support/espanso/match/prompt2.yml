@@ -69,3 +69,18 @@ matches:
         Provide an alternative three questions reflection about the bible text.
         Then, write a separate, detailed AI image-generation prompt for an image that reflects the prayer’s themes and mood.
         Please don’t add text or lettering to the image.
+    - trigger: ";pyoutube"
+      replace: |
+        Edit the lyrics below as follows:
+        1. Add one description for the YouTube video description, use these lines like a guide or template:
+        Welcome to the official YouTube channel for JustToThePoint.com, founded by Dr. Máximo Núñez Alarcón, Anawim.
+        Our mission is to facilitate online prayer, divine healing, and supernatural deliverance through the power of the Holy Spirit.
+        We invite you to be a part of this global ministry. Please like, share, and subscribe to support our mission of bringing God's healing power to the world and reach more souls.
+        Please note that this channel is not affiliated with any specific religious organization or denomination.
+        🌐 Learn more and support us at: JustToThePoint.com.
+        Welcome to this guided prayer time. In a loud and busy world, God invites us to "Be still, and know that I am God" (Psalm 46:10).
+        Take a few moments today to quiet your mind, breathe deeply, and surrender your worries to Him. Use this prayer in the morning to start your day with peace, or at night to release anxiety before sleep.🙏 If this prayer blessed you, please leave a comment, like the video, and subscribe to our channel for more prayers. #BeStill #PrayerForPeace #ChristianPrayer #GuidedPrayer #AnxietyRelief #dailyprayer
+        2. Remove all bracketed style descriptions, production notes, and performance instructions.
+        3. Keep only the section labels, such as [Verse 1], [Pre-Chorus], [Chorus], [Bridge], [Breakdown], [Final Chorus], and [Outro].
+        4. Preserve every lyric exactly as written. Do not rewrite, add, or remove any lyrics.
+        [Paste lyrics here]

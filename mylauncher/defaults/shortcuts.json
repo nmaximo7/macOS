@@ -173,6 +173,14 @@
         "description_action": "Make a picture from the text of ~/document.txt (no prompt)"
       },
       {
+        "shortcut": "check website",
+        "description_action": "Check ALL links and images of the site on your Hugo server + the live home page; report in ~/check-website.md"
+      },
+      {
+        "shortcut": "check website SECTION",
+        "description_action": "Same, only the pages under content/SECTION"
+      },
+      {
         "shortcut": "check links",
         "description_action": "Check the links of the page you edited last (your Hugo toolkit; changes nothing)"
       },
