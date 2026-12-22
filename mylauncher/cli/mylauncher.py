@@ -1729,6 +1729,13 @@ def cmd_check_website(args, config: Config, runner=None, **_) -> int:
     for flag, on in (("--show-ok", args.show_ok), ("--include-drafts", args.include_drafts), ("--no-online", args.no_online)):
         if on:
             options.append(flag)
+    for flag, on in (("--no-frontmatter", getattr(args, "no_frontmatter", False)), ("--no-build", getattr(args, "no_build", False)), ("--squirrel", getattr(args, "squirrel", False))):
+        if on:
+            options.append(flag)
+    if getattr(args, "hugo", ""):
+        options += ["--hugo", args.hugo]
+    if getattr(args, "squirrel_pages", 0):
+        options += ["--squirrel-pages", str(args.squirrel_pages)]
     command = check_website_command(toolkit, script, options)
     run = runner or (lambda cmd, cwd: subprocess.run(cmd, cwd=cwd, check=False))  # not captured: progress shows live in the terminal
     result = run(command, str(toolkit))
@@ -2804,7 +2811,7 @@ def make_parser() -> argparse.ArgumentParser:
     news_p.add_argument("--summary", action="store_true", help="also print each summary")
     news_p.add_argument("--list", action="store_true", help="list the categories")
     news_p.set_defaults(func=cmd_news)
-    website_p = sub.add_parser("check-website", aliases=["check_website"], parents=[common], help="ALL links and images of your site on your Hugo server + the live home page; terminal and a Markdown report")
+    website_p = sub.add_parser("check-website", aliases=["check_website"], parents=[common], help="ALL links, images, front matter, duplicates and the Hugo build of your site + the live home page; terminal and a Markdown report")
     website_p.add_argument("--section", default="", help="only the pages under content/SECTION")
     website_p.add_argument("--limit", type=int, default=0, metavar="N", help="only the first N pages (a quick trial)")
     website_p.add_argument("--show-ok", action="store_true", help="also print the links and images that work")
@@ -2812,6 +2819,11 @@ def make_parser() -> argparse.ArgumentParser:
     website_p.add_argument("--no-online", action="store_true", help="do not check the live site")
     website_p.add_argument("--online-url", default="", help="the live site to check (default https://justtothepoint.com)")
     website_p.add_argument("--report", default="", help="where to write the Markdown report (default ~/check-website.md)")
+    website_p.add_argument("--no-frontmatter", action="store_true", help="skip the front matter and duplicated-page checks")
+    website_p.add_argument("--no-build", action="store_true", help="do not run the Hugo build")
+    website_p.add_argument("--hugo", default="", help="the hugo program (default: the one in the PATH)")
+    website_p.add_argument("--squirrel", action="store_true", help="also run the squirrelscan audit of the Hugo server (saved next to the report)")
+    website_p.add_argument("--squirrel-pages", type=int, default=0, metavar="N", help="pages squirrel may crawl (default 100)")
     website_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
     website_p.set_defaults(func=cmd_check_website)
     links_p = sub.add_parser("check-links", aliases=["check_links"], parents=[common], help="do all the links of a page of your website work? (your myPython toolkit; changes nothing)")

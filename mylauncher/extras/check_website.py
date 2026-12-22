@@ -22,6 +22,15 @@ What it does (nothing is written to your site; it only reads files and asks serv
      READY / NOT READY to upload, the problems GROUPED BY TARGET (a broken footer link is one line, not 500) and
      the pages that have them.
 
+Step 20.63 adds the checks of the CONTENT (module site_content.py), all of them read-only:
+  * the front matter of every article (keywords, language en/es, title, author, date, categories, featured_image, weight, description;
+    firstarticle optional): present, not empty, well written;
+  * duplicated pages (two files at the same address, same title, same description);
+  * `hugo` builds the whole site in a temporary folder and exits with success (whole-site runs; --no-build skips it, --hugo PATH);
+  * sitemap.xml and robots.txt of the live site;
+  * --squirrel: the squirrelscan audit (SEO, security, performance) saved as a Markdown file next to the report.
+  --no-frontmatter skips the front matter and duplicate checks.
+
 Usage (from the folder of the toolkit, with its virtualenv; `ml check-website` does that for you)
 --------------------------------------------------------------------------------------------------
     python check_website.py                       # the whole site
@@ -50,11 +59,16 @@ import datetime
 import io
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # site_content.py lives next to this file
+import site_content as SC  # noqa: E402
 
 DEFAULT_ONLINE_URL = "https://justtothepoint.com"
 DEFAULT_REPORT = "~/check-website.md"
@@ -237,6 +251,73 @@ def where_text(rel: str, where: str) -> str:
     return f"{rel} (theme: {where})" if where and where != "?" else rel
 
 
+def extras_summary_rows(run: dict) -> list:
+    """The rows of the summary table for the content checks (Step 20.63)."""
+    rows = []
+    content = run.get("content")
+    if content is None:
+        rows.append("| Front matter and duplicates | – skipped (--no-frontmatter) |")
+    else:
+        errors = sum(1 for i in content["issues"] if i[1] == "error")
+        dups = [d for d in content["duplicates"] if d[0] == "error"]
+        rows.append(f"| Front matter ({content['count']} pages) | {errors} error(s) · {len(content['issues']) - errors} warning(s) |")
+        rows.append(f"| Duplicated pages | {len(dups)} address/file error(s) · {len(content['duplicates']) - len(dups)} title/description warning(s) |")
+    build = run.get("build")
+    if build is None:
+        rows.append("| Hugo build | – not run (partial run or --no-build) |")
+    elif not build["ran"]:
+        rows.append(f"| Hugo build | – NOT CHECKED: {cell(build['note'])} |")
+    elif build["ok"]:
+        rows.append(f"| Hugo build | ✓ exit 0: {build['pages']} pages, {build['files']} files, {build['seconds']:.0f} s, {len(build['warnings'])} warning(s) |")
+    else:
+        rows.append(f"| Hugo build | ✗ FAILED (exit {build['exit']}) |")
+    if run.get("live_extra"):
+        rows.append("| Live sitemap / robots | " + " · ".join(f"{'✓' if x['ok'] else '!'} {x['path']}" + ("" if x["ok"] else f" ({cell(x['note'])})") for x in run["live_extra"]) + " |")
+    if run.get("squirrel"):
+        sq = run["squirrel"]
+        rows.append(f"| squirrelscan audit | {'✓' if sq['ok'] else '!'} {cell(sq['note'])}" + (f": `{sq['file']}`" if sq["ok"] else "") + " |")
+    return rows
+
+
+def extras_sections(run: dict) -> list:
+    """The report sections for front matter, duplicates and the Hugo build (Step 20.63)."""
+    lines = []
+    content = run.get("content")
+    if content is not None:
+        groups = SC.group_issues(content["issues"])
+        lines += [f"## Front matter problems ({len(groups)} different)", ""]
+        if groups:
+            lines += ["Required: " + ", ".join(SC.REQUIRED_FIELDS) + ". Optional: " + ", ".join(SC.OPTIONAL_FIELDS) + ". Errors block the upload, warnings do not.", "",
+                      "| | Field | Problem | Pages |", "|---|---|---|---|"]
+            for (severity, field, message), rels in groups:
+                more = f"<br>… and {len(rels) - 4} more" if len(rels) > 4 else ""
+                lines.append(f"| {'✗' if severity == 'error' else '!'} | {cell(field)} | {cell(message)} | {len(rels)}: {'<br>'.join(cell(r) for r in rels[:4])}{more} |")
+        else:
+            lines.append("None. ✓")
+        lines += ["", f"## Duplicated pages ({len(content['duplicates'])})", ""]
+        if content["duplicates"]:
+            lines += ["| | Kind | Value | Files |", "|---|---|---|---|"]
+            for severity, kind, value, rels in content["duplicates"]:
+                lines.append(f"| {'✗' if severity == 'error' else '!'} | {kind} | {cell(value[:80])} | {'<br>'.join(cell(r) for r in rels[:5])}{'<br>…' if len(rels) > 5 else ''} |")
+        else:
+            lines.append("None. ✓")
+        lines.append("")
+    build = run.get("build")
+    if build is not None:
+        lines += ["## Hugo build", ""]
+        if not build["ran"]:
+            lines += [build["note"], ""]
+        else:
+            lines += [f"{'✓ success' if build['ok'] else '✗ FAILED'}: exit code {build['exit']}, {build['pages']} pages and {build['files']} files written, {build['seconds']:.0f} s"
+                      + (f", `{build['version']}`" if build["version"] else "") + ". (Built in a temporary folder that was deleted.)", ""]
+            lines += [f"* ✗ {cell(e)}" for e in build["errors"][:20]] + [f"* ✗ not built: {name}" for sev, name in build["missing"] if sev == "error"]
+            lines += [f"* ! not built: {name}" for sev, name in build["missing"] if sev != "error"] + [f"* ! {cell(w)}" for w in build["warnings"][:20]]
+            if len(build["warnings"]) > 20:
+                lines.append(f"* … and {len(build['warnings']) - 20} more warnings")
+            lines.append("")
+    return lines
+
+
 def render_report(run: dict) -> str:
     """The Markdown report from the `run` dictionary (see check_site)."""
     pages = run["pages"]
@@ -278,8 +359,8 @@ def render_report(run: dict) -> str:
         f"| Links | {totals['links_ok']} work · **{totals['links_broken']} broken** · {totals['links_unsure']} cannot be verified |",
         f"| Images | {totals['images_ok']} work · **{totals['images_broken']} broken** · {totals['images_unsure']} cannot be verified · {totals['images_notes']} with a remark |",
         f"| Checks that could not run | {len(crashed)} |",
-        "",
     ]
+    lines += extras_summary_rows(run) + [""]
     if not run["server_ok"]:
         lines += ["## The Hugo server does not answer", "", "No page was checked. Start it (`hugo server --bind 0.0.0.0` on the machine that serves the site, or your `start_remote_webserver`), then run again.", ""]
     if online is not None and not online["ok"]:
@@ -309,6 +390,7 @@ def render_report(run: dict) -> str:
         for text, rels in sorted(notes.items(), key=lambda pair: -len(pair[1])):
             lines.append(f"| {cell(text)} | {len(rels)}: {cell(', '.join(rels[:3]))} |")
         lines.append("")
+    lines += extras_sections(run)
     if crashed:
         lines += ["## Checks that could not run", "", "| Page | What happened |", "|---|---|"] + [f"| {cell(p['rel'])} | {cell(p['error'])} |" for p in crashed] + [""]
     problem_pages = [p for p in pages if p.get("bad_links") or p.get("bad_images")]
@@ -326,7 +408,7 @@ def render_report(run: dict) -> str:
         "2. Run again on the pages you touched: `ml check-website --section calculus` (or `ml check-links PAGE`).",
         "3. When this report says **READY to upload**, upload; then run the live-site check again.",
         "",
-        "*Made by `check_website.py` (mylauncher, Step 20.62). The links and images are judged by your toolkit's `content_links.py` and `content_images.py`.*",
+        "*Made by `check_website.py` (mylauncher, Step 20.63). The links and images are judged by your toolkit's `content_links.py` and `content_images.py`.*",
         "",
     ]
     return "\n".join(lines)
@@ -442,11 +524,12 @@ def show_page(screen: Screen, number: int, total: int, result: dict, show_ok: bo
 
 
 def check_site(settings_root: Path, server: str, pages: list, drafts: list, total_pages: int, check_links, check_images, *, online_url: str, show_ok: bool,
-               screen: Screen, fetcher=fetch, scope: str = "") -> dict:
+               screen: Screen, fetcher=fetch, scope: str = "", options: dict | None = None) -> dict:
     """The whole run. Returns the `run` dict (see render_report). Ctrl+C stops the loop and keeps what was done."""
     started_at = time.monotonic()
     run = {"started": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "duration": 0.0, "server": server, "root": str(settings_root), "pages": [], "drafts": [rel(d, settings_root) for d in drafts],
-           "total_pages": total_pages, "server_ok": False, "server_error": "", "online": None, "interrupted": False, "totals": {}, "ready": False, "scope": scope}
+           "total_pages": total_pages, "server_ok": False, "server_error": "", "online": None, "interrupted": False, "totals": {}, "ready": False, "scope": scope, "content": None, "build": None, "live_extra": None, "squirrel": None}
+    options = options or {}
     screen.say(f"Hugo server {server} ...", "1")
     got = fetcher(server + "/")
     if got["error"] and not got["status"]:
@@ -465,6 +548,7 @@ def check_site(settings_root: Path, server: str, pages: list, drafts: list, tota
             screen.say(f"  ✓ up: HTTP {run['online']['status']}, {run['online']['seconds']:.1f} s, title “{run['online']['title']}”", "32")
         else:
             screen.say(f"  ✗ {'; '.join(run['online']['problems'])}", "31")
+    run_extras(run, screen, pages, options, online_url, fetcher, settings_root)
     if run["server_ok"]:
         screen.say(f"\n{len(pages)} page(s) to check" + (f"  ({len(drafts)} draft(s) skipped)" if drafts else ""), "1")
         try:
@@ -478,9 +562,67 @@ def check_site(settings_root: Path, server: str, pages: list, drafts: list, tota
     run["totals"] = totals_of(run["pages"])
     t = run["totals"]
     run["ready"] = bool(run["server_ok"] and run["pages"] and not run["interrupted"] and t["links_broken"] == 0 and t["images_broken"] == 0
-                        and not any(p["error"] for p in run["pages"]) and (run["online"] is None or run["online"]["ok"]) and len(run["pages"]) == len(pages))
+                        and not any(p["error"] for p in run["pages"]) and (run["online"] is None or run["online"]["ok"]) and len(run["pages"]) == len(pages)
+                        and not extras_blocking(run))
     run["duration"] = time.monotonic() - started_at
     return run
+
+
+def run_extras(run: dict, screen: Screen, pages: list, options: dict, online_url: str, fetcher, root: Path) -> None:
+    """The content checks of Step 20.63: front matter + duplicates, the Hugo build, sitemap/robots of the live site, squirrelscan. Fills run[...] and prints."""
+    content = Path(root) / "content"
+    if options.get("frontmatter", True):
+        screen.say("\nFront matter and duplicated pages ...", "1")
+        checked = {rel(p, root) for p in pages}
+        scan = SC.scan_content(options.get("all_pages") or pages, content)
+        scan["issues"] = [i for i in scan["issues"] if i[0] in checked]
+        if run["scope"]:
+            scan["duplicates"] = [d for d in scan["duplicates"] if checked.intersection(d[3])]
+        scan["count"] = len(checked)
+        run["content"] = scan
+        errors = sum(1 for i in scan["issues"] if i[1] == "error")
+        warnings = len(scan["issues"]) - errors
+        dups = [d for d in scan["duplicates"] if d[0] == "error"]
+        screen.say(f"  {'✗' if errors or dups else '✓'} {scan['count']} page(s): {errors} front matter error(s), {warnings} warning(s); {len(dups)} duplicated address(es)/file(s), "
+                   f"{len(scan['duplicates']) - len(dups)} duplicated title(s)/description(s)", "31" if errors or dups else "32")
+        for (severity, field, message), rels in SC.group_issues(scan["issues"])[:15]:
+            screen.say(f"      {'✗' if severity == 'error' else '!'} {field}: {message}  ({len(rels)} page(s), e.g. {rels[0]})", "31" if severity == "error" else "33")
+        for severity, kind, value, rels in scan["duplicates"][:10]:
+            screen.say(f"      {'✗' if severity == 'error' else '!'} duplicated {kind}: {value[:60]}  ({', '.join(rels[:3])})", "31" if severity == "error" else "33")
+        if len(SC.group_issues(scan["issues"])) > 15:
+            screen.say("      ... the rest is in the report")
+    if options.get("build", True):
+        if run["scope"]:
+            screen.say("\nHugo build: skipped in a partial run (--section / --limit). Run the whole site to build.", "33")
+        else:
+            screen.say("\nHugo build (in a temporary folder; it can take a while) ...", "1")
+            run["build"] = SC.run_hugo_build(root, options.get("hugo") or "hugo", runner=options.get("runner") or subprocess.run, which=options.get("which") or shutil.which)
+            build = run["build"]
+            if not build["ran"]:
+                screen.say(f"  – {build['note']}", "33")
+            elif build["ok"]:
+                screen.say(f"  ✓ built {build['pages']} page(s), {build['files']} file(s) in {build['seconds']:.0f} s ({len(build['warnings'])} warning(s))", "32")
+            else:
+                screen.say(f"  ✗ the build FAILED (exit {build['exit']}): {(build['errors'] or ['see the report'])[0]}", "31")
+    if online_url and options.get("frontmatter", True):
+        run["live_extra"] = SC.check_live_extras(online_url, fetcher)
+        screen.say("Live site extras: " + "  ".join(f"{'✓' if x['ok'] else '!'} {x['path']}" + ("" if x["ok"] else f" ({x['note']})") for x in run["live_extra"]),
+                   "32" if all(x["ok"] for x in run["live_extra"]) else "33")
+    if options.get("squirrel"):
+        screen.say("\nsquirrelscan audit of the Hugo server (it can take several minutes) ...", "1")
+        target = Path(options.get("report") or DEFAULT_REPORT).expanduser()
+        run["squirrel"] = SC.run_squirrel(run["server"], target.with_name(target.stem + "-squirrel.md"), int(options.get("squirrel_pages") or 100),
+                                          runner=options.get("runner") or subprocess.run, which=options.get("which") or shutil.which)
+        sq = run["squirrel"]
+        screen.say(f"  {'✓' if sq['ok'] else '!'} {sq['note']}" + (f" → {sq['file']}" if sq["ok"] else ""), "32" if sq["ok"] else "33")
+
+
+def extras_blocking(run: dict) -> bool:
+    """True when a content check found something that blocks the upload: a front matter error, a duplicated address/file, a failed Hugo build."""
+    content, build = run.get("content"), run.get("build")
+    if content and (any(i[1] == "error" for i in content["issues"]) or any(d[0] == "error" for d in content["duplicates"])):
+        return True
+    return bool(build and build["ran"] and not build["ok"])
 
 
 def rel(path: Path, root: Path) -> str:
@@ -501,6 +643,12 @@ def print_summary(screen: Screen, run: dict, report: Path) -> None:
     screen.say(f"images        : {t['images_ok']} work · {t['images_broken']} broken · {t['images_unsure']} cannot be verified · {t['images_notes']} remarks")
     if run["online"] is not None:
         screen.say(f"live site     : {'up' if run['online']['ok'] else 'PROBLEM: ' + '; '.join(run['online']['problems'])}")
+    if run.get("content"):
+        errors = sum(1 for i in run["content"]["issues"] if i[1] == "error")
+        screen.say(f"front matter  : {errors} error(s), {len(run['content']['issues']) - errors} warning(s) · duplicates: {len(run['content']['duplicates'])}")
+    if run.get("build"):
+        b = run["build"]
+        screen.say("hugo build    : " + ("not checked (hugo not found)" if not b["ran"] else f"OK, {b['pages']} pages" if b["ok"] else "FAILED"))
     crashed = sum(1 for p in run["pages"] if p["error"])
     if crashed:
         screen.say(f"could not run : {crashed} page(s)", "31")
@@ -524,12 +672,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-online", action="store_true", help="do not check the live site")
     parser.add_argument("--online-url", default=DEFAULT_ONLINE_URL, help=f"the live site to check (default {DEFAULT_ONLINE_URL})")
     parser.add_argument("--report", default=DEFAULT_REPORT, help=f"where to write the Markdown report (default {DEFAULT_REPORT})")
+    parser.add_argument("--no-frontmatter", action="store_true", help="skip the front matter and duplicated-page checks")
+    parser.add_argument("--no-build", action="store_true", help="do not run the Hugo build")
+    parser.add_argument("--hugo", default="", help="the hugo program (default: hugo found in the PATH)")
+    parser.add_argument("--squirrel", action="store_true", help="also run the squirrelscan audit of the Hugo server (saved next to the report)")
+    parser.add_argument("--squirrel-pages", type=int, default=100, metavar="N", help="pages squirrel may crawl (default 100)")
     parser.add_argument("--server", default="", help="override HUGO_SERVER")
     parser.add_argument("--root", default="", help="override HUGO_ROOT")
     return parser
 
 
-def main(argv=None, screen=None, fetcher=fetch) -> int:
+def main(argv=None, screen=None, fetcher=fetch, runner=None, which=None) -> int:
     """Run the whole check. Returns the exit code (0 READY, 1 NOT READY, 2 cannot start, 130 interrupted)."""
     args = build_parser().parse_args(argv)
     screen = screen or Screen()
@@ -562,8 +715,11 @@ def main(argv=None, screen=None, fetcher=fetch) -> int:
     if not pages:
         screen.say(f"check_website: no page found under {content}" + (f" for the section {args.section!r}" if args.section else "") + ".", "31")
         return 2
-    run = check_site(root, server, pages, drafts, total, check_links, check_images, online_url="" if args.no_online else args.online_url, show_ok=args.show_ok, screen=screen, fetcher=fetcher, scope=scope)
     report = Path(args.report).expanduser()
+    options = {"frontmatter": not args.no_frontmatter, "build": not args.no_build, "hugo": args.hugo, "squirrel": args.squirrel, "squirrel_pages": args.squirrel_pages,
+               "report": str(report), "runner": runner, "which": which, "all_pages": find_pages(content, "", False)[0]}
+    run = check_site(root, server, pages, drafts, total, check_links, check_images, online_url="" if args.no_online else args.online_url, show_ok=args.show_ok, screen=screen, fetcher=fetcher,
+                     scope=scope, options=options)
     try:
         report.parent.mkdir(parents=True, exist_ok=True)
         report.write_text(render_report(run), encoding="utf-8")

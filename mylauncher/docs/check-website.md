@@ -1,11 +1,23 @@
 # check-website.md — are ALL links and images of my site working, before I upload? (Step 20.62)
 
-Written for a novice. Version: mylauncher 0.19.65 (Step 20.62). Code: `extras/check_website.py` and `cmd_check_website` in `cli/mylauncher.py`.
+Written for a novice. Version: mylauncher 0.19.66 (Step 20.63). Code: `extras/check_website.py`, `extras/site_content.py` and `cmd_check_website` in `cli/mylauncher.py`.
 
 ## What it does
 **What:** checks every page of your Hugo site on your local server (the `HUGO_SERVER` of your toolkit `.env`, e.g. 192.168.1.46:1313): all links and all images, using your own `content_links.py` and `content_images.py`. Then it makes ONE request to https://justtothepoint.com (is the live home page up?).
 **Why:** so you know it is safe to upload. Everything is local, so there are no pauses between pages.
 **Changes nothing** on your site. It writes only the report.
+
+## What is checked (Step 20.63)
+| Check | Blocks the upload? |
+|---|---|
+| every link and image of every page (your toolkit) | yes, if broken |
+| front matter of every article: keywords, language (en/es), title, author, date (YYYY-MM-DD), categories (list), featured_image, weight (number), description present and well written; firstarticle optional | yes, if missing/empty/badly written |
+| two files at the same address (or names differing only in case) | yes |
+| same title / same description on two pages; long title; short or long description; future date (Hugo will not build it) | no (warning) |
+| `hugo` builds the whole site (temporary folder, deleted afterwards) and exits with 0, no ERROR lines | yes, if it fails. If `hugo` is not installed on this computer the report says NOT CHECKED (`brew install hugo`) |
+| live home page, and sitemap.xml and robots.txt of the live site | home page yes; sitemap/robots no |
+| `--squirrel`: squirrelscan audit (SEO, security, performance) saved as `~/check-website-squirrel.md` | no (information) |
+Partial runs (`--section`, `--limit`) never build and never say READY.
 
 ## 1. Quick trial (10 pages)
 **Do:** `ml check-website --limit 10`
@@ -27,11 +39,19 @@ Written for a novice. Version: mylauncher 0.19.65 (Step 20.62). Code: `extras/ch
 | `--online-url URL` | another live address |
 | `--report FILE` | another report file |
 | `--toolkit FOLDER` | another toolkit folder |
+| `--no-frontmatter` | skip the front matter and duplicate checks |
+| `--no-build` | do not run the Hugo build |
+| `--hugo PATH` | the hugo program, if it is not in the PATH |
+| `--squirrel` / `--squirrel-pages N` | also run squirrelscan on the Hugo server (default 100 pages) |
 
 ## The report
 Verdict, summary table, broken links and images (the same broken target on many pages = one row with all places; a broken menu/footer link is one fix), links that cannot be verified (other sites that refuse robots: they do not block the upload), image remarks (no alt text, large file), checks that could not run, drafts, what to do next.
 
+## squirrelscan: what it is good for
+It audits SEO, performance, security headers and accessibility of a site by crawling it. Use it on the LIVE site after uploading (`squirrel audit https://justtothepoint.com --max-pages 1000`), or here with `--squirrel` on your Hugo server. Some of what it finds lives in the nginx configuration, not in Hugo: missing Content-Security-Policy, HSTS and X-Frame-Options headers, no cache headers, `site.webmanifest` served without a Content-Type.
+
 ## Honest limits
+* Never run against your real site, real hugo or real squirrel; the tests use fakes.
 * Never run against your real toolkit: I have not seen `content_urls.py`. The report reads your toolkit's printed lines by pattern; if a count cannot be read, the report says so.
 * Links to other websites still go to the internet, once per page, so a few `!` (403/429) are normal.
 * Exit codes: 0 ready, 1 not ready, 2 wrong use, 130 Ctrl+C (the partial report is still written).

@@ -69,6 +69,21 @@ def {func}(page, show_ok=True, include_theme=True):
 '''
 
 
+VALID_FRONT = """---
+keywords: one, two, three, four
+language: en
+title: "{title}"
+author: Test Author
+date: "2020-01-02"
+categories:
+- "maths"
+featured_image: /images/a.jpg
+weight: 100
+description: {description}
+---
+"""
+
+
 def ok_fetch(url, *_a, **_k):
     """A fake fetcher: every url answers 200 with a real-looking home page."""
     return {"status": 200, "final_url": url, "content_type": "text/html; charset=utf-8", "body": b"<html><head><title>Just to the point</title></head><body>" + b"x" * 900 + b"</body></html>",
@@ -109,14 +124,16 @@ class Base(unittest.TestCase):
         """Write a page of the fake site and return its path."""
         path = self.root / "content" / rel
         path.parent.mkdir(parents=True, exist_ok=True)
+        if not text.startswith("---"):
+            text = VALID_FRONT.format(title=f"Title of {rel}", description=f"A long enough description of the page {rel}, written for the tests only.") + text
         path.write_text(text)
         return path
 
-    def run_main(self, *argv, fetcher=ok_fetch):
-        """Run the script's main() with the fake toolkit; returns (exit code, terminal text, report text or '')."""
+    def run_main(self, *argv, fetcher=ok_fetch, runner=None, which=None):
+        """Run the script's main() with the fake toolkit; returns (exit code, terminal text, report text or ''). Hugo and squirrel are never really started."""
         out = io.StringIO()
         report = self.tmp / "report.md"
-        code = C.main(["--toolkit", str(self.toolkit), "--report", str(report), *argv], screen=C.Screen(out), fetcher=fetcher)
+        code = C.main(["--toolkit", str(self.toolkit), "--report", str(report), *argv], screen=C.Screen(out), fetcher=fetcher, runner=runner, which=which or (lambda name: None))
         return code, out.getvalue(), report.read_text() if report.exists() else ""
 
 
@@ -172,6 +189,213 @@ class Pure(unittest.TestCase):
         groups = C.group_problems(pages, "links", "✗")
         self.assertEqual(len(groups), 1)
         self.assertEqual([C.where_text(r, w) for r, w in groups[0][1]], ["a.md (theme: nav)", "b.md:3"])
+
+
+class FrontMatter(unittest.TestCase):
+    """Step 20.63: the front matter rules of site_content.py."""
+
+    TODAY = __import__("datetime").date(2026, 12, 21)
+
+    def problems(self, text):
+        """The (severity, field) pairs found in a page text."""
+        import site_content as SC
+        return [(s, f) for s, f, _ in SC.check_frontmatter(text, self.TODAY)]
+
+    def good(self, **changes):
+        """A valid page text; `changes` replace whole lines: field=None removes the field, field='text' replaces its line."""
+        lines = VALID_FRONT.format(title="T", description="d" * 120).splitlines()
+        out = []
+        for line in lines:
+            key = line.split(":")[0]
+            if key in changes:
+                if changes[key] is not None:
+                    out.append(f"{key}: {changes[key]}")
+            else:
+                out.append(line)
+        return "\n".join(out) + "\nbody\n"
+
+    def test_a_complete_page_has_no_problem_and_firstarticle_is_optional(self):
+        """Checks: all required fields present = nothing reported; adding the optional firstarticle changes nothing."""
+        self.assertEqual(self.problems(self.good()), [])
+        self.assertEqual(self.problems(self.good().replace("weight: 100", "weight: 100\nfirstarticle: true")), [])
+
+    def test_every_required_field_is_reported_when_missing_or_empty(self):
+        """Checks: removing each of the nine required fields, one at a time, gives exactly one error for it; an empty value too."""
+        import site_content as SC
+        for field in SC.REQUIRED_FIELDS:
+            self.assertIn(("error", field), self.problems(self.good(**{field: None})), field)
+        self.assertIn(("error", "author"), self.problems(self.good(author='""')))
+        self.assertIn(("error", "title"), self.problems(self.good(title="")))
+
+    def test_values_are_judged(self):
+        """Checks: language other than en/es, a bad or impossible date, a weight that is not a number, a tiny description are reported; es is fine."""
+        self.assertEqual(self.problems(self.good(language="es")), [])
+        self.assertIn(("error", "language"), self.problems(self.good(language="fr")))
+        self.assertIn(("error", "date"), self.problems(self.good(date="21/12/2026")))
+        self.assertIn(("error", "date"), self.problems(self.good(date='"2026-02-30"')))
+        self.assertIn(("error", "weight"), self.problems(self.good(weight="heavy")))
+        self.assertIn(("warning", "description"), self.problems(self.good(description="short")))
+        self.assertIn(("warning", "title"), self.problems(self.good(title="x" * 90)))
+        self.assertIn(("warning", "keywords"), self.problems(self.good(keywords="only, two")))
+
+    def test_future_date_is_a_warning(self):
+        """Checks: a date after today is a warning (Hugo will not build it), not an error."""
+        self.assertEqual([p for p in self.problems(self.good(date='"2030-01-01"')) if p[1] == "date"], [("warning", "date")])
+
+    def test_yaml_mistakes(self):
+        """Checks: no front matter, never closed, TOML, a repeated key, an unclosed quote and a tab each give an error."""
+        self.assertEqual(self.problems("just text"), [("error", "front matter")])
+        self.assertEqual(self.problems("---\ntitle: x\nbody"), [("error", "front matter")])
+        self.assertEqual(self.problems('+++\ntitle = "x"\n+++\n'), [("error", "front matter")])
+        self.assertIn(("error", "title"), self.problems(self.good().replace("language: en", 'title: "again"')))
+        self.assertIn(("error", "title"), self.problems(self.good(title='"never closed')))
+        self.assertIn(("error", "yaml"), self.problems(self.good().replace("keywords:", "\tkeywords:")))
+        self.assertIn(("error", "yaml"), self.problems(self.good().replace("language: en", "language en")))
+
+    def test_categories_as_a_flow_list_and_multiline_description(self):
+        """Checks: categories: [a, b] works as a list; a description written with > over several lines counts as present."""
+        self.assertEqual(self.problems(self.good().replace('categories:\n- "maths"', 'categories: ["a", "b"]')), [])
+        folded = self.good(description=">").replace("description: >", "description: >\n  " + "word " * 20 + "\n  " + "more " * 5)
+        self.assertEqual([p for p in self.problems(folded) if p[1] == "description"], [])
+
+
+class Duplicates(unittest.TestCase):
+    """Step 20.63: duplicated pages."""
+
+    def test_url_path_rules(self):
+        """Checks: _index and index lose their name, slug replaces the last part, url: wins, spaces and capitals are normalised."""
+        import site_content as SC
+        self.assertEqual(SC.url_path("calculus/x.md", {}), "/calculus/x/")
+        self.assertEqual(SC.url_path("calculus/_index.md", {}), "/calculus/")
+        self.assertEqual(SC.url_path("_index.md", {}), "/")
+        self.assertEqual(SC.url_path("a/B C.md", {}), "/a/b-c/")
+        self.assertEqual(SC.url_path("a/x.md", {"slug": "other"}), "/a/other/")
+        self.assertEqual(SC.url_path("a/x.md", {"url": "/fixed/"}), "/fixed/")
+
+    def test_duplicates_are_found(self):
+        """Checks: same address = error, same title/description = warning, names that differ only in case = error; different pages = nothing."""
+        import site_content as SC
+        pages = [{"rel": "a/x.md", "url": "/a/x/", "title": "Same", "description": "d1"}, {"rel": "b/y.md", "url": "/a/x/", "title": "same", "description": "d1"},
+                 {"rel": "c/z.md", "url": "/c/z/", "title": "Other", "description": "d2"}, {"rel": "c/Z.md", "url": "/c/z2/", "title": "Third", "description": "d3"}]
+        found = [(s, k) for s, k, _, _ in SC.find_duplicates(pages)]
+        self.assertEqual(sorted(found), [("error", "address"), ("error", "file"), ("warning", "description"), ("warning", "title")])
+        self.assertEqual(SC.find_duplicates(pages[2:3]), [])
+
+    def test_two_files_with_one_address_block_the_upload(self):
+        """Checks: a run where `a.md` has slug: b and `b.md` exists = duplicated address, NOT READY, listed in the report."""
+        base = Base("setUp")
+        base.setUp()
+        try:
+            base.page("b.md")
+            base.page("a.md", VALID_FRONT.format(title="Other", description="A different but long enough description for the page, written for the tests only.").replace("---\n", "---\nslug: b\n", 1))
+            code, out, report = base.run_main()
+            self.assertEqual(code, 1, out)
+            self.assertIn("## Duplicated pages (1)", report)
+            self.assertIn("address", report)
+        finally:
+            base.tearDown()
+
+
+class Extras(Base):
+    """Step 20.63: the content checks inside a whole run, with fake hugo / squirrel."""
+
+    def hugo_runner(self, exit_code=0, stdout="", write=True, calls=None):
+        """A fake subprocess.run: `hugo version` answers a line, the build writes index.html/sitemap.xml/404.html into --destination when `write`."""
+        def run(command, **kwargs):
+            """Pretend to be hugo (or squirrel)."""
+            if calls is not None:
+                calls.append(command)
+            if command[1:2] == ["version"]:
+                return types.SimpleNamespace(returncode=0, stdout="hugo v0.172.2 fake\n", stderr="")
+            if "--destination" in command and write:
+                public = Path(command[command.index("--destination") + 1])
+                public.mkdir(parents=True)
+                for name in ("index.html", "sitemap.xml", "404.html", "a/index.html"):
+                    (public / name).parent.mkdir(parents=True, exist_ok=True)
+                    (public / name).write_text("x")
+            if command[1:2] == ["audit"]:
+                Path(command[command.index("--output") + 1]).write_text("# squirrel")
+            return types.SimpleNamespace(returncode=exit_code, stdout=stdout, stderr="")
+        return run
+
+    def test_front_matter_errors_block_and_are_grouped(self):
+        """Checks: the same missing field on two pages is ONE row listing both; exit 1; the terminal shows it."""
+        self.page("a.md", "---\ntitle: A\n---\nbody")
+        self.page("b.md", "---\ntitle: B\n---\nbody")
+        code, out, report = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("front matter error(s)", out)
+        row = [line for line in report.splitlines() if "'keywords' is missing" in line][0]
+        self.assertIn("| 2: a.md<br>b.md |", row)
+        code, out, report = self.run_main("--no-frontmatter")
+        self.assertEqual(code, 0, out)
+        self.assertIn("skipped (--no-frontmatter)", report)
+
+    def test_a_good_hugo_build_is_reported_and_cleaned_up(self):
+        """Checks: exit 0 + files built = ✓ in the report, hugo got --source and a temporary --destination that is deleted, and READY."""
+        self.page("a.md")
+        calls = []
+        code, out, report = self.run_main(runner=self.hugo_runner(calls=calls), which=lambda name: "/usr/bin/hugo")
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ exit 0: 2 pages", report)
+        build = [c for c in calls if "--destination" in c][0]
+        self.assertEqual(build[build.index("--source") + 1], str(self.root))
+        self.assertFalse(Path(build[build.index("--destination") + 1]).exists())
+        self.assertIn("hugo v0.172.2", report)
+
+    def test_a_failed_hugo_build_blocks_the_upload(self):
+        """Checks: exit 1 with an ERROR line = NOT READY, the error text is in the report."""
+        self.page("a.md")
+        code, out, report = self.run_main(runner=self.hugo_runner(exit_code=1, stdout="ERROR render of page failed: template x\nWARN deprecated y\n", write=False), which=lambda name: "/usr/bin/hugo")
+        self.assertEqual(code, 1)
+        self.assertIn("✗ FAILED", report)
+        self.assertIn("render of page failed", report)
+        self.assertIn("deprecated y", report)
+
+    def test_no_hugo_installed_is_said_not_hidden(self):
+        """Checks: hugo missing = the report says NOT CHECKED (and does not block); --no-build says 'not run'; a partial run does not build."""
+        self.page("a.md")
+        self.page("b.md")
+        code, out, report = self.run_main()
+        self.assertEqual(code, 0)
+        self.assertIn("NOT CHECKED", report)
+        self.assertIn("brew install hugo", report)
+        _, _, report = self.run_main("--no-build")
+        self.assertIn("not run (partial run or --no-build)", report)
+        _, out, _ = self.run_main("--limit", "1", runner=self.hugo_runner(), which=lambda name: "/usr/bin/hugo")
+        self.assertIn("skipped in a partial run", out)
+
+    def test_live_sitemap_and_robots(self):
+        """Checks: a missing sitemap on the live site is a warning (exit 0) and is shown; present ones show ✓."""
+        self.page("a.md")
+
+        def fetch(url, *a, **k):
+            """sitemap.xml answers 404, robots.txt answers a real file, the rest are pages."""
+            if url.endswith("/sitemap.xml"):
+                return dict(ok_fetch(url), status=404, body=b"", error="HTTP 404")
+            if url.endswith("/robots.txt"):
+                return dict(ok_fetch(url), body=b"User-agent: *\nAllow: /\n", content_type="text/plain")
+            return ok_fetch(url)
+
+        code, out, report = self.run_main(fetcher=fetch)
+        self.assertEqual(code, 0, out)
+        self.assertIn("! /sitemap.xml (HTTP 404)", report)
+        self.assertIn("✓ /robots.txt", report)
+
+    def test_squirrel_only_runs_when_asked(self):
+        """Checks: without --squirrel nothing is started; with it the audit command targets the Hugo server and the report file is named next to ours; missing squirrel is said."""
+        self.page("a.md")
+        calls = []
+        self.run_main("--no-build", runner=self.hugo_runner(calls=calls), which=lambda name: "/usr/bin/" + name)
+        self.assertEqual([c for c in calls if c[1:2] == ["audit"]], [])
+        code, out, report = self.run_main("--no-build", "--squirrel", "--squirrel-pages", "7", runner=self.hugo_runner(calls=calls), which=lambda name: "/usr/bin/" + name)
+        audit = [c for c in calls if c[1:2] == ["audit"]][0]
+        self.assertEqual(audit[2], "http://192.168.1.46:1313")
+        self.assertEqual(audit[audit.index("--max-pages") + 1], "7")
+        self.assertIn("report-squirrel.md", report)
+        self.assertEqual(code, 0)
+        _, _, report = self.run_main("--no-build", "--squirrel")
+        self.assertIn("squirrel is not installed", report)
 
 
 class Online(unittest.TestCase):
@@ -397,6 +621,9 @@ class Command(unittest.TestCase):
         self.assertTrue(command[1].endswith("extras/check_website.py"))
         self.assertEqual(command[2:], ["--toolkit", str(self.toolkit)])
         self.assertEqual(cwd, str(self.toolkit))
+        M.cmd_check_website(self.args(no_frontmatter=True, no_build=True, hugo="/opt/hugo", squirrel=True, squirrel_pages=9), self.config, runner=runner)
+        self.assertEqual(seen[-1][0][4:], ["--no-frontmatter", "--no-build", "--squirrel", "--hugo", "/opt/hugo", "--squirrel-pages", "9"])
+        seen.pop()
         M.cmd_check_website(self.args(section="calculus", limit=5, show_ok=True, include_drafts=True, no_online=True, report="/r.md", online_url="https://x.org"), self.config, runner=runner)
         options = seen[1][0][4:]
         self.assertEqual(options, ["--section", "calculus", "--report", "/r.md", "--online-url", "https://x.org", "--limit", "5", "--show-ok", "--include-drafts", "--no-online"])

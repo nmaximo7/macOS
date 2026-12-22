@@ -61,7 +61,7 @@ Every word, what it does, a first example and where it is explained. `help <word
 | `news` | headlines from your RSS feeds | `news technology` | 4.11 |
 | `explain`, `deep_study`, `describe_image` | local AI (Ollama) | `explain recursion` | 4.12 |
 | `explain_openrouter`, `deep_study_openrouter`, `describe_image_openrouter` | the same, answered by OpenRouter | `explain_openrouter recursion` | 4.12 |
-| `check website` | check ALL links and images of the whole site and the live home page; report in ~/check-website.md (`check website SECTION` = one folder) | `check website calculus` | check-website.md |
+| `check website` | check ALL links, images, front matter, duplicates and the Hugo build of the whole site and the live home page; report in ~/check-website.md (`check website SECTION` = one folder) | `check website calculus` | check-website.md |
 | `check links` | check the links of a page of your website (no page = the one edited last) | `check links calculus/x.md` | check-links.md |
 | `create image` | make a picture (mflux): from ~/document.txt, or from a prompt | `create image a red fox` | 4.12 |
 | `copy_image_topic` | copy the pictures about a topic | `copy_image_topic religious` | 4.12 |

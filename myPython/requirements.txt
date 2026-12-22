@@ -31,7 +31,7 @@ curl-cffi==0.17.1
     # via yfinance
 feedparser==6.0.14
     # via -r requirements.in
-feedparser-sgmllib==2.1.0
+feedparser-sgmllib==2.2.0
     # via feedparser
 filelock==4.7.0
     # via huggingface-hub
