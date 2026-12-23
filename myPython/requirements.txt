@@ -84,7 +84,7 @@ packaging==26.4
     # via huggingface-hub
 pandas==3.1.2
     # via yfinance
-peewee==4.5.3
+peewee==4.5.4
     # via yfinance
 platformdirs==4.16.0
     # via yfinance
@@ -98,7 +98,7 @@ pydantic==2.14.4
     # via ollama
 pydantic-core==2.50.5
     # via pydantic
-pygments==2.21.0
+pygments==2.21.1
     # via rich
 python-dateutil==4.0.0
     # via pandas
