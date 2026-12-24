@@ -114,10 +114,7 @@
   },
   "myollama": {
     "document": "~/document.txt",
-    "files": [
-      "prompt.yml",
-      "prompt2.yml"
-    ],
+    "files": ["prompt.yml", "prompt2.yml"],
     "response": "~/document.txt",
     "model": "",
     "num_ctx": 0
@@ -127,17 +124,7 @@
     "columns": 0,
     "screen_percent": 94,
     "float": true,
-    "workspace_apps": {
-      "T": "Ghostty",
-      "O": "Obsidian",
-      "Z": "Zen",
-      "C": "VSCode",
-      "D": "Deskflow",
-      "F": "Finder",
-      "G": "Gemini",
-      "S": "Safari",
-      "V": "OpenClaw"
-    }
+    "workspace_apps": {"T": "Ghostty", "O": "Obsidian", "Z": "Zen", "C": "VSCode", "D": "Deskflow", "F": "Finder", "G": "Gemini", "S": "Safari", "V": "OpenClaw"}
   },
   "docker": {
     "word": "docker",
@@ -189,7 +176,7 @@
       {
         "app": "keepassxc",
         "key": "keypasswd",
-        "database": "{paths.keepassxc_database}"
+        "database": "/Users/nmaximo7/macOS/KeePassXC/Documents/Passwords/passwords.kdbx"
       },
       {
         "app": "Passwords",

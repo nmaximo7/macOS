@@ -701,6 +701,10 @@ from bytes; change **one byte of any file** and it changes completely. `fingerpr
 **sorted** order, essential so every Mac computes the same number) and keeps the first 8 hex characters. Two Macs with the same fingerprint have the same
 code, which is how a half-copied zip (old `cli/`, new `app/`) is spotted by `ml about`.
 
+### 8.4b `myclihelp.py` and the manuals `mymanual_engine.py`, `mymanual_ai.py`, `mymanual_images.py`, `mymanual_prayer.py`, `mymanual_website.py`, `mymanual_system.py` (Step 20.64)
+
+`ml COMMAND -h` prints a full manual. The machinery is `myclihelp.py`: `FriendlyParser` (an ArgumentParser whose `error()` prints the error AND the whole manual of the command, exit 2), `ManualFormatter` (keeps line breaks, wraps to the terminal width), `apply_manuals(parser)` (called at the end of `make_parser`: puts the description, the detailed help of every option with its "Launcher window:" line, and the epilog into every sub-command) and `GROUPS` (the topics of `ml -h`). The TEXTS are data, one `register("command", ...)` call each, in the six `mymanual_*.py` modules. `tests/test_clihelp.py` fails when a command or option has no text, when a text names something that no longer exists, when an example does not parse, or when a document named under READ NEXT is missing. Recipe: add the argparse line, then its `args` and `gui` text; the test tells you what is missing. Guide: `docs/cli-help.md`.
+
 ### 8.5 Try it
 ```bash
 ml help                       # the topics

@@ -92,6 +92,7 @@ import mypackage
 import mysecret
 from mysecret import add_name, scrub_names, keychain_get, set_notes, build_secret_items, edit_item, file_problems, read_secrets, table as secret_table
 from mynotify import resolve as resolve_notifier, send as send_notification
+import myclihelp
 import myversion
 import mytimer
 import mynews
@@ -2678,9 +2679,9 @@ def make_parser() -> argparse.ArgumentParser:
     common.add_argument("--config", metavar="FILE", help="configuration file (default: conf/myconfiguration.json)")
     common.add_argument("--json", action="store_true", help="write the answer as JSON")
 
-    parser = argparse.ArgumentParser(prog="mylauncher", description="A small, readable launcher (command line engine).")
+    parser = myclihelp.FriendlyParser(prog="ml", description="A small, readable launcher (command line engine).")
     parser.add_argument("--version", action="version", version=f"mylauncher {myversion.one_line()}")
-    sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND", parser_class=myclihelp.FriendlyParser)
 
     sub.add_parser("list", parents=[common], help="every item the launcher knows").set_defaults(func=cmd_list)
 
@@ -2916,6 +2917,7 @@ def make_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("report", parents=[common], help="everything to paste in a problem report").set_defaults(func=cmd_report)
     sub.add_parser("doctor", parents=[common], help="check the installation").set_defaults(func=cmd_doctor)
+    myclihelp.apply_manuals(parser)  # Step 20.64: the full manual of every command (cli/myclihelp.py, cli/mymanual_*.py)
     return parser
 
 
