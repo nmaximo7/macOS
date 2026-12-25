@@ -7,7 +7,7 @@ You already keep long prompts as Espanso snippets, for example in prompt.yml:
       - trigger: ";pmath"
         replace: "Explain the following mathematics step by step, ..."
 
-`ml myollama pmath` takes the text of that snippet, adds your document (~/document.txt) under it, sends both to Ollama and prints the answer.
+`ml myollama pmath` takes the text of that snippet, adds your document (Temporal/document.md) under it, sends both to Ollama and prints the answer.
 Espanso is NOT involved: we only read its files (with the reader of myexpander.py), so the prompts stay written in ONE place.
 
 THE PIECES
@@ -18,8 +18,8 @@ THE PIECES
   find          exact trigger first, then the same ignoring case; nothing found = the prompts that START like it (or contain it), as suggestions.
   compose       prompt + blank line + document. The prompt comes FIRST because models follow the instruction best when they read it before the text.
   read_document the document, or a MyollamaError with a sentence that says what to do (missing, empty, not text).
-  save_response the answer of Ollama is written to ~/document.txt (setting myollama.response) so that you can iterate; the text it replaces is kept in
-                ~/document.previous.txt (one step back). `prayer create` writes its prayer to the same file the same way (Step 20.58).
+  save_response the answer of Ollama is written to Temporal/document.md (setting myollama.response) so that you can iterate; the text it replaces is kept in
+                Temporal/document.previous.md (one step back). `prayer create` writes its prayer to the same file the same way (Step 20.58).
   body          the JSON for Ollama's /api/generate (the same one `explain` sends, plus `options.num_ctx` when you set myollama.num_ctx).
 Try it:   python3 -c "import sys; sys.path.insert(0,'cli'); import myprompt as p; print(p.normalize('pmath'), p.normalize(';PMATH '))"
 """
@@ -106,7 +106,7 @@ def read_document(path) -> str:
         Reads one file.
 
     Example:
-        read_document("~/document.txt") -> "My text.\n"
+        read_document("Temporal/document.md") -> "My text.\n"
     """
     path = Path(path).expanduser()
     try:
@@ -123,7 +123,7 @@ def read_document(path) -> str:
 
 
 def previous_path(path) -> Path:
-    """Where the text that is about to be replaced is kept: ~/document.txt -> ~/document.previous.txt (Step 20.58)."""
+    """Where the text that is about to be replaced is kept: Temporal/document.md -> Temporal/document.previous.md (Step 20.58)."""
     path = Path(path).expanduser()
     return path.with_name(f"{path.stem}.previous{path.suffix}")
 
@@ -132,7 +132,7 @@ def save_response(path, answer: str, label: str = "answer") -> str:
     """Write `answer` to `path` and return a line that says where. Never raises: a file that cannot be written is a warning, the text was already shown.
 
     Step 20.58: the file is how you ITERATE (the answer of Ollama becomes the document of the next run, `prayer create` fills it with the prayer), so what
-    was there before is first copied to `previous_path(path)` (~/document.previous.txt): ONE step back, replaced at the next run. `label` only changes the words
+    was there before is first copied to `previous_path(path)` (Temporal/document.previous.md): ONE step back, replaced at the next run. `label` only changes the words
     of the returned line ("answer", "prayer")."""
     path = Path(path).expanduser()
     if not (answer or "").strip():

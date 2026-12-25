@@ -388,7 +388,7 @@ class CreateImage(CliCase):
         _, out, _ = self.call("search", "create image", "--json")
         titles = [r["title"] for r in json.loads(out)["results"]]  # Step 20.60: two rows
         self.assertTrue(any("what should it show" in x or "type it" in x for x in titles), titles)
-        self.assertTrue(any("~/document.txt" in x for x in titles), titles)
+        self.assertTrue(any("Temporal/document.md" in x for x in titles), titles)
 
     def test_create_image_without_a_prompt_uses_the_document(self):
         """Checks: `ml create-image` with no prompt makes the picture from the text of the document (Step 20.60); an empty or missing document says what to do."""

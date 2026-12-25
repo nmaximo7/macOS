@@ -4,7 +4,7 @@
 You keep long prompts as Espanso snippets (`;pmath`, `;pglm`...). `myollama` takes one of them, puts your **document** under it, sends both to the local **Ollama** model and prints the answer as it is produced.
 
 ```
-ml myollama pmath        # the prompt ;pmath + ~/document.txt  ->  Ollama  ->  the answer in the terminal
+ml myollama pmath        # the prompt ;pmath + Temporal/document.md  ->  Ollama  ->  the answer in the terminal
 ```
 Espanso itself is not used: mylauncher only **reads** its files, so the prompts stay written in one place.
 
@@ -37,7 +37,7 @@ matches:
 * The cursor marker `$|$` is removed (like in the launcher's snippet search).
 
 ## 3b. The answer is saved too
-After the answer is complete it is written to `~/document.txt` (setting `myollama.response`, Step 20.58: the SAME file as the document, so the next run works on the answer and you can iterate). The text it replaces is first kept in `~/document.previous.txt` (**one step back**, replaced at each run: `cp ~/document.previous.txt ~/document.txt` goes back; copy a version elsewhere if you want to keep more). `ml prayer create` also writes the prayer in `~/document.txt`, and `ml prayer image` with no prompt makes a picture from it. If you stop the command with Ctrl+C nothing is saved. A file that cannot be written gives a warning line; the answer was already on the screen.
+After the answer is complete it is written to `Temporal/document.md` (setting `myollama.response`, Step 20.58: the SAME file as the document, so the next run works on the answer and you can iterate). The text it replaces is first kept in `Temporal/document.previous.md` (**one step back**, replaced at each run: `cp Temporal/document.previous.md Temporal/document.md` goes back; copy a version elsewhere if you want to keep more). `ml prayer create` also writes the prayer in `Temporal/document.md`, and `ml prayer image` with no prompt makes a picture from it. If you stop the command with Ctrl+C nothing is saved. A file that cannot be written gives a warning line; the answer was already on the screen.
 
 ## 4. What is sent
 ```
@@ -52,7 +52,7 @@ The prompt goes first on purpose: models follow an instruction best when they re
 ## 5. If something goes wrong
 | Message | Meaning and what to do |
 |---|---|
-| `the document was not found: ~/document.txt` | create it, or use `--file`, or change `myollama.document` |
+| `the document was not found: Temporal/document.md` | create it, or use `--file`, or change `myollama.document` |
 | `... is empty` | paste the text in the document first |
 | `no prompt ;pxx in prompt.yml, prompt2.yml. Did you mean: ...` | a typo; `--list` shows all |
 | `It exists but cannot be used: ...` | that snippet has Espanso variables (section 3) |

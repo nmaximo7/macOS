@@ -205,3 +205,38 @@ register("help", summary="aliases, functions, AeroSpace keys, snippets, scripts.
          gui={"query": "type `help`, `help aliases`, `help timer`...", "--refresh": "none."}, gui_note="Type `help` in the window.",
          examples=[("ml help launcher", "every command with its launcher word and its ml twin."), ("ml help functions deploy", "the shell functions that match deploy.")],
          exits="0 shown; 1 nothing matches (the topics are listed).", touches="Reads your shell files, aerospace.toml, Espanso files and the command catalog. Writes a small cache.", see="docs/use_cli.md.")
+
+register("obsidian", summary="open a document in Obsidian (workspace O), or add a link / a note to your Temporal documents",
+         what="""
+    Obsidian is where you READ your notes, reports and pictures. This command gets them in front of you with one word.
+
+    * `ml obsidian todo` goes to the AeroSpace workspace of Obsidian (Alt + O) and asks Obsidian to open the document called "todo". The names and
+      their files are in conf/obsidian.json (todo, agenda, daily, recipes, temporal, links, document, website, squirrel...). Add your own: one {name, path} line.
+    * `ml obsidian addLink URL [TITLE]` adds ONE line to the document named by add_link_to (default "links" = Temporal/Links temporal.md):
+      `- [Title](URL) - date`. The same URL is never added twice.
+    * `ml obsidian addText the note` adds ONE line to the document named by add_text_to (default "temporal" = Temporal/temporalDocument.md):
+      `- date time - the note`.
+    * `ml obsidian` alone (or --list) lists the names and whether each file exists.
+
+    The documents must live inside a vault that Obsidian already knows (a folder you opened once in Obsidian; your docs folder). Obsidian opens .md, not .txt.
+    When the file for addLink / addText does not exist yet, it is created with a heading.
+    """,
+         args={"name": "A document name from conf/obsidian.json (capitals and dashes do not matter), or addLink, or addText (also add-link, add-text). No name = the list.",
+               "words": "addLink: the URL (https://..., http://..., mailto:...) and then an optional title. addText: the note. Put `--` before them when the text starts with a dash.",
+               "--list": "List the documents and whether their files exist (the same as giving no name).",
+               "--dry-run": "Show what would be opened or added. Opens and writes nothing.",
+               "--no-switch": "Do not go to Obsidian's AeroSpace workspace first (stay where you are).",
+               "--open": "addLink / addText only: after adding the line, also open the document in Obsidian."},
+         gui={"name": "type `obsidian todo` (the rows show every document; Enter opens it).", "words": "type `obsidian addLink https://... title` or `obsidian addText the note`.",
+              "--list": "type `obsidian` alone: one row per document.", "--dry-run": "none (terminal only).", "--no-switch": "none (set workspace to \"\" in conf/obsidian.json to never switch).",
+              "--open": "none."},
+         gui_note="Type `obsidian` for all the documents, `obsidian to` to filter, `obsidian addLink URL title` or `obsidian addText note` to add a line. It runs in the background and notifies when done.",
+         examples=[("ml obsidian todo", "open the to-do document on workspace O."), ("ml obsidian", "list the documents."),
+                   ("ml obsidian addLink https://justtothepoint.com My site", "add a link line to Temporal/Links temporal.md."),
+                   ("ml obsidian addText call the dentist on Monday", "add a dated note to Temporal/temporalDocument.md."),
+                   ("ml obsidian website --no-switch", "open the check-website report without changing workspace."),
+                   ("ml obsidian todo --dry-run", "show what would happen.")],
+         exits="0 opened or added (or listed); 1 unknown name, the file does not exist, or `open` failed; 2 bad addLink / addText words or a broken conf/obsidian.json.",
+         touches="Reads conf/obsidian.json. addLink / addText APPEND one line to a Markdown file (creating it and its folders if missing). Opening runs `open obsidian://...` and, if AeroSpace is on, `aerospace workspace O`.",
+         needs="Obsidian installed, with the folder of the document opened once as a vault; AeroSpace only for the workspace switch (optional).",
+         see="docs/obsidian.md.")

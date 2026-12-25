@@ -16,7 +16,7 @@ Written for a novice. Version: mylauncher 0.19.66 (Step 20.63). Code: `extras/ch
 | same title / same description on two pages; long title; short or long description; future date (Hugo will not build it) | no (warning) |
 | `hugo` builds the whole site (temporary folder, deleted afterwards) and exits with 0, no ERROR lines | yes, if it fails. If `hugo` is not installed on this computer the report says NOT CHECKED (`brew install hugo`) |
 | live home page, and sitemap.xml and robots.txt of the live site | home page yes; sitemap/robots no |
-| `--squirrel`: squirrelscan audit (SEO, security, performance) saved as `~/check-website-squirrel.md` | no (information) |
+| `--squirrel`: squirrelscan audit (SEO, security, performance) saved as `Temporal/check-website-squirrel.md` | no (information) |
 Partial runs (`--section`, `--limit`) never build and never say READY.
 
 ## 1. Quick trial (10 pages)
@@ -26,7 +26,7 @@ Partial runs (`--section`, `--limit`) never build and never say READY.
 
 ## 2. The whole site
 **Do:** `ml check-website` (or the launcher: `check website`). One folder only: `ml check-website --section calculus`.
-**Check:** the end says **READY to upload** (exit 0) or **NOT READY** (exit 1). The report is `~/check-website.md`.
+**Check:** the end says **READY to upload** (exit 0) or **NOT READY** (exit 1). The report is `Temporal/check-website.md`.
 
 ## Options
 | Option | Meaning |
@@ -55,4 +55,4 @@ It audits SEO, performance, security headers and accessibility of a site by craw
 * Never run against your real toolkit: I have not seen `content_urls.py`. The report reads your toolkit's printed lines by pattern; if a count cannot be read, the report says so.
 * Links to other websites still go to the internet, once per page, so a few `!` (403/429) are normal.
 * Exit codes: 0 ready, 1 not ready, 2 wrong use, 130 Ctrl+C (the partial report is still written).
-**Undo:** nothing to undo; delete `~/check-website.md` if you wish.
+**Undo:** nothing to undo; delete `Temporal/check-website.md` if you wish.

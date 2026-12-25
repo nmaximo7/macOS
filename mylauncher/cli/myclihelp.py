@@ -57,6 +57,7 @@ GROUPS = [
     ("Pictures", ["create-image", "find-image", "copy-image-topic"]),
     ("The daily prayer", ["prayer", "daily-gospel", "daily-gospel-image", "daily-gospel-post", "daily-gospel-facebook"]),
     ("Your website (Hugo)", ["check-website", "check-links"]),
+    ("Notes (Obsidian)", ["obsidian"]),
     ("Information and small tools", ["timer", "news", "daily-briefing", "shortcuts", "searx"]),
     ("Docker, Tor and containers", ["tor", "container"]),
     ("Move the project, keep it healthy", ["export", "import", "adopt-scripts", "config", "about", "doctor", "report", "crash", "notify-test", "espanso-config", "help"]),

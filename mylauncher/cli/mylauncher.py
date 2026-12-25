@@ -87,6 +87,7 @@ import myunlock
 import mysearxsearch
 import mytor
 import mycontainers
+import myobsidian
 import myopenrouter
 import mypackage
 import mysecret
@@ -245,7 +246,7 @@ def build_items(config: Config) -> list:
             action="prefix_hint",
             keywords=("myollama", "ollama", "prompt", "espanso", "document"),
             complete="myollama ",
-            subtitle="myollama ;pmath  ->  the prompt + ~/document.txt, answered by the local model",
+            subtitle="myollama ;pmath  ->  the prompt + Temporal/document.md, answered by the local model",
             icon="🧠",
         )
     )
@@ -399,10 +400,41 @@ def snippet_problem(config: Config) -> Item | None:
 
 # The "tool words": typing `timer 5m` or `explain entropy` shows ONE row that starts a tool.
 # ("deep-study" with a dash is accepted too: detect_mode normalises both spellings.)
-TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "check_links", "check_website", "prayer", "myollama")
+TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "check_links", "check_website", "prayer", "myollama", "obsidian")
 
 
 _ml_command = ml_command
+
+
+def obsidian_items(config: Config, rest: str) -> list:
+    """The rows of `obsidian ...`: no text = one row per document + the two actions; `obsidian todo` = one row; `obsidian addLink URL title` / `addText note` = one row."""
+    try:
+        settings = myobsidian.load(config)
+    except ConfigError as error:
+        return [Item(id="info:obsidian_error", title="obsidian: conf/obsidian.json has a problem", kind="info", action="none", subtitle=str(error)[:200], icon="📓", badge="Obsidian")]
+    text = rest.strip()
+    first, _, tail = text.partition(" ")
+    tail = tail.strip()
+    action = myobsidian.key(first)
+    if action in myobsidian.RESERVED:
+        name = "addLink" if action == "addlink" else "addText"
+        target = settings.find(settings.add_link_to if action == "addlink" else settings.add_text_to)[1]
+        if not tail:
+            hint = "a URL, then an optional title" if action == "addlink" else "the note"
+            return [Item(id=f"info:obsidian_{name}", title=f"obsidian {name}: type {hint}", kind="prefix", action="prefix_hint", complete=f"obsidian {name} ",
+                         subtitle=f"adds one line to {target.name}", icon="📓", badge="Obsidian")]
+        return [Item(id=f"ai:obsidian_{name}", title=f"Add to {target.name}: {tail}", kind="ai", action="execute_background", target=_ml_command("obsidian", name, "--", *tail.split()),
+                     complete=f"obsidian {name} {tail}", subtitle=f"appends one line to {target}; nothing else changes", icon="📓", badge="Obsidian")]
+    rows = []
+    for name, path in settings.documents:
+        if text and not name.lower().startswith(text.lower()):
+            continue
+        rows.append(Item(id=f"ai:obsidian_{name}", title=f"Open {name} in Obsidian", kind="ai", action="execute_background", target=_ml_command("obsidian", name), complete=f"obsidian {name}",
+                         subtitle=f"{path}" + ("" if path.exists() else "   (the file does not exist yet)"), icon="📓", badge="Obsidian"))
+    if not text:
+        rows.append(Item(id="info:obsidian_add", title="obsidian addLink URL [title]   ·   obsidian addText note", kind="prefix", action="prefix_hint", complete="obsidian add",
+                         subtitle=f"adds a line to {settings.find(settings.add_link_to)[1].name} / {settings.find(settings.add_text_to)[1].name}", icon="📓", badge="Obsidian"))
+    return rows
 
 
 def tool_items(config: Config, word: str, rest: str) -> list:
@@ -426,20 +458,22 @@ def tool_items(config: Config, word: str, rest: str) -> list:
                      complete=f"timer {rest.strip()}", subtitle=f"rings at {ends}: notification and sound", icon="⏱️", badge="Timer")]
     if word == "news":
         return news_items(config, rest)
+    if word == "obsidian":  # Step 20.65: open a document in Obsidian (workspace O) or add a link / a note
+        return obsidian_items(config, rest)
     if word == "prayer":
         return prayer_items(config, rest)
     if word == "myollama":
         return myollama_items(config, rest)
     if word == "quotes":
         return quotes_items(config, rest)
-    if word == "check_website":  # Step 20.62: every link and image of the site, then a report in ~/check-website.md
+    if word == "check_website":  # Step 20.62: every link and image of the site, then a report in Temporal/check-website.md
         section = rest.strip()
         if section:
             return [Item(id="ai:check_website_section", title=f"Check the website section: {section}", kind="ai", action="execute_terminal",
                          target=_ml_command("check-website", "--section", section), complete=f"check website {section}",
-                         subtitle=f"only content/{section}; the report goes to ~/check-website.md", icon="🌐", badge="Website")]
+                         subtitle=f"only content/{section}; the report goes to Temporal/check-website.md", icon="🌐", badge="Website")]
         return [Item(id="ai:check_website", title="Check the whole website", kind="ai", action="execute_terminal", target=_ml_command("check-website"), complete="check website",
-                     subtitle="every link and image on your Hugo server + the live home page  →  report in ~/check-website.md; changes nothing", icon="🌐", badge="Website"),
+                     subtitle="every link and image on your Hugo server + the live home page  →  report in Temporal/check-website.md; changes nothing", icon="🌐", badge="Website"),
                 Item(id="info:check_website", title="Only one section: type its folder after check website", kind="prefix", action="prefix_hint", complete="check website ",
                      subtitle="check website calculus   (a quick trial in a terminal: ml check-website --limit 10)", icon="🌐", badge="Website")]
     if word == "check_links":  # Step 20.61: your myPython content_links.py, through content_creation.py --only links
@@ -453,9 +487,9 @@ def tool_items(config: Config, word: str, rest: str) -> list:
                      complete=f"check links {page}", subtitle="reports broken links and anchors; changes nothing", icon="🔗", badge="Links")]
     if word == "create_image":
         prompt, folder = myimage.split_folder(rest, config.create_image_folder)
-        if not prompt.strip():  # Step 20.60: two rows: the text of ~/document.txt, or a prompt you type
-            return [Item(id="ai:create_image_document", title="Create image from ~/document.txt (no prompt)", kind="ai", action="execute_terminal", target=_ml_command("create-image"),
-                         complete="create image", subtitle=f"The text of ~/document.txt (what `prayer create` wrote, or your myollama result) is the prompt  →  {folder}", icon="🎨", badge="Image"),
+        if not prompt.strip():  # Step 20.60: two rows: the text of Temporal/document.md, or a prompt you type
+            return [Item(id="ai:create_image_document", title="Create image from Temporal/document.md (no prompt)", kind="ai", action="execute_terminal", target=_ml_command("create-image"),
+                         complete="create image", subtitle=f"The text of Temporal/document.md (what `prayer create` wrote, or your myollama result) is the prompt  →  {folder}", icon="🎨", badge="Image"),
                     Item(id="info:create_image", title="Create image from a prompt: type it", kind="prefix", action="prefix_hint", complete="create image ",
                          subtitle="create image a red fox in the snow [FOLDER]   (folder = last word starting with / or ~)", icon="🎨", badge="Image")]
         return [Item(id="ai:create_image", title=f"Create image: {prompt}", kind="ai", action="execute_terminal", target=_ml_command("create-image", "--", rest.strip()),
@@ -1722,7 +1756,7 @@ def cmd_check_website(args, config: Config, runner=None, **_) -> int:
         print(f"ml check-website: {problem}", file=sys.stderr)
         return 2
     options = []
-    for flag, value in (("--section", args.section), ("--report", args.report), ("--online-url", args.online_url)):
+    for flag, value in (("--section", args.section), ("--report", args.report or config.check_website_report), ("--online-url", args.online_url)):
         if value:
             options += [flag, value]
     if args.limit:
@@ -1743,6 +1777,50 @@ def cmd_check_website(args, config: Config, runner=None, **_) -> int:
     return int(getattr(result, "returncode", result) or 0)
 
 
+def cmd_obsidian(args, config: Config, runner=None, now=None, **_) -> int:
+    """ml obsidian [NAME | addLink URL [TITLE] | addText TEXT]: open a document in Obsidian (workspace O), or add a line to the Temporal notes. Step 20.65, docs/obsidian.md."""
+    try:
+        settings = myobsidian.load(config)
+    except ConfigError as error:
+        print(f"ml obsidian: {error}", file=sys.stderr)
+        return 2
+    run = runner or (lambda cmd: subprocess.run(cmd, check=False))
+    words = list(args.words)
+    action = myobsidian.key(args.name or "")
+    if args.list or not args.name:
+        print(myobsidian.listing(settings))
+        return 0
+    if action in myobsidian.RESERVED:  # addLink / addText: write one line, then (only with --open) show the file
+        target = settings.find(settings.add_link_to if action == "addlink" else settings.add_text_to)[1]
+        if args.dry_run:
+            print(f"dry run, nothing was done. Would add to {target}: " + (myobsidian.link_line(words[0], " ".join(words[1:]), now) if action == "addlink" and words else " ".join(words)))
+            return 0
+        ok, message = (myobsidian.add_link if action == "addlink" else myobsidian.add_text)(target, words, now)
+        print(message if ok else f"ml obsidian: {message}", file=None if ok else sys.stderr)
+        if ok and args.open:
+            if not args.no_switch:
+                myobsidian.switch(settings, config, run)
+            run(myobsidian.open_command(target))
+        return 0 if ok else 2
+    found = settings.find(args.name)
+    if found is None:
+        print(f"ml obsidian: no document called \"{args.name}\". Names: {', '.join(settings.names())}, addLink, addText.  (ml obsidian --list)", file=sys.stderr)
+        return 1
+    name, path = found
+    if args.dry_run:
+        print(f"dry run, nothing was done. Would open {path} ({myobsidian.uri(path)})" + ("" if args.no_switch or not settings.workspace else f" after going to workspace {settings.workspace}"))
+        return 0
+    if not path.exists():
+        print(f"ml obsidian: {path} does not exist yet. Create it (in Obsidian, inside your vault) or fix the path of \"{name}\" in conf/obsidian.json.", file=sys.stderr)
+        return 1
+    if not args.no_switch:
+        myobsidian.switch(settings, config, run)
+    done = run(myobsidian.open_command(path))
+    code = int(getattr(done, "returncode", done) or 0)
+    print(f"opened {path} in {settings.app}" if code == 0 else f"ml obsidian: `open` failed (exit {code}). Is {settings.app} installed, and is the file inside one of its vaults?", file=None if code == 0 else sys.stderr)
+    return 0 if code == 0 else 1
+
+
 def cmd_check_links(args, config: Config, runner=None, **_) -> int:
     """ml check-links [PAGE]: do all the links of a page of your website work? Runs your myPython toolkit; changes nothing. Step 20.61, docs/check-links.md."""
     toolkit, python, problem = hugo_toolkit(args, config)
@@ -1757,7 +1835,7 @@ def cmd_check_links(args, config: Config, runner=None, **_) -> int:
 
 
 def cmd_create_image(args, config: Config, runner=default_runner, opener=None, **_) -> int:
-    """ml create-image [PROMPT] [FOLDER]: a picture from a prompt (mflux, Ollama or OpenRouter), saved in FOLDER. No PROMPT = the text of ~/document.txt."""
+    """ml create-image [PROMPT] [FOLDER]: a picture from a prompt (mflux, Ollama or OpenRouter), saved in FOLDER. No PROMPT = the text of Temporal/document.md."""
     # Normally `runner` CAPTURES a program's output. For a slow image model we want the progress bar to appear in the
     # terminal, so in real life we swap in a runner that does not capture (except for the small `security`/`open` helpers).
     # A function defined INSIDE another function (a "closure") is fine in Python; `_real=default_runner` freezes the
@@ -1782,7 +1860,7 @@ def cmd_create_image(args, config: Config, runner=default_runner, opener=None, *
     try:
         if args.words:
             paths, prompt, backend = myimage.generate(config, text, runner, opener or myimage.urllib.request.urlopen, backend=args.backend or "", model=args.model or "")
-        else:  # Step 20.60: no prompt typed = the text of ~/document.txt is the prompt (the folder is create_image.folder, or --folder)
+        else:  # Step 20.60: no prompt typed = the text of Temporal/document.md is the prompt (the folder is create_image.folder, or --folder)
             prompt = myrevise.prompt_from_document(myprompt.read_document(config.myollama_document))
             print(f"(no prompt typed: the prompt is the text of {config.myollama_document}, {len(prompt)} characters)", file=sys.stderr, flush=True)
             paths, backend = myimage.make(config, prompt, args.folder or config.create_image_folder, runner, opener or myimage.urllib.request.urlopen,
@@ -2170,7 +2248,7 @@ def _prayer_create_report(args, config: Config, runner, folder: Path, day: str, 
     print(f"\n🎬 Theme: {data.get('theme', '')}\n   The prompt that made the pictures:\n   {data.get('image_prompt') or '(none: the pictures were not made; run  ml prayer create --refresh)'}", file=out)
     print("\n" + myrevise.picture_report(folder, data, markdown, doc), file=out)
     print("\n▶ NEXT\n   1. Edit the text in the document and save it.\n"
-          "   2. A picture not good? Launcher: create image (no prompt = ~/document.txt) or  create image your prompt.\n"
+          "   2. A picture not good? Launcher: create image (no prompt = Temporal/document.md) or  create image your prompt.\n"
           "      Put the new file in the prayer folder and change the picture line of the document to its name.\n"
           "   3. ml prayer website    (the post of your website)      ml prayer facebook    (the Facebook post)", file=out)
     if config.create_image_open_after and not args.no_open:
@@ -2188,7 +2266,7 @@ def _prayer_image(args, config: Config, runner, opener, today, out) -> int:
     try:
         if typed:
             prompt = myrevise.one_prompt(typed)
-        else:  # Step 20.58: no prompt typed = the text of ~/document.txt (what `prayer create` wrote, or what myollama made of it)
+        else:  # Step 20.58: no prompt typed = the text of Temporal/document.md (what `prayer create` wrote, or what myollama made of it)
             document = config.myollama_document
             prompt = myrevise.prompt_from_document(myprompt.read_document(document))
             print(f"(no prompt typed: the prompt is the text of {document}, {len(prompt)} characters)", file=err, flush=True)
@@ -2323,7 +2401,7 @@ def cmd_quotes(args, config: Config, out=None, rng=None, **_) -> int:
 
 
 def cmd_myollama(args, config: Config, spawn=default_spawn, sleep=time.sleep, opener=None, out=None, **_) -> int:
-    """`ml myollama [TRIGGER]`: one of your Espanso prompts (prompt.yml, prompt2.yml) applied to your document (~/document.txt) by Ollama. Step 20.49, docs/myollama.md."""
+    """`ml myollama [TRIGGER]`: one of your Espanso prompts (prompt.yml, prompt2.yml) applied to your document (Temporal/document.md) by Ollama. Step 20.49, docs/myollama.md."""
     import myprompt
     out = out or sys.stdout
     try:
@@ -2819,7 +2897,7 @@ def make_parser() -> argparse.ArgumentParser:
     website_p.add_argument("--include-drafts", action="store_true", help="also check pages with draft: true (default: skipped, Hugo does not serve them)")
     website_p.add_argument("--no-online", action="store_true", help="do not check the live site")
     website_p.add_argument("--online-url", default="", help="the live site to check (default https://justtothepoint.com)")
-    website_p.add_argument("--report", default="", help="where to write the Markdown report (default ~/check-website.md)")
+    website_p.add_argument("--report", default="", help="where to write the Markdown report (default Temporal/check-website.md)")
     website_p.add_argument("--no-frontmatter", action="store_true", help="skip the front matter and duplicated-page checks")
     website_p.add_argument("--no-build", action="store_true", help="do not run the Hugo build")
     website_p.add_argument("--hugo", default="", help="the hugo program (default: the one in the PATH)")
@@ -2827,13 +2905,21 @@ def make_parser() -> argparse.ArgumentParser:
     website_p.add_argument("--squirrel-pages", type=int, default=0, metavar="N", help="pages squirrel may crawl (default 100)")
     website_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
     website_p.set_defaults(func=cmd_check_website)
+    obsidian_p = sub.add_parser("obsidian", parents=[common], help="open a document in Obsidian (workspace O), or add a link / a note to your Temporal documents")
+    obsidian_p.add_argument("name", nargs="?", default="", help="a document name from conf/obsidian.json (todo, agenda...), or addLink, or addText; none = list them")
+    obsidian_p.add_argument("words", nargs="*", help="addLink: URL [TITLE...]; addText: the text")
+    obsidian_p.add_argument("--list", action="store_true", help="list the documents and whether their files exist")
+    obsidian_p.add_argument("--dry-run", action="store_true", help="show what would happen; open and write nothing")
+    obsidian_p.add_argument("--no-switch", action="store_true", help="do not go to the AeroSpace workspace of Obsidian first")
+    obsidian_p.add_argument("--open", action="store_true", help="addLink / addText: after adding the line, open the file in Obsidian")
+    obsidian_p.set_defaults(func=cmd_obsidian)
     links_p = sub.add_parser("check-links", aliases=["check_links"], parents=[common], help="do all the links of a page of your website work? (your myPython toolkit; changes nothing)")
     links_p.add_argument("page", nargs="?", default="", help="the .md page (full path, or relative to the Hugo site, with or without content/). No page = the one you edited last")
     links_p.add_argument("--hide-ok", action="store_true", help="print only the problems")
     links_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
     links_p.set_defaults(func=cmd_check_links)
     image_p = sub.add_parser("create-image", aliases=["create_image"], parents=[common], help="make a picture from a prompt (Ollama image model or OpenRouter)")
-    image_p.add_argument("words", nargs="*", help="the prompt; a last word starting with / or ~ is the folder. No prompt = the text of ~/document.txt (myollama.document)")
+    image_p.add_argument("words", nargs="*", help="the prompt; a last word starting with / or ~ is the folder. No prompt = the text of Temporal/document.md (myollama.document)")
     image_p.add_argument("--folder", default="", help="where to save it (default: create_image.folder)")
     image_p.add_argument("--backend", choices=["mflux", "ollama", "openrouter"], default="", help="override create_image.backend")
     image_p.add_argument("--model", default="", help="override the model of the backend")
@@ -2871,7 +2957,7 @@ def make_parser() -> argparse.ArgumentParser:
     gimage_p.set_defaults(func=cmd_daily_gospel_image)
     prayer_p = sub.add_parser("prayer", parents=[common], help="the daily prayer: create (makes everything, once) | website | facebook (post what create made; they never make anything). image = older command, the launcher now uses create image")
     prayer_p.add_argument("action", choices=["create", "image", "website", "facebook"], help="create: prayer + pictures + a document you edit; image: ONE new picture from your prompt; website / facebook: post YOUR revised version")
-    prayer_p.add_argument("prompts", nargs="*", help="image only: ONE prompt (one picture per command), with or without quotes; none = the text of ~/document.txt")
+    prayer_p.add_argument("prompts", nargs="*", help="image only: ONE prompt (one picture per command), with or without quotes; none = the text of Temporal/document.md")
     prayer_p.add_argument("--refresh", action="store_true", help="create: make everything again (the old files are MOVED to an old/ folder, not deleted)")
     prayer_p.add_argument("--no-edit", action="store_true", help="create: do not open the document in the editor")
     prayer_p.add_argument("--no-open", action="store_true", help="create / image: do not open the pictures folder")

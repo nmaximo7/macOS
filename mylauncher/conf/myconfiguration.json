@@ -113,9 +113,12 @@
     "topic": "auto"
   },
   "myollama": {
-    "document": "~/document.txt",
-    "files": ["prompt.yml", "prompt2.yml"],
-    "response": "~/document.txt",
+    "document": "{paths.macos}/docs/Temporal/document.md",
+    "files": [
+      "prompt.yml",
+      "prompt2.yml"
+    ],
+    "response": "{paths.macos}/docs/Temporal/document.md",
     "model": "",
     "num_ctx": 0
   },
@@ -124,7 +127,17 @@
     "columns": 0,
     "screen_percent": 94,
     "float": true,
-    "workspace_apps": {"T": "Ghostty", "O": "Obsidian", "Z": "Zen", "C": "VSCode", "D": "Deskflow", "F": "Finder", "G": "Gemini", "S": "Safari", "V": "OpenClaw"}
+    "workspace_apps": {
+      "T": "Ghostty",
+      "O": "Obsidian",
+      "Z": "Zen",
+      "C": "VSCode",
+      "D": "Deskflow",
+      "F": "Finder",
+      "G": "Gemini",
+      "S": "Safari",
+      "V": "OpenClaw"
+    }
   },
   "docker": {
     "word": "docker",
@@ -176,7 +189,7 @@
       {
         "app": "keepassxc",
         "key": "keypasswd",
-        "database": "/Users/nmaximo7/macOS/KeePassXC/Documents/Passwords/passwords.kdbx"
+        "database": "{paths.keepassxc_database}"
       },
       {
         "app": "Passwords",
@@ -437,7 +450,7 @@
     "backend": "mflux",
     "ollama_model": "x/z-image-turbo",
     "openrouter_model": "bytedance-seed/seedream-4.5",
-    "folder": "~/Pictures/mylauncher",
+    "folder": "{paths.macos}/docs/Temporal/images",
     "timeout_seconds": 1800,
     "open_after": true,
     "keychain_service": "justtothepoint-toolkit",
@@ -514,5 +527,8 @@
   "emoji": {
     "favorites_file": "~/.config/mylauncher/emoji-favorites.json",
     "paste": true
+  },
+  "check_website": {
+    "report": "{paths.macos}/docs/Temporal/check-website.md"
   }
 }

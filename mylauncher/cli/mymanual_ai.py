@@ -75,24 +75,24 @@ register(
     summary="apply one of your Espanso prompts to your document with Ollama",
     what="""
     Takes one of your Espanso prompts (the triggers like ;pmath or ;pglm kept in prompt.yml and prompt2.yml), puts the text of your
-    document (~/document.txt by default) after it, sends both to Ollama and streams the answer in the terminal. The answer is also
-    saved (myollama.response, by default the same ~/document.txt, so the next step starts from it).
+    document (Temporal/document.md by default) after it, sends both to Ollama and streams the answer in the terminal. The answer is also
+    saved (myollama.response, by default the same Temporal/document.md, so the next step starts from it).
 
     Use it to apply your favourite prompts (maths explanation, rewrite, summary...) to whatever text you have just written, without
     copy-pasting into a chat window.
     """,
     args={
         "trigger": "The prompt trigger with or without the `;` (`pmath` or `;pmath`). In a terminal a `;` ends the command, so quote it (`';pmath'`) or leave it out. A wrong name prints suggestions (`Did you mean ...`). Without a trigger use --list.",
-        "--file": "Use another document instead of myollama.document (~/document.txt).",
+        "--file": "Use another document instead of myollama.document (Temporal/document.md).",
         "--model": "Use another Ollama model for this run (default myollama.model, else ollama.model).",
         "--list": "List the prompts you can use (trigger and the start of its text), and say which ones are unusable and why. Nothing is sent.",
         "--show": "Print only the text that WOULD be sent (prompt + document) and send nothing: a safe way to check a prompt before a slow model run.",
     },
     gui={"trigger": "type `myollama ;pmath` (type `myollama pm` to see the matching prompts); Enter runs it in a terminal.", "--file": "none (terminal only).", "--model": "none (terminal only).", "--list": "type `myollama` and the prompts are listed.", "--show": "none (terminal only)."},
     gui_note="`myollama ;pmath` opens a terminal where the prompt and your document go to Ollama and the answer streams.",
-    examples=[("ml myollama --list", "all your prompts."), ("ml myollama pmath", "runs ;pmath on ~/document.txt."), ("ml myollama pmath --file ~/notes.txt", "the same on another file."), ("ml myollama pmath --show", "only prints what would be sent.")],
+    examples=[("ml myollama --list", "all your prompts."), ("ml myollama pmath", "runs ;pmath on Temporal/document.md."), ("ml myollama pmath --file ~/notes.txt", "the same on another file."), ("ml myollama pmath --show", "only prints what would be sent.")],
     exits="0 answered (or listed / shown); 1 unknown prompt, Ollama not answering or timed out (ollama.timeout_seconds).",
-    touches="Reads prompt.yml / prompt2.yml (myollama.files) and the document; sends them to local Ollama; WRITES the answer to myollama.response (default ~/document.txt, overwriting it).",
+    touches="Reads prompt.yml / prompt2.yml (myollama.files) and the document; sends them to local Ollama; WRITES the answer to myollama.response (default Temporal/document.md, overwriting it).",
     needs=LOCAL_NEEDS,
     see="docs/myollama.md.",
 )

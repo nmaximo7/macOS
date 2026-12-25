@@ -113,9 +113,9 @@
     "topic": "auto"
   },
   "myollama": {
-    "document": "~/document.txt",
+    "document": "{paths.macos}/docs/Temporal/document.md",
     "files": ["prompt.yml", "prompt2.yml"],
-    "response": "~/document.txt",
+    "response": "{paths.macos}/docs/Temporal/document.md",
     "model": "",
     "num_ctx": 0
   },
@@ -433,11 +433,14 @@
     "timeout_seconds": 8,
     "cache_folder": "~/Library/Caches/mylauncher"
   },
+  "check_website": {
+    "report": "{paths.macos}/docs/Temporal/check-website.md"
+  },
   "create_image": {
     "backend": "mflux",
     "ollama_model": "x/z-image-turbo",
     "openrouter_model": "bytedance-seed/seedream-4.5",
-    "folder": "~/Pictures/mylauncher",
+    "folder": "{paths.macos}/docs/Temporal/images",
     "timeout_seconds": 1800,
     "open_after": true,
     "keychain_service": "justtothepoint-toolkit",

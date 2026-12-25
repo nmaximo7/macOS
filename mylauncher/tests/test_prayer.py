@@ -76,7 +76,7 @@ class Pure(unittest.TestCase):
         for where in ("defaults",):
             data = json.loads((Path(M.__file__).resolve().parent.parent / where / "myconfiguration.json").read_text())
             self.assertEqual(data["gospel"]["image_count"], 2)
-            self.assertEqual(data["myollama"]["response"], "~/document.txt")
+            self.assertEqual(data["myollama"]["response"], "{paths.macos}/docs/Temporal/document.md")  # Step 20.65: Obsidian opens .md, not .txt
         self.assertIn(("myconfiguration.json", ("gospel", "image_count")), merge_conf.UPDATE)
         self.assertIn(("myconfiguration.json", ("myollama", "response")), merge_conf.UPDATE)
         self.assertEqual(M.Config.__dataclass_fields__["gospel_image_count"].default, 2)

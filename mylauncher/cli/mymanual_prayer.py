@@ -7,7 +7,7 @@ from myclihelp import register
 
 PRAYER_FILES = """
 Everything of the day lives in gospel.image_folder (default ~/Pictures/daily-gospel), named by date: DATE-gospel-prayer.md/.json/.html (what the generator made),
-DATE-prayer-revised.md (YOUR document: the one the posting commands read) and the pictures. ~/document.txt holds the revised prayer as plain text.
+DATE-prayer-revised.md (YOUR document: the one the posting commands read) and the pictures. Temporal/document.md holds the revised prayer as plain text.
 """
 
 register(
@@ -18,7 +18,7 @@ register(
     `website` and `facebook` NEVER make a prayer, a picture or a document; if something is missing they stop and tell you to run `create`.
 
     * create: makes today's prayer and pictures (once a day; it reuses what exists), then YOUR editable document, opens it in your editor,
-      puts the text in the clipboard, writes ~/document.txt and prints the image prompt and where everything is.
+      puts the text in the clipboard, writes Temporal/document.md and prints the image prompt and where everything is.
     * website: builds the Hugo post from YOUR revised document and sends it and the pictures it names to your server (the launcher asks first).
     * facebook: puts YOUR revised text in the clipboard; the browser pastes it and attaches the pictures; you press Post yourself.
     * image: OLDER command, kept for habit: makes ONE new picture from a prompt (NewVersion). The launcher now uses `create image` instead.
@@ -27,7 +27,7 @@ register(
     """,
     args={
         "action": "create | image | website | facebook (see above). Required: with none, this manual is printed.",
-        "prompts": "image only: ONE prompt, with or without quotes (one picture per command). None = the text of ~/document.txt. Any other action refuses extra words (exit 2).",
+        "prompts": "image only: ONE prompt, with or without quotes (one picture per command). None = the text of Temporal/document.md. Any other action refuses extra words (exit 2).",
         "--refresh": "create only: make everything again from scratch. The old files and pictures are MOVED to an old/ folder inside the prayer folder, never deleted. Takes a long time (pictures).",
         "--no-edit": "create only: do not open the document in your editor (edit.editor, VS Code by default).",
         "--no-open": "create and image: do not open the pictures folder in Finder when finished.",

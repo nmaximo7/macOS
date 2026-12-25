@@ -619,10 +619,10 @@ class Command(unittest.TestCase):
         command, cwd = seen[0]
         self.assertEqual(command[0], str(self.toolkit / ".venv" / "bin" / "python"))
         self.assertTrue(command[1].endswith("extras/check_website.py"))
-        self.assertEqual(command[2:], ["--toolkit", str(self.toolkit)])
+        self.assertEqual(command[2:], ["--toolkit", str(self.toolkit), "--report", self.config.check_website_report])  # Step 20.65: the report goes where the setting says
         self.assertEqual(cwd, str(self.toolkit))
         M.cmd_check_website(self.args(no_frontmatter=True, no_build=True, hugo="/opt/hugo", squirrel=True, squirrel_pages=9), self.config, runner=runner)
-        self.assertEqual(seen[-1][0][4:], ["--no-frontmatter", "--no-build", "--squirrel", "--hugo", "/opt/hugo", "--squirrel-pages", "9"])
+        self.assertEqual(seen[-1][0][6:], ["--no-frontmatter", "--no-build", "--squirrel", "--hugo", "/opt/hugo", "--squirrel-pages", "9"])
         seen.pop()
         M.cmd_check_website(self.args(section="calculus", limit=5, show_ok=True, include_drafts=True, no_online=True, report="/r.md", online_url="https://x.org"), self.config, runner=runner)
         options = seen[1][0][4:]

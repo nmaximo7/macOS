@@ -210,9 +210,9 @@ class Config:
     quotes_site_folder: Path | None = Path("/Volumes/MacDatosMaster/justtothepoint/content")  # quotes already in these articles are never proposed (None = no check)
     quotes_count: int = 3
     quotes_topic: str = "auto"
-    myollama_document: Path = Path("~/document.txt")  # Step 20.49: `ml myollama TRIGGER`: the text that an Espanso prompt is applied to
+    myollama_document: Path = Path("~/macOS/docs/Temporal/document.md")  # Step 20.49: `ml myollama TRIGGER`: the text that an Espanso prompt is applied to
     myollama_files: tuple = ("prompt.yml", "prompt2.yml")  # the Espanso files (in expander.folder, any subfolder) whose triggers are prompts
-    myollama_response: Path = Path("~/document.txt")  # Step 20.58: the answer of Ollama is saved here, in the document, so you can iterate (before: ~/documentResponse.txt)
+    myollama_response: Path = Path("~/macOS/docs/Temporal/document.md")  # Step 20.58: the answer of Ollama is saved here, in the document, so you can iterate (before: ~/documentResponse.txt)
     myollama_model: str = ""  # "" = ollama.model
     myollama_num_ctx: int = 0  # 0 = leave Ollama's default; a long document may need 8192 or more
     shortcuts_path: Path = Path("shortcuts.json")  # Step 20.48: the shortcuts window (ml shortcuts): sections -> shortcut + description_action
@@ -310,7 +310,8 @@ class Config:
     create_image_crop_size: str = "1920x1080"
     create_image_ollama_model: str = "x/z-image-turbo"
     create_image_openrouter_model: str = "bytedance-seed/seedream-4.5"
-    create_image_folder: str = "~/Pictures/mylauncher"
+    create_image_folder: str = "~/macOS/docs/Temporal/images"  # Step 20.65: was Temporal/images
+    check_website_report: str = "~/macOS/docs/Temporal/check-website.md"  # Step 20.65: where `ml check-website` writes its report (was Temporal/check-website.md)
     create_image_timeout: int = 180
     create_image_open_after: bool = True
     create_image_keychain_service: str = "justtothepoint-toolkit"
@@ -912,11 +913,11 @@ def parse_config(data, path: Path) -> Config:
 
     my_section = data.get("myollama", {})
     _check(my_section, dict, "myollama")
-    my_document = Path(_check(my_section.get("document", "~/document.txt"), str, "myollama.document")).expanduser()
+    my_document = Path(_check(my_section.get("document", "~/macOS/docs/Temporal/document.md"), str, "myollama.document")).expanduser()
     my_files = _check(my_section.get("files", ["prompt.yml", "prompt2.yml"]), list, "myollama.files")
     if not my_files or not all(isinstance(f, str) and f.strip() for f in my_files):
         raise ConfigError("myollama.files must be a list of file names such as [\"prompt.yml\", \"prompt2.yml\"]")
-    my_response = Path(_check(my_section.get("response", "~/document.txt"), str, "myollama.response")).expanduser()
+    my_response = Path(_check(my_section.get("response", "~/macOS/docs/Temporal/document.md"), str, "myollama.response")).expanduser()
     my_model = _check(my_section.get("model", ""), str, "myollama.model")
     my_ctx = _check(my_section.get("num_ctx", 0), int, "myollama.num_ctx")
     if my_ctx < 0:
@@ -1121,7 +1122,8 @@ def parse_config(data, path: Path) -> Config:
         create_image_crop_size=_crop,
         create_image_ollama_model=_check(ci.get("ollama_model", "x/z-image-turbo"), str, "create_image.ollama_model").strip(),
         create_image_openrouter_model=_check(ci.get("openrouter_model", "bytedance-seed/seedream-4.5"), str, "create_image.openrouter_model").strip(),
-        create_image_folder=_check(ci.get("folder", "~/Pictures/mylauncher"), str, "create_image.folder").strip() or "~/Pictures/mylauncher",
+        create_image_folder=_check(ci.get("folder", "~/macOS/docs/Temporal/images"), str, "create_image.folder").strip() or "~/macOS/docs/Temporal/images",
+        check_website_report=_check(data.get("check_website", {}).get("report", "~/macOS/docs/Temporal/check-website.md"), str, "check_website.report").strip() or "~/macOS/docs/Temporal/check-website.md",
         create_image_timeout=ci_timeout,
         create_image_open_after=_check(ci.get("open_after", True), bool, "create_image.open_after"),
         create_image_keychain_service=_check(ci.get("keychain_service", "justtothepoint-toolkit"), str, "create_image.keychain_service"),

@@ -705,6 +705,10 @@ code, which is how a half-copied zip (old `cli/`, new `app/`) is spotted by `ml 
 
 `ml COMMAND -h` prints a full manual. The machinery is `myclihelp.py`: `FriendlyParser` (an ArgumentParser whose `error()` prints the error AND the whole manual of the command, exit 2), `ManualFormatter` (keeps line breaks, wraps to the terminal width), `apply_manuals(parser)` (called at the end of `make_parser`: puts the description, the detailed help of every option with its "Launcher window:" line, and the epilog into every sub-command) and `GROUPS` (the topics of `ml -h`). The TEXTS are data, one `register("command", ...)` call each, in the six `mymanual_*.py` modules. `tests/test_clihelp.py` fails when a command or option has no text, when a text names something that no longer exists, when an example does not parse, or when a document named under READ NEXT is missing. Recipe: add the argparse line, then its `args` and `gui` text; the test tells you what is missing. Guide: `docs/cli-help.md`.
 
+### 8.4c `myobsidian.py`, the `obsidian` command and the Temporal folder (Step 20.65)
+
+`ml obsidian NAME` opens a document in Obsidian; `addLink` / `addText` append one line. `myobsidian.py` is plain logic: `parse` checks `conf/obsidian.json` (names are one word, unique, not `addLink`/`addText`; `add_link_to` / `add_text_to` must name a document) after `mypaths.expand_tree`; `load` reads `conf/obsidian.json` or the shipped `defaults/obsidian.json`; `uri`/`open_command` build `open obsidian://open?path=<percent-encoded path>`; `add_link` / `add_text` append (creating the file with a heading; the same URL is never added twice); `switch` goes to the AeroSpace workspace, best effort. `cmd_obsidian` in `mylauncher.py` only wires the injectable `runner`, so tests never start a program. The launcher rows are `obsidian_items`.
+
 ### 8.5 Try it
 ```bash
 ml help                       # the topics

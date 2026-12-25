@@ -81,7 +81,7 @@ Section `create_image` in `conf/myconfiguration.json`:
 | `crop_size` | `1920x1080` | final size cut with `sips`; empty `""` = no cut |
 | `openrouter_model` | `bytedance-seed/seedream-4.5` | model id for the OpenRouter backend |
 | `ollama_model` | `x/z-image-turbo` | for the ollama backend |
-| `folder` | `~/Pictures/mylauncher` | where `create image` saves when you give no folder |
+| `folder` | `Temporal/images` | where `create image` saves when you give no folder |
 | `open_after` | true | open the picture (or the folder for the gospel) when done |
 | `timeout_seconds` | 1800 | only the OpenRouter HTTP request uses it (mflux has no time limit) |
 | `keychain_service`, `keychain_user` | `justtothepoint-toolkit`, `OPENROUTER_API_KEY` | where your `openrouter.py` keeps the key |

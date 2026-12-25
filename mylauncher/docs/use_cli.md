@@ -15,6 +15,7 @@ ml COMMAND [words and options]
 Examples: `ml search obs`, `ml secret google`, `ml emoji brain`, `ml daily-gospel-post --dry-run`.
 Why a command line at all? (1) You can try something without opening the window; (2) it is how I (and the tests) check that things work; (3) you can use it in your own scripts: `PW=$(ml secret google)`.
 `ml COMMAND -h` prints the FULL manual of any command (every option explained, the launcher equivalent, examples, exit codes; see cli-help.md), and `ml --help` lists the commands. `ml --version` prints the version.
+`ml obsidian NAME` opens a document in Obsidian (workspace O); `ml obsidian addLink URL [TITLE]` / `addText TEXT` add a line to your Temporal notes (obsidian.md).
 
 ## 2. Options every command has
 | Option | Meaning |
@@ -116,9 +117,9 @@ Hosted versions: `ml explain-openrouter TOPIC`, `ml deep-study-openrouter TOPIC`
 
 ### 4.6 Pictures
 ```
-ml check-website [--section S] [--limit N] [--show-ok] [--include-drafts] [--no-online] [--online-url URL] [--report FILE] [--no-frontmatter] [--no-build] [--hugo PATH] [--squirrel] [--squirrel-pages N]   ALL links and images + front matter + duplicates + Hugo build of every page of your Hugo site (local server) + one check of the live site; terminal + ~/check-website.md (docs/check-website.md)
+ml check-website [--section S] [--limit N] [--show-ok] [--include-drafts] [--no-online] [--online-url URL] [--report FILE] [--no-frontmatter] [--no-build] [--hugo PATH] [--squirrel] [--squirrel-pages N]   ALL links and images + front matter + duplicates + Hugo build of every page of your Hugo site (local server) + one check of the live site; terminal + Temporal/check-website.md (docs/check-website.md)
 ml check-links [PAGE] [--hide-ok]                        do all the links of a page of your website work? (your myPython toolkit; no page = the one you edited last; changes nothing; docs/check-links.md)
-ml create-image                                          NO prompt: the text of ~/document.txt is the prompt (Step 20.60; --folder, --backend, --no-open work too)
+ml create-image                                          NO prompt: the text of Temporal/document.md is the prompt (Step 20.60; --folder, --backend, --no-open work too)
 ml create-image a red fox in the snow ~/Pictures/fox       (the last word is the folder if it starts with / or ~)
 ml create-image a red fox --folder ~/Pictures/fox --backend mflux --no-open
 ```
@@ -144,7 +145,7 @@ ml daily-gospel-facebook --cdp       use a Chrome you started with --remote-debu
 ```
 ml quotes create page.md             propose quotes for an article (writes nothing); without a page: general quotes   (quotes.md)
 ml quotes add "text -- Author"       append a quote to your fortunes file (Anonymous without author; refuses duplicates)
-ml myollama pmath                    the Espanso prompt ;pmath applied to ~/document.txt by Ollama (myollama.md); --list, --file F, --model M, --show
+ml myollama pmath                    the Espanso prompt ;pmath applied to Temporal/document.md by Ollama (myollama.md); --list, --file F, --model M, --show
 ml shortcuts                         the big window with all your shortcuts in sections (Esc closes it): shortcuts.md
 ml shortcuts --print                 the same list as text in the terminal
 ```

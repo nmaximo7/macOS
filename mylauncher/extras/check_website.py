@@ -18,7 +18,7 @@ What it does (nothing is written to your site; it only reads files and asks serv
      _index.md INCLUDED). Pages with `draft: true` are NOT served, so they are skipped and listed (--include-drafts to check them);
   5. for each page runs YOUR content_links.check_links(page) and content_images.check_images(page) (the theme's
      menu, logo, footer and icons included, as there), and keeps what they print;
-  6. prints a summary and writes a Markdown report (default ~/check-website.md) with the verdict
+  6. prints a summary and writes a Markdown report (default ~/macOS/docs/Temporal/check-website.md) with the verdict
      READY / NOT READY to upload, the problems GROUPED BY TARGET (a broken footer link is one line, not 500) and
      the pages that have them.
 
@@ -71,7 +71,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # site_content.py live
 import site_content as SC  # noqa: E402
 
 DEFAULT_ONLINE_URL = "https://justtothepoint.com"
-DEFAULT_REPORT = "~/check-website.md"
+DEFAULT_REPORT = "~/macOS/docs/Temporal/check-website.md"  # Step 20.65 (mylauncher passes the setting check_website.report)
 USER_AGENT = "Mozilla/5.0 (compatible; check-website/1.0; +local)"
 MARKDOWN_SUFFIXES = (".md", ".markdown")
 

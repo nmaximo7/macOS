@@ -7,7 +7,7 @@ What it does, with the files of defaults/ (the configuration that ships with thi
   * myconfiguration.json: adds every setting / section / command that you do not have yet; a backup (.bak) is made first;
   * prompts.json: adds the prompts you do not have;
   * favorites.json: copied if you have none; otherwise the favorites you do not have yet (by name) are added at the end, yours are never touched;
-  * feeds.json, opening_prayers.md, closing_prayers.md, shortcuts.json: copied if you have none (they are yours to edit, never overwritten);
+  * feeds.json, opening_prayers.md, closing_prayers.md, shortcuts.json, obsidian.json: copied if you have none (they are yours to edit, never overwritten);
   * UPDATES (listed in UPDATE below) take the new value even if you have an old one: they are settings whose old default was
     replaced on purpose in this version (the image size and quality, the picture description prompt, the number of prayer pictures, the myollama answer file).
   * PORTABLE PATHS (Step 20.23): the literal paths of this Mac ("~/macOS/scripts", "~/macOS/Espanso/...", "~/macOS/mylauncher/cli/ml") are REWRITTEN to the
@@ -29,7 +29,9 @@ UPDATE = {  # (file, path of keys) -> take the shipped value
     ("myconfiguration.json", ("create_image", "crop_size")),
     ("myconfiguration.json", ("create_image", "timeout_seconds")),
     ("myconfiguration.json", ("gospel", "image_count")),  # Step 20.58: two pictures (was three)
-    ("myconfiguration.json", ("myollama", "response")),  # Step 20.58: the answer goes to ~/document.txt (was ~/documentResponse.txt)
+    ("myconfiguration.json", ("myollama", "response")),  # Step 20.58/20.65: the answer goes to the shared document (Temporal/document.md)
+    ("myconfiguration.json", ("myollama", "document")),  # Step 20.65: the shared document is Temporal/document.md (Obsidian opens .md, not .txt)
+    ("myconfiguration.json", ("create_image", "folder")),  # Step 20.65: the pictures are saved in Temporal/images (Obsidian shows them)
     ("prompts.json", ("caption_image",)),
     ("prompts.json", ("gospel_image",)),  # now answers NAME: and PROMPT:
 }
@@ -246,7 +248,7 @@ def main(argv) -> int:
     keep_scripts_where_they_are(HERE / "conf" / "myconfiguration.json", dry)
     for name in ("myconfiguration.json", "favorites.json", "docker.json", "execute.json", "edit.json"):
         migrate_file(HERE / "conf" / name, dry, skip=("paths",) if name == "myconfiguration.json" else ())
-    for name in ("opening_prayers.md", "closing_prayers.md", "shortcuts.json"):  # your own lists (prayers, the shortcuts window): copied only if you have none
+    for name in ("opening_prayers.md", "closing_prayers.md", "shortcuts.json", "obsidian.json"):  # Step 20.65: obsidian.json too  # your own lists (prayers, the shortcuts window): copied only if you have none
         mine_path, new_path = HERE / "conf" / name, HERE / "defaults" / name
         if new_path.exists() and not mine_path.exists():
             print(f"{name}: not there, copied")

@@ -53,7 +53,7 @@ Every folder or file that is outside the project folder is written ONCE here, an
 | `edit.word` / `file` / `editor` / `workspace` | the word, the file (`edit.json`), the editor (an application name or a command with `{path}`), the AeroSpace workspace to go to before the editor opens (`"C"`; `""` = stay where you are; needs `aerospace.enabled`) |
 | `execute.word` / `file` / `shell` / `source` / `terminal` / `terminal_command` / `log_dir` / `notify` | the word, the file, how commands run |
 | `quotes.fortunes` / `site_folder` / `count` / `topic` | `ml quotes`: your fortunes file (`{paths.macos}/docs/assets/fortunes`; a folder also works); the folder of your articles, so that a quote already used there is never proposed (`""` = no check); how many quotes `create` proposes (3); the topic (`auto` = guessed from the page, or technology, maths, humor, science, wisdom, education; `""` = any) |
-| `myollama.document` / `response` / `files` / `model` / `num_ctx` | `ml myollama`: the document the prompt is applied to (`~/document.txt`); the file where the answer of Ollama is saved (`~/document.txt` since Step 20.58, the same as the document so that you can iterate; the replaced text goes to `~/document.previous.txt`); the Espanso files that hold the prompts (`prompt.yml`, `prompt2.yml`, searched below `expander.folder`); a model other than `ollama.model` (`""` = the same); the context size in tokens (`0` = Ollama's default; raise it for a long document, e.g. 16384) |
+| `myollama.document` / `response` / `files` / `model` / `num_ctx` | `ml myollama`: the document the prompt is applied to (`Temporal/document.md`); the file where the answer of Ollama is saved (`Temporal/document.md` since Step 20.58, the same as the document so that you can iterate; the replaced text goes to `Temporal/document.previous.md`); the Espanso files that hold the prompts (`prompt.yml`, `prompt2.yml`, searched below `expander.folder`); a model other than `ollama.model` (`""` = the same); the context size in tokens (`0` = Ollama's default; raise it for a long document, e.g. 16384) |
 | `shortcuts.float` / `workspace_apps` | `true`: the shortcuts window asks AeroSpace to make it a floating window (`aerospace layout floating`); the app shown in brackets after each `Go to workspace X` (`{"T": "Ghostty", ...}`, your entries replace the shipped ones) |
 | `shortcuts.file` / `columns` / `screen_percent` | the file of the shortcuts window (`shortcuts.json`, see `shortcuts.md`); how many columns (0 = as many as fit); how much of the screen it covers (50..100, default 94) |
 | `favorites.word` / `file` | the word (`favorites`) and the file (`favorites.json`, same format as `execute.json`): your short list of commands |
@@ -97,6 +97,11 @@ Every folder or file that is outside the project folder is written ONCE here, an
 | `prompts_file` | empty = **the same file as** `ollama.prompts_file` (`prompts.json`); set a name to give the OpenRouter commands their own prompts |
 | `keychain_service`, `keychain_user` | where the API key is (default `justtothepoint-toolkit`, `OPENROUTER_API_KEY`: the item `python3 openrouter.py --set-key` and `ml secret-set OPENROUTER_API_KEY` write). **The key is never in this file.** |
 
+### `check_website` (see `check-website.md`, `obsidian.md`)
+| Key | Meaning |
+|---|---|
+| `report` | where `ml check-website` writes its Markdown report (default `docs/Temporal/check-website.md`; the squirrel report goes next to it) |
+
 ### `create_image` (see `images.md`)
 | Key | Meaning |
 |---|---|
@@ -105,7 +110,7 @@ Every folder or file that is outside the project folder is written ONCE here, an
 | `keychain_service`, `keychain_user` | where the OpenRouter key is in the Keychain |
 | `mflux_command`, `mflux_args` | the mflux program (in `~/macOS/myPython/.venv`) and its options (model, steps, size) |
 | `crop_size` | final size after cropping (`1920x1080`) |
-| `folder` | where pictures go |
+| `folder` | where pictures go (default `docs/Temporal/images`, so Obsidian shows them) |
 | `timeout_seconds` | give up after this long |
 | `open_after` | open the picture/folder when done |
 

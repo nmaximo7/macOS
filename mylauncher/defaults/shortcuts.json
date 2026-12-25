@@ -154,7 +154,7 @@
     "shortcuts": [
       {
         "shortcut": "myollama ;pmath",
-        "description_action": "An Espanso prompt (prompt.yml, prompt2.yml: ;pmath, ;pglm...) applied to ~/document.txt by Ollama"
+        "description_action": "An Espanso prompt (prompt.yml, prompt2.yml: ;pmath, ;pglm...) applied to docs/Temporal/document.md by Ollama"
       },
       {
         "shortcut": "explain TEXT",
@@ -170,7 +170,7 @@
       },
       {
         "shortcut": "create image",
-        "description_action": "Make a picture from the text of ~/document.txt (no prompt)"
+        "description_action": "Make a picture from the text of docs/Temporal/document.md (no prompt)"
       },
       {
         "shortcut": "check website",
@@ -215,6 +215,18 @@
       {
         "shortcut": "docker kasm start",
         "description_action": "Start a throw-away container (kasm, tor-browser, gimp, ubuntu, hollywood); docker delete containers removes them all"
+      },
+      {
+        "shortcut": "obsidian todo",
+        "description_action": "Open a document in Obsidian on workspace O (names in conf/obsidian.json: todo, agenda, daily, temporal, document, website...)"
+      },
+      {
+        "shortcut": "obsidian addLink URL title",
+        "description_action": "Add one link line to Temporal/Links temporal.md"
+      },
+      {
+        "shortcut": "obsidian addText note",
+        "description_action": "Add one dated note line to Temporal/temporalDocument.md"
       }
     ]
   },

@@ -14,27 +14,27 @@ register(
     * ollama: an Ollama image model (create_image.ollama_model).
     * openrouter: a paid hosted model (create_image.openrouter_model); the key is in the Keychain.
 
-    With NO prompt at all the prompt is the text of ~/document.txt (the document you edit with `prayer create` or `myollama`): markdown
+    With NO prompt at all the prompt is the text of Temporal/document.md (the document you edit with `prayer create` or `myollama`): markdown
     signs are removed and only the first 1500 characters are used. A chat model such as qwen cannot draw: it must be an image model.
     """,
     args={
         "words": """The prompt, as plain words, no quotes needed. A LAST word that starts with / or ~ is taken as the folder to save into
-        (`create-image a red fox in the snow ~/Pictures/fox`). No words = the text of ~/document.txt (setting myollama.document).""",
-        "--folder": "Where to save the picture (created if needed). Default: create_image.folder (~/Pictures/mylauncher). Wins over a folder written as the last word.",
+        (`create-image a red fox in the snow ~/Pictures/fox`). No words = the text of Temporal/document.md (setting myollama.document).""",
+        "--folder": "Where to save the picture (created if needed). Default: create_image.folder (Temporal/images). Wins over a folder written as the last word.",
         "--backend": "Which drawer to use for this run: mflux, ollama or openrouter. Default: create_image.backend (mflux).",
         "--model": "A different model for the chosen backend (default: the one in the create_image section for that backend).",
         "--no-open": "Do not open the picture afterwards (default: it opens, as create_image.open_after says).",
     },
-    gui={"words": "type `create image a red fox in the snow ~/Pictures/fox` (last word = folder). `create image` alone shows two rows: the first uses ~/document.txt, the second explains how to type a prompt.",
+    gui={"words": "type `create image a red fox in the snow ~/Pictures/fox` (last word = folder). `create image` alone shows two rows: the first uses Temporal/document.md, the second explains how to type a prompt.",
          "--folder": "the last word of what you typed, if it starts with / or ~.", "--backend": "setting create_image.backend.", "--model": "settings create_image.ollama_model / openrouter_model.", "--no-open": "setting create_image.open_after."},
-    gui_note="`create image PROMPT [FOLDER]` makes the picture in a terminal and opens it. `create image` with nothing else draws the text of ~/document.txt.",
+    gui_note="`create image PROMPT [FOLDER]` makes the picture in a terminal and opens it. `create image` with nothing else draws the text of Temporal/document.md.",
     examples=[
-        ("ml create-image", "no prompt: draws the text of ~/document.txt."),
+        ("ml create-image", "no prompt: draws the text of Temporal/document.md."),
         ("ml create-image a red fox in the snow ~/Pictures/fox", "prompt from the words; saved in ~/Pictures/fox."),
         ("ml create-image a lamp on a table --folder ~/Pictures/test --backend mflux --no-open", "explicit folder and backend, do not open."),
         ("ml create-image a quiet harbour at dawn --backend openrouter --model bytedance-seed/seedream-4.5", "the hosted model of your choice."),
     ],
-    exits="0 the picture was made (its path is printed); 1 the drawer failed; 2 the prompt is unusable (for example ~/document.txt is empty or missing).",
+    exits="0 the picture was made (its path is printed); 1 the drawer failed; 2 the prompt is unusable (for example Temporal/document.md is empty or missing).",
     touches="Writes a picture file in the folder (how it is named: docs/images.md); with --json prints the prompt, the backend and the files as JSON. mflux/ollama run on this Mac; openrouter sends the prompt over the internet. Opens the picture with `open` unless --no-open.",
     needs="mflux: the toolkit's .venv with mflux installed (paths.mflux) and the model downloaded the first time (several GB). ollama: an image model pulled. openrouter: internet and OPENROUTER_API_KEY in the Keychain.",
     see="docs/images.md.",

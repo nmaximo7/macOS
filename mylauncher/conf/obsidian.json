@@ -1,0 +1,18 @@
+{
+  "comment": "Step 20.65. `ml obsidian NAME` (launcher: obsidian NAME) opens the document in Obsidian on its AeroSpace workspace. {paths.macos} is ~/macOS (settings: paths.macos). Add a document = add one {name, path} line. Names: letters, digits, - or _.",
+  "workspace": "O",
+  "app": "Obsidian",
+  "add_link_to": "links",
+  "add_text_to": "temporal",
+  "documents": [
+    {"name": "todo", "path": "{paths.macos}/docs/Agenda/Todo.md"},
+    {"name": "agenda", "path": "{paths.macos}/docs/Agenda/Agenda.md"},
+    {"name": "daily", "path": "{paths.macos}/docs/Agenda/Daily Tasks.md"},
+    {"name": "recipes", "path": "{paths.macos}/docs/Agenda/Basic recipes.md"},
+    {"name": "temporal", "path": "{paths.macos}/docs/Temporal/temporalDocument.md"},
+    {"name": "links", "path": "{paths.macos}/docs/Temporal/Links temporal.md"},
+    {"name": "document", "path": "{paths.macos}/docs/Temporal/document.md"},
+    {"name": "website", "path": "{paths.macos}/docs/Temporal/check-website.md"},
+    {"name": "squirrel", "path": "{paths.macos}/docs/Temporal/check-website-squirrel.md"}
+  ]
+}
