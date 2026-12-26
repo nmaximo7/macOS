@@ -15,7 +15,7 @@ ml COMMAND [words and options]
 Examples: `ml search obs`, `ml secret google`, `ml emoji brain`, `ml daily-gospel-post --dry-run`.
 Why a command line at all? (1) You can try something without opening the window; (2) it is how I (and the tests) check that things work; (3) you can use it in your own scripts: `PW=$(ml secret google)`.
 `ml COMMAND -h` prints the FULL manual of any command (every option explained, the launcher equivalent, examples, exit codes; see cli-help.md), and `ml --help` lists the commands. `ml --version` prints the version.
-`ml obsidian NAME` opens a document in Obsidian (workspace O); `ml obsidian addLink URL [TITLE]` / `addText TEXT` add a line to your Temporal notes (obsidian.md).
+`ml shrink-images [--apply]` lightens images above 1 MB without visible loss (shrink-images.md). `ml obsidian NAME` opens a document in Obsidian (workspace O); `ml obsidian addLink URL [TITLE]` / `addText TEXT` add a line to your Temporal notes (obsidian.md).
 
 ## 2. Options every command has
 | Option | Meaning |

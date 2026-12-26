@@ -311,6 +311,7 @@ class Config:
     create_image_ollama_model: str = "x/z-image-turbo"
     create_image_openrouter_model: str = "bytedance-seed/seedream-4.5"
     create_image_folder: str = "~/macOS/docs/Temporal/images"  # Step 20.65: was Temporal/images
+    shrink_images_backup: str = "~/macOS/docs/Temporal/originals"  # Step 20.66: `ml shrink-images --apply` copies the originals here first
     check_website_report: str = "~/macOS/docs/Temporal/check-website.md"  # Step 20.65: where `ml check-website` writes its report (was Temporal/check-website.md)
     create_image_timeout: int = 180
     create_image_open_after: bool = True
@@ -1123,6 +1124,7 @@ def parse_config(data, path: Path) -> Config:
         create_image_ollama_model=_check(ci.get("ollama_model", "x/z-image-turbo"), str, "create_image.ollama_model").strip(),
         create_image_openrouter_model=_check(ci.get("openrouter_model", "bytedance-seed/seedream-4.5"), str, "create_image.openrouter_model").strip(),
         create_image_folder=_check(ci.get("folder", "~/macOS/docs/Temporal/images"), str, "create_image.folder").strip() or "~/macOS/docs/Temporal/images",
+        shrink_images_backup=_check((data.get("shrink_images") or {}).get("backup", "~/macOS/docs/Temporal/originals"), str, "shrink_images.backup").strip() or "~/macOS/docs/Temporal/originals",
         check_website_report=_check(data.get("check_website", {}).get("report", "~/macOS/docs/Temporal/check-website.md"), str, "check_website.report").strip() or "~/macOS/docs/Temporal/check-website.md",
         create_image_timeout=ci_timeout,
         create_image_open_after=_check(ci.get("open_after", True), bool, "create_image.open_after"),

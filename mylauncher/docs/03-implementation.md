@@ -709,6 +709,10 @@ code, which is how a half-copied zip (old `cli/`, new `app/`) is spotted by `ml 
 
 `ml obsidian NAME` opens a document in Obsidian; `addLink` / `addText` append one line. `myobsidian.py` is plain logic: `parse` checks `conf/obsidian.json` (names are one word, unique, not `addLink`/`addText`; `add_link_to` / `add_text_to` must name a document) after `mypaths.expand_tree`; `load` reads `conf/obsidian.json` or the shipped `defaults/obsidian.json`; `uri`/`open_command` build `open obsidian://open?path=<percent-encoded path>`; `add_link` / `add_text` append (creating the file with a heading; the same URL is never added twice); `switch` goes to the AeroSpace workspace, best effort. `cmd_obsidian` in `mylauncher.py` only wires the injectable `runner`, so tests never start a program. The launcher rows are `obsidian_items`.
 
+### 8.4d `shrink_images.py` and the image weight check (Step 20.66)
+
+`extras/shrink_images.py` (Pillow, run with the toolkit's python by `cmd_shrink_images`): `plan` decides per file (best quality first, accepted only if under the limit and `psnr` >= 40 dB, else left alone), `apply_plan` backs up then replaces through a temporary file + `os.replace`. `site_content.find_heavy_images` lists files above a limit for check-website; `hide_squirrel_rules` removes the `image-file-size-warn` findings from squirrel's report.
+
 ### 8.5 Try it
 ```bash
 ml help                       # the topics

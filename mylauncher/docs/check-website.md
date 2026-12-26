@@ -16,6 +16,7 @@ Written for a novice. Version: mylauncher 0.19.66 (Step 20.63). Code: `extras/ch
 | same title / same description on two pages; long title; short or long description; future date (Hugo will not build it) | no (warning) |
 | `hugo` builds the whole site (temporary folder, deleted afterwards) and exits with 0, no ERROR lines | yes, if it fails. If `hugo` is not installed on this computer the report says NOT CHECKED (`brew install hugo`) |
 | live home page, and sitemap.xml and robots.txt of the live site | home page yes; sitemap/robots no |
+| image files above 1 MB (`static/`, `assets/`, `content/`) | no (warning; `ml shrink-images` fixes it) |
 | `--squirrel`: squirrelscan audit (SEO, security, performance) saved as `Temporal/check-website-squirrel.md` | no (information) |
 Partial runs (`--section`, `--limit`) never build and never say READY.
 
@@ -42,6 +43,7 @@ Partial runs (`--section`, `--limit`) never build and never say READY.
 | `--no-frontmatter` | skip the front matter and duplicate checks |
 | `--no-build` | do not run the Hugo build |
 | `--hugo PATH` | the hugo program, if it is not in the PATH |
+| `--image-limit-mb MB` | warn about image files above this size (default 1.0; 0 = off); see shrink-images.md |
 | `--squirrel` / `--squirrel-pages N` | also run squirrelscan on the Hugo server (default 100 pages) |
 
 ## The report

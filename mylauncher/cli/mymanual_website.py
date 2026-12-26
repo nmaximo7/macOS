@@ -18,6 +18,7 @@ register(
       number) and description must be present and well written; firstarticle is optional;
     * DUPLICATED pages: two files served at the same address, names that differ only in capitals, the same title or description twice;
     * the HUGO BUILD: `hugo` builds the whole site into a temporary folder (deleted afterwards) and must exit with success;
+    * the WEIGHT of the image files: every image above 1 MB is listed (a warning; `ml shrink-images` can lighten them without visible loss);
     * the LIVE site (one request to https://justtothepoint.com, plus its sitemap.xml and robots.txt);
     * optionally the squirrelscan audit (SEO, security, performance), saved as a separate Markdown file.
 
@@ -37,13 +38,14 @@ register(
         "--report": "Where to write the Markdown report (default: the setting check_website.report, docs/Temporal/check-website.md in your macOS folder). The squirrel report, if asked for, is written next to it as NAME-squirrel.md.",
         "--no-frontmatter": "Skip the front matter and the duplicated-page checks (they are quick; skip them only to focus on links).",
         "--no-build": "Do not run the Hugo build. Without this option the build runs in whole-site runs only; if `hugo` is not installed on this computer the report says NOT CHECKED (it does not block).",
+        "--image-limit-mb": "Warn about image FILES bigger than this many megabytes (default 1.0; 0 = do not check). It looks at static/, assets/ and content/ of HUGO_ROOT, only in whole-site runs. A warning, never a blocker. `ml shrink-images` lightens them.",
         "--hugo": "The hugo program to use, when it is not in your PATH (for example /opt/homebrew/bin/hugo).",
-        "--squirrel": "Also run squirrelscan on your Hugo server and save its Markdown report as Temporal/check-website-squirrel.md. It can take several minutes and never changes READY / NOT READY: it is information (SEO, security headers, image weights).",
+        "--squirrel": "Also run squirrelscan on your Hugo server and save its Markdown report as Temporal/check-website-squirrel.md. It can take several minutes and never changes READY / NOT READY (and the lines about image-file-size-warn, N images exceed 200 KB, are left out of its report on purpose): it is information (SEO, security headers, image weights).",
         "--squirrel-pages": "How many pages squirrel may crawl (default 100). Raise it for a bigger audit.",
         "--toolkit": TOOLKIT_ARG,
     },
     gui={"--section": "type `check website calculus`.", "--limit": "none (use it in a terminal for a quick trial).", "--show-ok": "none.", "--include-drafts": "none.", "--no-online": "none.", "--online-url": "none.",
-         "--report": "none (setting check_website.report; open it with `obsidian website`).", "--no-frontmatter": "none.", "--no-build": "none.", "--hugo": "none.", "--squirrel": "none.", "--squirrel-pages": "none.", "--toolkit": "setting paths.mypython."},
+         "--report": "none (setting check_website.report; open it with `obsidian website`).", "--no-frontmatter": "none.", "--no-build": "none.", "--image-limit-mb": "none.", "--hugo": "none.", "--squirrel": "none.", "--squirrel-pages": "none.", "--toolkit": "setting paths.mypython."},
     gui_note="Type `check website` for the whole site, or `check website calculus` for one folder. A terminal opens, shows the progress and writes docs/Temporal/check-website.md (open it with `obsidian website`).",
     examples=[
         ("ml check-website --limit 10 --no-build", "a quick read-only trial on the first 10 pages: no waiting for Hugo."),
@@ -78,4 +80,44 @@ register(
     touches="Runs the toolkit's Python in the toolkit folder; reads the page; asks your Hugo server and the internet. Writes nothing.",
     needs="The toolkit with .venv and its .env (HUGO_ROOT, HUGO_SERVER); the Hugo server running.",
     see="docs/check-links.md.",
+)
+
+
+register(
+    "shrink-images",
+    summary="lighten the images of your site above 1 MB without visible loss",
+    what="""
+    `ml check-website` lists the image files that are too heavy (squirrelscan: "image-file-size ... exceed 1.0 MB"). This command lightens them, on THIS Mac,
+    in the folder you synchronise with your Hugo server (HUGO_ROOT of your toolkit, e.g. /Volumes/MacDatosMaster/justtothepoint), using the Pillow of your toolkit.
+
+    Quality comes first. For every file above the limit it tries the BEST quality first and stops at the first attempt that fits: JPEG re-encoded at quality
+    95, 92, 90, 88, 85; PNG recompressed losslessly (same pixels, same file name); WebP at 95, 90, 85. An attempt is accepted only if it is under the limit AND
+    still looks like the original (PSNR of at least 40 dB, below what the eye notices). Otherwise the file is LEFT ALONE and the line says why. Sizes of
+    pictures (width, height) and formats are never changed.
+
+    Without --apply NOTHING is written: you only see what would happen. With --apply the original is first copied to the backup folder (same relative path), then
+    replaced safely (the synchronised folder never holds a half-written file). Your sync then carries the lighter file to the Arch server.
+    """,
+    args={
+        "paths": "Files or folders to look at. Default: every image above the limit in static/, assets/ and content/ of HUGO_ROOT.",
+        "--limit-mb": "Files above this size are shrunk (default 1.0), and the result must fit under it.",
+        "--min-psnr": "The quality guard in dB (default 40). Higher is stricter (fewer files change); 35 would accept slight, hard-to-see changes. Lower it only if you accept that.",
+        "--apply": "Really replace the files. Without it nothing is written.",
+        "--backup": "Where the originals are copied before replacing (default: setting shrink_images.backup, docs/Temporal/originals in your macOS folder).",
+        "--toolkit": TOOLKIT_ARG,
+    },
+    gui={"paths": "none (the launcher rows look at the whole site).", "--limit-mb": "none.", "--min-psnr": "none.",
+         "--apply": "type `shrink images`: the first row only shows what could be saved, the second row does it.", "--backup": "setting shrink_images.backup.", "--toolkit": "setting paths.mypython."},
+    gui_note="Type `shrink images`: row 1 = look (changes nothing), row 2 = do it (originals backed up first). A terminal shows every file.",
+    examples=[
+        ("ml shrink-images", "look at every image above 1 MB; nothing is written."),
+        ("ml shrink-images --apply", "do it; originals go to the backup folder."),
+        ("ml shrink-images /Volumes/MacDatosMaster/justtothepoint/content/calculus --apply", "only the images below one folder."),
+        ("ml shrink-images --limit-mb 0.5", "a stricter size limit (look only)."),
+        ("ml shrink-images --min-psnr 45", "a stricter quality guard: fewer files qualify."),
+    ],
+    exits="0 done (or nothing to do); 1 a file could not be written; 2 cannot start (toolkit, Pillow or site folder not found).",
+    touches="Reads the images of HUGO_ROOT. With --apply: copies each original to the backup folder, then replaces the file (temporary file + rename). Changes nothing otherwise.",
+    needs="Your myPython toolkit with its .venv and Pillow; the synchronised disk mounted. Not needed: the Hugo server.",
+    see="docs/shrink-images.md.",
 )

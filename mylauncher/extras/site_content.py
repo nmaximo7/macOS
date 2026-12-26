@@ -9,6 +9,7 @@ changing anything on your site:
   3. run_hugo_build()      does `hugo` build the whole site and exit with success? (built in a temporary folder, then deleted)
   4. check_live_extras()   do sitemap.xml and robots.txt answer on the live site?
   5. run_squirrel()        (optional) the squirrelscan audit of the site (SEO, security, performance), saved as a Markdown file.
+  6. find_heavy_images()   (Step 20.66) image FILES above a size limit (default 1 MB) in static/, assets/ and content/.
 
 Everything here is plain Python (standard library only) and every function is small and testable on its own.
 Severity words used everywhere:  "error" = blocks the upload,  "warning" = look at it, does NOT block.
@@ -337,13 +338,78 @@ def check_live_extras(base_url: str, fetcher) -> list:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# 6. image weight (Step 20.66)
+# ---------------------------------------------------------------------------------------------------------------------
+IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".tif", ".tiff")
+IMAGE_FOLDERS = ("static", "assets", "content")  # where Hugo keeps the files that are published as they are
+
+
+def find_heavy_images(root, limit_bytes: int, folders=IMAGE_FOLDERS) -> dict:
+    """Image files bigger than `limit_bytes` below root/static, root/assets and root/content. Reads sizes only.
+
+    Returns {"limit": bytes, "total": how many images were looked at, "heavy": [(relative path, size in bytes), ...] biggest first}.
+    """
+    root = Path(root)
+    total, heavy = 0, []
+    for folder in folders:
+        base = root / folder
+        if not base.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+            for name in filenames:
+                if name.lower().endswith(IMAGE_EXTS) and not name.startswith("."):
+                    path = Path(dirpath) / name
+                    try:
+                        size = path.stat().st_size
+                    except OSError:
+                        continue
+                    total += 1
+                    if size > limit_bytes:
+                        heavy.append((str(path.relative_to(root)), size))
+    heavy.sort(key=lambda item: (-item[1], item[0]))
+    return {"limit": limit_bytes, "total": total, "heavy": heavy}
+
+
+def human_size(size: int) -> str:
+    """12345 -> '12.1 KB', 2500000 -> '2.4 MB'."""
+    return f"{size / 1_000_000:.1f} MB" if size >= 1_000_000 else f"{size / 1000:.0f} KB"
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # 5. squirrelscan (optional)
 # ---------------------------------------------------------------------------------------------------------------------
 SQUIRREL_EXIT = {0: "audit finished", 1: "squirrel reported an error", 2: "a --fail-on threshold was tripped", 3: "the page was blocked by a firewall / bot protection",
                  4: "the start address redirected to another site", 5: "the start address could not be reached"}
 
 
-def run_squirrel(url: str, output: Path, pages: int = 100, runner=subprocess.run, which=shutil.which, timeout: int = 1800) -> dict:
+IGNORED_SQUIRREL_RULES = ("image-file-size-warn",)  # Step 20.66: "N image(s) exceed 200 KB" is not acted on (for now); image-file-size (1 MB) is kept
+
+
+def hide_squirrel_rules(text: str, rules=IGNORED_SQUIRREL_RULES) -> tuple:
+    """Remove the findings of the given squirrel rules from its Markdown report. Returns (new text, how many lines were removed).
+
+    A line that mentions a rule id is removed; when that line is a heading (`### ... rule`), everything under it up to the next heading of the same or a
+    higher level goes too. Other lines are never touched.
+    """
+    out, removed, skip_level = [], 0, 0
+    for line in text.splitlines():
+        heading = re.match(r"^(#{1,6})\s", line)
+        if skip_level and heading and len(heading.group(1)) <= skip_level:
+            skip_level = 0
+        if skip_level:
+            removed += 1
+            continue
+        if any(rule in line for rule in rules):
+            removed += 1
+            if heading:
+                skip_level = len(heading.group(1))
+            continue
+        out.append(line)
+    return "\n".join(out) + ("\n" if text.endswith("\n") else ""), removed
+
+
+def run_squirrel(url: str, output: Path, pages: int = 100, runner=subprocess.run, which=shutil.which, timeout: int = 1800, ignore=IGNORED_SQUIRREL_RULES) -> dict:
     """Run `squirrel audit URL --format markdown -o FILE --max-pages N` and return {ran, ok, exit, seconds, file, note}.
 
     squirrel is the squirrelscan command line (https://squirrelscan.com). It crawls `url`, checks SEO, performance, security, accessibility...
@@ -368,5 +434,13 @@ def run_squirrel(url: str, output: Path, pages: int = 100, runner=subprocess.run
         return result
     result.update(ran=True, exit=done.returncode, seconds=time.monotonic() - started)
     result["ok"] = done.returncode == 0 and Path(output).is_file()
+    result["hidden"] = 0
+    if Path(output).is_file() and ignore:  # Step 20.66: leave out the findings you decided not to act on
+        try:
+            cleaned, result["hidden"] = hide_squirrel_rules(Path(output).read_text(encoding="utf-8"), ignore)
+            if result["hidden"]:
+                Path(output).write_text(cleaned, encoding="utf-8")
+        except OSError:
+            pass
     result["note"] = SQUIRREL_EXIT.get(done.returncode, f"exit code {done.returncode}") + ("" if Path(output).is_file() else "; no report file was written")
     return result

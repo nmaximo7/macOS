@@ -56,7 +56,7 @@ GROUPS = [
     ("Local and hosted AI (Ollama / OpenRouter)", ["explain", "deep-study", "describe-image", "explain-openrouter", "deep-study-openrouter", "describe-image-openrouter", "myollama", "quotes"]),
     ("Pictures", ["create-image", "find-image", "copy-image-topic"]),
     ("The daily prayer", ["prayer", "daily-gospel", "daily-gospel-image", "daily-gospel-post", "daily-gospel-facebook"]),
-    ("Your website (Hugo)", ["check-website", "check-links"]),
+    ("Your website (Hugo)", ["check-website", "shrink-images", "check-links"]),
     ("Notes (Obsidian)", ["obsidian"]),
     ("Information and small tools", ["timer", "news", "daily-briefing", "shortcuts", "searx"]),
     ("Docker, Tor and containers", ["tor", "container"]),

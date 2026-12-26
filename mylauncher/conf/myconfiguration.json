@@ -530,5 +530,8 @@
   },
   "check_website": {
     "report": "{paths.macos}/docs/Temporal/check-website.md"
+  },
+  "shrink_images": {
+    "backup": "{paths.macos}/docs/Temporal/originals"
   }
 }

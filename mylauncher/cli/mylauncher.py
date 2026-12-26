@@ -400,7 +400,7 @@ def snippet_problem(config: Config) -> Item | None:
 
 # The "tool words": typing `timer 5m` or `explain entropy` shows ONE row that starts a tool.
 # ("deep-study" with a dash is accepted too: detect_mode normalises both spellings.)
-TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "check_links", "check_website", "prayer", "myollama", "obsidian")
+TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "check_links", "check_website", "prayer", "myollama", "obsidian", "shrink_images")
 
 
 _ml_command = ml_command
@@ -466,6 +466,11 @@ def tool_items(config: Config, word: str, rest: str) -> list:
         return myollama_items(config, rest)
     if word == "quotes":
         return quotes_items(config, rest)
+    if word == "shrink_images":  # Step 20.66: lighten the images above 1 MB without visible loss (first only LOOK, then apply)
+        return [Item(id="ai:shrink_images_look", title="Shrink images: show what could be saved (changes nothing)", kind="ai", action="execute_terminal", target=_ml_command("shrink-images"),
+                     complete="shrink images", subtitle="every image above 1 MB in your site: which ones can be lightened with no visible loss", icon="🗜️", badge="Images"),
+                Item(id="ai:shrink_images_apply", title="Shrink images: DO it (originals are backed up first)", kind="ai", action="execute_terminal", target=_ml_command("shrink-images", "--apply"),
+                     complete="shrink images apply", subtitle=f"replaces the files; originals go to {config.shrink_images_backup}", icon="🗜️", badge="Images")]
     if word == "check_website":  # Step 20.62: every link and image of the site, then a report in Temporal/check-website.md
         section = rest.strip()
         if section:
@@ -547,6 +552,7 @@ def normalize_query(query: str) -> str:
     query = re.sub(r"^(\s*)create[ -]image(?=\s|$)", r"\1create_image", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)check[ -]links(?=\s|$)", r"\1check_links", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)check[ -]website(?=\s|$)", r"\1check_website", query, flags=re.IGNORECASE)
+    query = re.sub(r"^(\s*)shrink[ -]images(?=\s|$)", r"\1shrink_images", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)secret[ -]set(?=\s|$)", r"\1secret_set", query, flags=re.IGNORECASE)
     return re.sub(r"^(\s*)emoji[ -](add|remove)(?=\s|$)", lambda m: f"{m.group(1)}emoji_{m.group(2).lower()}", query, flags=re.IGNORECASE)  # same length: 'secret-set' = 'secret_set'
 
@@ -1769,6 +1775,8 @@ def cmd_check_website(args, config: Config, runner=None, **_) -> int:
             options.append(flag)
     if getattr(args, "hugo", ""):
         options += ["--hugo", args.hugo]
+    if getattr(args, "image_limit_mb", 1.0) != 1.0:
+        options += ["--image-limit-mb", f"{args.image_limit_mb:g}"]
     if getattr(args, "squirrel_pages", 0):
         options += ["--squirrel-pages", str(args.squirrel_pages)]
     command = check_website_command(toolkit, script, options)
@@ -1819,6 +1827,24 @@ def cmd_obsidian(args, config: Config, runner=None, now=None, **_) -> int:
     code = int(getattr(done, "returncode", done) or 0)
     print(f"opened {path} in {settings.app}" if code == 0 else f"ml obsidian: `open` failed (exit {code}). Is {settings.app} installed, and is the file inside one of its vaults?", file=None if code == 0 else sys.stderr)
     return 0 if code == 0 else 1
+
+
+def cmd_shrink_images(args, config: Config, runner=None, **_) -> int:
+    """ml shrink-images [PATH...] [--apply]: lighten the site's images above a limit WITHOUT visible loss (your toolkit's Pillow). Step 20.66, docs/shrink-images.md."""
+    toolkit, python, problem = hugo_toolkit(args, config, need="myconfig.py")
+    script = Path(__file__).resolve().parent.parent / "extras" / "shrink_images.py"
+    if not problem and not script.is_file():
+        problem = f"{script} not found (unzip the current mylauncher zip into ~/macOS)."
+    if problem:
+        print(f"ml shrink-images: {problem}", file=sys.stderr)
+        return 2
+    options = ["--limit-mb", f"{args.limit_mb:g}", "--min-psnr", f"{args.min_psnr:g}", "--backup", args.backup or config.shrink_images_backup]
+    if args.apply:
+        options.append("--apply")
+    command = [str(python), str(script), "--toolkit", str(toolkit), *options, *args.paths]
+    run = runner or (lambda cmd, cwd: subprocess.run(cmd, cwd=cwd, check=False))
+    result = run(command, str(toolkit))
+    return int(getattr(result, "returncode", result) or 0)
 
 
 def cmd_check_links(args, config: Config, runner=None, **_) -> int:
@@ -2900,11 +2926,20 @@ def make_parser() -> argparse.ArgumentParser:
     website_p.add_argument("--report", default="", help="where to write the Markdown report (default Temporal/check-website.md)")
     website_p.add_argument("--no-frontmatter", action="store_true", help="skip the front matter and duplicated-page checks")
     website_p.add_argument("--no-build", action="store_true", help="do not run the Hugo build")
+    website_p.add_argument("--image-limit-mb", type=float, default=1.0, help="warn about image files bigger than this (default 1.0; 0 = do not check)")
     website_p.add_argument("--hugo", default="", help="the hugo program (default: the one in the PATH)")
     website_p.add_argument("--squirrel", action="store_true", help="also run the squirrelscan audit of the Hugo server (saved next to the report)")
     website_p.add_argument("--squirrel-pages", type=int, default=0, metavar="N", help="pages squirrel may crawl (default 100)")
     website_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
     website_p.set_defaults(func=cmd_check_website)
+    shrink_p = sub.add_parser("shrink-images", aliases=["shrink_images"], parents=[common], help="lighten the images of your site above 1 MB without visible loss (shows first, --apply does it)")
+    shrink_p.add_argument("paths", nargs="*", help="files or folders to look at (default: every image above the limit in static/, assets/ and content/ of HUGO_ROOT)")
+    shrink_p.add_argument("--limit-mb", type=float, default=1.0, help="files above this size are shrunk (default 1.0)")
+    shrink_p.add_argument("--min-psnr", type=float, default=40.0, help="the quality guard in dB (default 40; higher = stricter)")
+    shrink_p.add_argument("--apply", action="store_true", help="really replace the files (originals are copied to the backup folder first); without it nothing is written")
+    shrink_p.add_argument("--backup", default="", help="where originals are copied before being replaced (default: setting shrink_images.backup)")
+    shrink_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
+    shrink_p.set_defaults(func=cmd_shrink_images)
     obsidian_p = sub.add_parser("obsidian", parents=[common], help="open a document in Obsidian (workspace O), or add a link / a note to your Temporal documents")
     obsidian_p.add_argument("name", nargs="?", default="", help="a document name from conf/obsidian.json (todo, agenda...), or addLink, or addText; none = list them")
     obsidian_p.add_argument("words", nargs="*", help="addLink: URL [TITLE...]; addText: the text")

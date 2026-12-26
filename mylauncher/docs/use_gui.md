@@ -62,6 +62,8 @@ Every word, what it does, a first example and where it is explained. `help <word
 | `explain`, `deep_study`, `describe_image` | local AI (Ollama) | `explain recursion` | 4.12 |
 | `explain_openrouter`, `deep_study_openrouter`, `describe_image_openrouter` | the same, answered by OpenRouter | `explain_openrouter recursion` | 4.12 |
 | `check website` | check ALL links, images, front matter, duplicates and the Hugo build of the whole site and the live home page; report in Temporal/check-website.md (`check website SECTION` = one folder) | `check website calculus` | check-website.md |
+| `shrink images` | lighten the site's images above 1 MB without visible loss: row 1 only looks, row 2 does it (originals backed up first) | `shrink images` | shrink-images.md |
+| `obsidian` | open a document in Obsidian on workspace O (`obsidian todo`), or add a line (`obsidian addLink URL title`, `obsidian addText note`) | `obsidian todo` | obsidian.md |
 | `check links` | check the links of a page of your website (no page = the one edited last) | `check links calculus/x.md` | check-links.md |
 | `create image` | make a picture (mflux): from Temporal/document.md, or from a prompt | `create image a red fox` | 4.12 |
 | `copy_image_topic` | copy the pictures about a topic | `copy_image_topic religious` | 4.12 |

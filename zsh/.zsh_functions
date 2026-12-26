@@ -244,3 +244,17 @@ myquote() {
   [[ -x "$proj/.venv/bin/python" ]] || { print -u2 "greetings: no virtualenv in $proj (see ~/macOS/docs/docMymac/mypython.md, section 5)"; return 1; }
   ( cd "$proj" && .venv/bin/python content_quotes.py "$@" )
 }
+
+check_image() {
+  cd /Volumes/MacDatosMaster/justtothepoint || return 1
+  [ -d static/myImages ] || { echo "static/myImages not found"; return 1; }
+
+  export LC_ALL=C
+  find static/myImages/abide -type f ! -name '.DS_Store' -exec basename {} \; | sort -u > /tmp/all.txt
+  rg -o -N -I -F -f /tmp/all.txt content layouts themes data 2>/dev/null | sort -u > /tmp/used.txt
+  comm -23 /tmp/all.txt /tmp/used.txt > /tmp/myImages_unused.txt
+
+  echo "Total:  $(wc -l < /tmp/all.txt)"
+  echo "Unused: $(wc -l < /tmp/myImages_unused.txt)"
+  cat /tmp/myImages_unused.txt
+}

@@ -273,9 +273,12 @@ def extras_summary_rows(run: dict) -> list:
         rows.append(f"| Hugo build | ✗ FAILED (exit {build['exit']}) |")
     if run.get("live_extra"):
         rows.append("| Live sitemap / robots | " + " · ".join(f"{'✓' if x['ok'] else '!'} {x['path']}" + ("" if x["ok"] else f" ({cell(x['note'])})") for x in run["live_extra"]) + " |")
+    weight = run.get("image_weight")
+    if weight is not None:
+        rows.append(f"| Image weight (files above {weight['limit'] / 1_000_000:g} MB) | " + (f"! {len(weight['heavy'])} of {weight['total']}" if weight["heavy"] else f"✓ none of {weight['total']}") + " |")
     if run.get("squirrel"):
         sq = run["squirrel"]
-        rows.append(f"| squirrelscan audit | {'✓' if sq['ok'] else '!'} {cell(sq['note'])}" + (f": `{sq['file']}`" if sq["ok"] else "") + " |")
+        rows.append(f"| squirrelscan audit | {'✓' if sq['ok'] else '!'} {cell(sq['note'])}" + (f": `{sq['file']}`" if sq["ok"] else "") + (f" ({sq['hidden']} line(s) about image-file-size-warn left out on purpose)" if sq.get("hidden") else "") + " |")
     return rows
 
 
@@ -299,6 +302,15 @@ def extras_sections(run: dict) -> list:
             lines += ["| | Kind | Value | Files |", "|---|---|---|---|"]
             for severity, kind, value, rels in content["duplicates"]:
                 lines.append(f"| {'✗' if severity == 'error' else '!'} | {kind} | {cell(value[:80])} | {'<br>'.join(cell(r) for r in rels[:5])}{'<br>…' if len(rels) > 5 else ''} |")
+        else:
+            lines.append("None. ✓")
+        lines.append("")
+    weight = run.get("image_weight")
+    if weight is not None:
+        lines += [f"## Heavy images ({len(weight['heavy'])} of {weight['total']} above {weight['limit'] / 1_000_000:g} MB)", ""]
+        if weight["heavy"]:
+            lines += ["A warning, not a blocker. `ml shrink-images` shows what it could save without visible loss (add `--apply` to do it).", "", "| Size | File |", "|---|---|"]
+            lines += [f"| {SC.human_size(size)} | {cell(name)} |" for name, size in weight["heavy"]]
         else:
             lines.append("None. ✓")
         lines.append("")
@@ -608,13 +620,22 @@ def run_extras(run: dict, screen: Screen, pages: list, options: dict, online_url
         run["live_extra"] = SC.check_live_extras(online_url, fetcher)
         screen.say("Live site extras: " + "  ".join(f"{'✓' if x['ok'] else '!'} {x['path']}" + ("" if x["ok"] else f" ({x['note']})") for x in run["live_extra"]),
                    "32" if all(x["ok"] for x in run["live_extra"]) else "33")
+    if options.get("image_limit_mb", 1.0) > 0 and not run["scope"]:
+        run["image_weight"] = SC.find_heavy_images(root, int(options.get("image_limit_mb", 1.0) * 1_000_000))
+        heavy = run["image_weight"]["heavy"]
+        screen.say(f"\nImage weight: {'!' if heavy else '✓'} {len(heavy)} of {run['image_weight']['total']} image file(s) above {options.get('image_limit_mb', 1.0):g} MB" + ("   (`ml shrink-images` can lighten them)" if heavy else ""),
+                   "33" if heavy else "32")
+        for name, size in heavy[:10]:
+            screen.say(f"      ! {SC.human_size(size)}  {name}", "33")
+        if len(heavy) > 10:
+            screen.say(f"      ... {len(heavy) - 10} more in the report")
     if options.get("squirrel"):
         screen.say("\nsquirrelscan audit of the Hugo server (it can take several minutes) ...", "1")
         target = Path(options.get("report") or DEFAULT_REPORT).expanduser()
         run["squirrel"] = SC.run_squirrel(run["server"], target.with_name(target.stem + "-squirrel.md"), int(options.get("squirrel_pages") or 100),
                                           runner=options.get("runner") or subprocess.run, which=options.get("which") or shutil.which)
         sq = run["squirrel"]
-        screen.say(f"  {'✓' if sq['ok'] else '!'} {sq['note']}" + (f" → {sq['file']}" if sq["ok"] else ""), "32" if sq["ok"] else "33")
+        screen.say(f"  {'✓' if sq['ok'] else '!'} {sq['note']}" + (f" → {sq['file']}" if sq["ok"] else "") + (f"  ({sq['hidden']} line(s) about image-file-size-warn left out)" if sq.get("hidden") else ""), "32" if sq["ok"] else "33")
 
 
 def extras_blocking(run: dict) -> bool:
@@ -674,6 +695,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--report", default=DEFAULT_REPORT, help=f"where to write the Markdown report (default {DEFAULT_REPORT})")
     parser.add_argument("--no-frontmatter", action="store_true", help="skip the front matter and duplicated-page checks")
     parser.add_argument("--no-build", action="store_true", help="do not run the Hugo build")
+    parser.add_argument("--image-limit-mb", type=float, default=1.0, metavar="MB", help="warn about image files bigger than this (default 1.0; 0 = do not check)")
     parser.add_argument("--hugo", default="", help="the hugo program (default: hugo found in the PATH)")
     parser.add_argument("--squirrel", action="store_true", help="also run the squirrelscan audit of the Hugo server (saved next to the report)")
     parser.add_argument("--squirrel-pages", type=int, default=100, metavar="N", help="pages squirrel may crawl (default 100)")
@@ -716,7 +738,7 @@ def main(argv=None, screen=None, fetcher=fetch, runner=None, which=None) -> int:
         screen.say(f"check_website: no page found under {content}" + (f" for the section {args.section!r}" if args.section else "") + ".", "31")
         return 2
     report = Path(args.report).expanduser()
-    options = {"frontmatter": not args.no_frontmatter, "build": not args.no_build, "hugo": args.hugo, "squirrel": args.squirrel, "squirrel_pages": args.squirrel_pages,
+    options = {"frontmatter": not args.no_frontmatter, "build": not args.no_build, "hugo": args.hugo, "squirrel": args.squirrel, "squirrel_pages": args.squirrel_pages, "image_limit_mb": args.image_limit_mb,
                "report": str(report), "runner": runner, "which": which, "all_pages": find_pages(content, "", False)[0]}
     run = check_site(root, server, pages, drafts, total, check_links, check_images, online_url="" if args.no_online else args.online_url, show_ok=args.show_ok, screen=screen, fetcher=fetcher,
                      scope=scope, options=options)

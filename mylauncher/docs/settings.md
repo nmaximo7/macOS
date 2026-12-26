@@ -102,6 +102,11 @@ Every folder or file that is outside the project folder is written ONCE here, an
 |---|---|
 | `report` | where `ml check-website` writes its Markdown report (default `docs/Temporal/check-website.md`; the squirrel report goes next to it) |
 
+### `shrink_images` (see `shrink-images.md`)
+| Key | Meaning |
+|---|---|
+| `backup` | where `ml shrink-images --apply` copies the originals first (default `docs/Temporal/originals`) |
+
 ### `create_image` (see `images.md`)
 | Key | Meaning |
 |---|---|
