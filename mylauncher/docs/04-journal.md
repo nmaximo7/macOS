@@ -687,3 +687,15 @@ You pointed out that the updated zip had the same name as the previous one. **St
 **Done:** `ml check-website` has a new check and report section "Heavy images" (files above `--image-limit-mb`, default 1.0, in static/assets/content; a warning, never blocks). New `ml shrink-images [PATH...] [--apply]` (`extras/shrink_images.py`, Pillow of your toolkit): best quality first, accepted only under the limit and with PSNR >= 40 dB, otherwise the file is left alone and the reason printed; looks only unless `--apply`; originals copied to `docs/Temporal/originals` first; launcher word `shrink images` (row 1 looks, row 2 does). squirrel's report no longer contains the `image-file-size-warn` lines (the report says how many were left out).
 **Decisions:** (1) PNG only lossless, no conversion (file names and links stay); (2) dimensions never change; (3) the weight check is a warning, not a blocker; (4) 40 dB as the "no visible loss" line, adjustable with `--min-psnr`.
 **Not verified:** never run on your images; the exact Markdown format of squirrel's report was not seen (the filter removes lines naming the rule, and a heading's section); some of your 6 files may be left alone if only visible loss could shrink them.
+
+## Step 20.67 — 2026-12-26 — fix: the squirrel filter of Step 20.66 left the lists behind
+
+**Found when:** you sent a real squirrel report (0.0.199). Its findings are `<details>` blocks with a list inside; the 20.66 filter removed only the summary line and the table row and would have left 85 + 229 orphan list items under the 1 MB rule.
+**Fixed:** `hide_squirrel_rules` now removes the table row and the whole `<details>…</details>` block (and the blank line after it). Checked on your real report: 670 lines removed, no `image-file-size-warn` left, the 1 MB rule intact, every `<details>` closed. New test with the real layout.
+
+## Step 20.68 — 2026-12-27 — fix: `ml shrink-images` (and check-website, check-links) printed nothing
+
+**Found when:** `ml shrink-images; echo "exit code: $?"` printed only `exit code: 0`.
+**Cause:** the launcher hands every command a runner that CAPTURES what the child prints (right for `pbcopy` or `open`). These three commands printed their report into that capture, so it was thrown away.
+**Fixed:** new `live_runner` in `cli/mylauncher.py`: the three commands start the helper script so that it writes straight to the terminal; a runner injected by a test is kept. Test: `tests/test_liveoutput.py`.
+**Not verified:** on your Mac; run `ml shrink-images` again and paste what it prints.

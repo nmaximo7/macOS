@@ -389,11 +389,30 @@ IGNORED_SQUIRREL_RULES = ("image-file-size-warn",)  # Step 20.66: "N image(s) ex
 def hide_squirrel_rules(text: str, rules=IGNORED_SQUIRREL_RULES) -> tuple:
     """Remove the findings of the given squirrel rules from its Markdown report. Returns (new text, how many lines were removed).
 
-    A line that mentions a rule id is removed; when that line is a heading (`### ... rule`), everything under it up to the next heading of the same or a
-    higher level goes too. Other lines are never touched.
+    Squirrel's report (seen in a real report, v0.0.199) shows a finding in three places, and all three are removed:
+      * a table row   `| image-file-size-warn | ! warn | 229 image(s) exceed 200.0 KB |`
+      * a block       `<details><summary><strong>image-file-size-warn:</strong> 85 page(s) affected</summary>` ... `</details>`
+        (the whole block, including the list of pages / images inside it and the blank line after it)
+      * a heading section (`### ... rule`), for other layouts: everything up to the next heading of the same or a higher level.
+    Other lines are never touched, so the neighbouring rule (image-file-size, the 1 MB one) stays complete.
     """
-    out, removed, skip_level = [], 0, 0
+    out, removed, skip_level, in_block = [], 0, 0, False
+    drop_blank = False
     for line in text.splitlines():
+        if in_block:
+            removed += 1
+            if line.strip() == "</details>":
+                in_block, drop_blank = False, True
+            continue
+        if drop_blank and not line.strip():
+            drop_blank = False
+            removed += 1
+            continue
+        drop_blank = False
+        if line.startswith("<details>") and any(f"<strong>{rule}:</strong>" in line for rule in rules):
+            in_block = True
+            removed += 1
+            continue
         heading = re.match(r"^(#{1,6})\s", line)
         if skip_level and heading and len(heading.group(1)) <= skip_level:
             skip_level = 0

@@ -69,6 +69,12 @@ matches:
         Provide an alternative three questions reflection about the bible text.
         Then, write a separate, detailed AI image-generation prompt for an image that reflects the prayer’s themes and mood.
         Please don’t add text or lettering to the image.
+    - trigger: ";previewsong"
+      replace: |
+        Could you review the song and provide feedback on its structure, melody, and overall quality. Please suggest ideas about how to improve the song’s performance.
+        It is important to be written as prompt for AI music composition.
+        Please help me to make it more engaging, catchy, and memorable, an easy structure and wording for the AI model.
+        I normally use Google Flow and Treblo.
     - trigger: ";pyoutube"
       replace: |
         Edit the lyrics below as follows:

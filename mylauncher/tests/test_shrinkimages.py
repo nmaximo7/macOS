@@ -127,6 +127,20 @@ class Weight(unittest.TestCase):
         self.assertEqual(removed, 4)
         self.assertEqual(SC.hide_squirrel_rules("nothing here\n"), ("nothing here\n", 0))
 
+    def test_the_filter_removes_whole_details_blocks_in_the_real_report_format(self):
+        """Checks: squirrel v0.0.199 layout: the table row AND the whole <details> block (list included) of image-file-size-warn go; the 1 MB rule block stays whole."""
+        text = ("| image-file-size | X fail | 6 image(s) exceed 1.0 MB |\n| image-file-size-warn | ! warn | 229 image(s) exceed 200.0 KB |\n\n"
+                "<details><summary><strong>image-file-size:</strong> 1 item(s)</summary>\n\n- [big.jpg (2 MB)](http://x/big.jpg)\n  - from: [/a/](http://x/a/)\n\n</details>\n\n"
+                "<details><summary><strong>image-file-size-warn:</strong> 85 page(s) affected</summary>\n\n- [/p1/](http://x/p1/)\n- [/p2/](http://x/p2/)\n\n</details>\n\n"
+                "<details><summary><strong>image-file-size-warn:</strong> 229 item(s)</summary>\n\n- [small.jpg (276 KB)](http://x/s.jpg)\n  - from: [/p1/](http://x/p1/)\n\n</details>\n\n---\n### Next\n")
+        new, removed = SC.hide_squirrel_rules(text)
+        self.assertNotIn("warn", new)
+        self.assertNotIn("/p1/", new)
+        self.assertIn("big.jpg", new)
+        self.assertEqual(new.count("<details>"), new.count("</details>"))
+        self.assertTrue(new.endswith("---\n### Next\n"))
+        self.assertEqual(removed, text.count("\n") - new.count("\n"))
+
     def test_run_squirrel_cleans_its_report(self):
         """Checks: after a (fake) squirrel run the report file has no image-file-size-warn line and the result says how many were left out."""
         out = Path(tempfile.mkdtemp()) / "r-squirrel.md"

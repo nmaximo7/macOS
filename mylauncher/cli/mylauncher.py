@@ -1734,6 +1734,18 @@ def check_links_command(toolkit: Path, page: str = "", hide_ok: bool = False) ->
     return command
 
 
+def live_runner(runner):
+    """For commands that must show their progress in the terminal (check-website, check-links, shrink-images).
+
+    main() hands every command `default_runner`, which CAPTURES the output of what it starts: perfect for `pbcopy` or `open`, but these three
+    commands print their report while they work, and a captured report is a lost report (Step 20.68 fix). So the normal runner is replaced by one
+    that lets the child write straight to the terminal; a runner injected by a test is kept as it is.
+    """
+    if runner is None or runner is default_runner:
+        return lambda cmd, cwd: subprocess.run(cmd, cwd=cwd, check=False)
+    return runner
+
+
 def hugo_toolkit(args, config: Config, need: str = "content_creation.py"):
     """Find your myPython toolkit for check-links / check-website. Returns (toolkit, python, problem): `problem` is '' or the sentence to print."""
     toolkit = Path(args.toolkit or config.paths.get("mypython") or (Path(config.paths.get("macos", "~/macOS")) / "myPython")).expanduser()
@@ -1780,7 +1792,7 @@ def cmd_check_website(args, config: Config, runner=None, **_) -> int:
     if getattr(args, "squirrel_pages", 0):
         options += ["--squirrel-pages", str(args.squirrel_pages)]
     command = check_website_command(toolkit, script, options)
-    run = runner or (lambda cmd, cwd: subprocess.run(cmd, cwd=cwd, check=False))  # not captured: progress shows live in the terminal
+    run = live_runner(runner)  # not captured: progress shows live in the terminal
     result = run(command, str(toolkit))
     return int(getattr(result, "returncode", result) or 0)
 
@@ -1842,7 +1854,7 @@ def cmd_shrink_images(args, config: Config, runner=None, **_) -> int:
     if args.apply:
         options.append("--apply")
     command = [str(python), str(script), "--toolkit", str(toolkit), *options, *args.paths]
-    run = runner or (lambda cmd, cwd: subprocess.run(cmd, cwd=cwd, check=False))
+    run = live_runner(runner)
     result = run(command, str(toolkit))
     return int(getattr(result, "returncode", result) or 0)
 
@@ -1855,7 +1867,7 @@ def cmd_check_links(args, config: Config, runner=None, **_) -> int:
         return 2
     command = check_links_command(toolkit, args.page, args.hide_ok)
     print(f"(running in {toolkit}: {' '.join(command[1:])})", file=sys.stderr, flush=True)
-    run = runner or (lambda cmd, cwd: subprocess.run(cmd, cwd=cwd, check=False))  # not captured: the report (Rich) shows in the terminal as it comes
+    run = live_runner(runner)  # not captured: the report (Rich) shows in the terminal as it comes
     result = run(command, str(toolkit))
     return int(getattr(result, "returncode", result) or 0)
 
