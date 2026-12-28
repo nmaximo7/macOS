@@ -69,6 +69,9 @@ matches:
         Provide an alternative three questions reflection about the bible text.
         Then, write a separate, detailed AI image-generation prompt for an image that reflects the prayer’s themes and mood.
         Please don’t add text or lettering to the image.
+    - trigger: ";previewprayer2"
+      replace: |
+        Could you create two images 16:9 ratio about this scripture.
     - trigger: ";previewsong"
       replace: |
         Could you review the song and provide feedback on its structure, melody, and overall quality. Please suggest ideas about how to improve the song’s performance.
