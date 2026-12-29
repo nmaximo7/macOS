@@ -121,3 +121,50 @@ register(
     needs="Your myPython toolkit with its .venv and Pillow; the synchronised disk mounted. Not needed: the Hugo server.",
     see="docs/shrink-images.md.",
 )
+
+
+register(
+    "fix-alt",
+    summary="write real alt texts for the pictures of your pages that have none (Ollama vision model)",
+    what="""
+    An alt text is the short description of a picture: blind visitors hear it, search engines read it, and it shows when the picture does not load.
+    squirrelscan reports pictures with NO alt text or with an alt text that is only the file name. This command finds them in the Markdown pages of
+    content/ (HUGO_ROOT of your toolkit), asks your Ollama VISION model for one short sentence per picture, and shows BEFORE / AFTER.
+
+    It understands `![alt](src)`, `<img src= alt=>` and the Hugo shortcode `figure`. Code blocks and `inline code` are skipped (the tutorials on your
+    site show these tags as examples). Pictures on other sites and pictures whose file cannot be found are listed but not described.
+
+    Without --apply NOTHING is written. The descriptions are kept in a small cache file, so the run with --apply does not ask the model again.
+    With --apply each page is first copied to the backup folder (same relative path), then rewritten safely (temporary file + rename).
+    The before / after list is also written to docs/Temporal/fix-alt.md, to read in Obsidian.
+    """,
+    args={
+        "paths": "Only pages whose path contains one of these words (e.g. `selfhelp/oral-hygiene`). Default: every page of content/.",
+        "--apply": "Really rewrite the pages. Without it nothing is written.",
+        "--list": "Only list the pictures that need an alt text; the model is not asked.",
+        "--limit": "Describe at most N different pictures this time (the others stay for a later run). Start with --limit 3.",
+        "--max-chars": "Longest alt text (default 125; screen readers cut longer ones).",
+        "--language": "auto (default: the page's lang: or a name like page.es.md, else English), en or es.",
+        "--model": "The Ollama vision model. Default: setting ollama.vision_model, else ollama.model (which must then understand pictures).",
+        "--root": "The Hugo site folder. Default: HUGO_ROOT of your toolkit.",
+        "--report": "Where the before / after list is written (default: docs/Temporal/fix-alt.md in your macOS folder).",
+        "--backup": "Where pages are copied before they change (default: setting shrink_images.backup).",
+        "--cache": "Where the descriptions are remembered (default: ~/Library/Caches/mylauncher/alt-texts.json).",
+        "--toolkit": TOOLKIT_ARG,
+    },
+    gui={"paths": "none.", "--apply": "type `fix alt`: row 1 tries 3 pictures, row 2 describes all, row 3 does it.", "--list": "none.", "--limit": "row 1 uses 3.",
+         "--max-chars": "none.", "--language": "none.", "--model": "setting ollama.vision_model.", "--root": "none.", "--report": "none.",
+         "--backup": "setting shrink_images.backup.", "--cache": "none.", "--toolkit": "setting paths.mypython."},
+    gui_note="Type `fix alt`: row 1 = try 3 pictures (changes nothing), row 2 = all (changes nothing), row 3 = do it (pages backed up first).",
+    examples=[
+        ("ml fix-alt --list", "only list the pictures that need an alt text."),
+        ("ml fix-alt --limit 3", "describe 3 pictures and show before / after (writes nothing)."),
+        ("ml fix-alt", "describe every picture and show before / after (writes nothing)."),
+        ("ml fix-alt selfhelp/oral-hygiene --apply", "describe and rewrite only the pages whose path contains that text."),
+        ("ml fix-alt --language es --limit 3", "alt texts in Spanish."),
+    ],
+    exits="0 done (or nothing to do); 1 some pictures could not be described or some pages not written; 2 cannot start (toolkit or site folder not found).",
+    touches="Reads the pages of content/ and the picture files. Asks Ollama (starts `ollama serve` if it is not running). Writes the cache and the report. With --apply: copies each page to the backup folder, then rewrites it.",
+    needs="Ollama with a model that understands pictures (set ollama.vision_model); your myPython toolkit only to find HUGO_ROOT; the synchronised disk mounted.",
+    see="docs/fix-alt.md.",
+)

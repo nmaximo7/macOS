@@ -87,6 +87,7 @@ import myunlock
 import mysearxsearch
 import mytor
 import mycontainers
+import myfixalt
 import myobsidian
 import myopenrouter
 import mypackage
@@ -400,7 +401,7 @@ def snippet_problem(config: Config) -> Item | None:
 
 # The "tool words": typing `timer 5m` or `explain entropy` shows ONE row that starts a tool.
 # ("deep-study" with a dash is accepted too: detect_mode normalises both spellings.)
-TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "check_links", "check_website", "prayer", "myollama", "obsidian", "shrink_images")
+TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "check_links", "check_website", "prayer", "myollama", "obsidian", "shrink_images", "fix_alt")
 
 
 _ml_command = ml_command
@@ -471,6 +472,13 @@ def tool_items(config: Config, word: str, rest: str) -> list:
                      complete="shrink images", subtitle="every image above 1 MB in your site: which ones can be lightened with no visible loss", icon="🗜️", badge="Images"),
                 Item(id="ai:shrink_images_apply", title="Shrink images: DO it (originals are backed up first)", kind="ai", action="execute_terminal", target=_ml_command("shrink-images", "--apply"),
                      complete="shrink images apply", subtitle=f"replaces the files; originals go to {config.shrink_images_backup}", icon="🗜️", badge="Images")]
+    if word == "fix_alt":  # Step 20.69: real alt texts for pictures that have none (look at 3 first, then all, then do it)
+        return [Item(id="ai:fix_alt_try", title="Fix alt texts: try 3 pictures (changes nothing)", kind="ai", action="execute_terminal", target=_ml_command("fix-alt", "--limit", "3"),
+                     complete="fix alt try", subtitle="your Ollama vision model describes 3 pictures; you see before / after", icon="🖼️", badge="Images"),
+                Item(id="ai:fix_alt_all", title="Fix alt texts: describe all (changes nothing)", kind="ai", action="execute_terminal", target=_ml_command("fix-alt"),
+                     complete="fix alt", subtitle="every picture without a good alt text: before / after list, also in Temporal/fix-alt.md", icon="🖼️", badge="Images"),
+                Item(id="ai:fix_alt_apply", title="Fix alt texts: DO it (pages are backed up first)", kind="ai", action="execute_terminal", target=_ml_command("fix-alt", "--apply"),
+                     complete="fix alt apply", subtitle=f"rewrites the pages; originals go to {config.shrink_images_backup}", icon="🖼️", badge="Images")]
     if word == "check_website":  # Step 20.62: every link and image of the site, then a report in Temporal/check-website.md
         section = rest.strip()
         if section:
@@ -553,6 +561,7 @@ def normalize_query(query: str) -> str:
     query = re.sub(r"^(\s*)check[ -]links(?=\s|$)", r"\1check_links", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)check[ -]website(?=\s|$)", r"\1check_website", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)shrink[ -]images(?=\s|$)", r"\1shrink_images", query, flags=re.IGNORECASE)
+    query = re.sub(r"^(\s*)fix[ -]alt(?=\s|$)", r"\1fix_alt", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)secret[ -]set(?=\s|$)", r"\1secret_set", query, flags=re.IGNORECASE)
     return re.sub(r"^(\s*)emoji[ -](add|remove)(?=\s|$)", lambda m: f"{m.group(1)}emoji_{m.group(2).lower()}", query, flags=re.IGNORECASE)  # same length: 'secret-set' = 'secret_set'
 
@@ -1859,6 +1868,32 @@ def cmd_shrink_images(args, config: Config, runner=None, **_) -> int:
     return int(getattr(result, "returncode", result) or 0)
 
 
+def cmd_fix_alt(args, config: Config, spawn=default_spawn, sleep=time.sleep, opener=None, root_finder=None, **_) -> int:
+    """ml fix-alt [PAGE...] [--apply]: real alt texts (written by your Ollama vision model) for pictures that have none. Step 20.69, docs/fix-alt.md."""
+    if args.root:
+        root, problem = Path(args.root).expanduser(), ""
+    else:
+        toolkit, python, problem = hugo_toolkit(args, config, need="myconfig.py")
+        root = None
+        if not problem:
+            root, problem = (root_finder or myfixalt.find_root)(toolkit, python)
+    if problem:
+        print(f"ml fix-alt: {problem}", file=sys.stderr)
+        return 2
+    model = args.model or config.ollama_vision_model or config.ollama_model
+    opener = opener or myassistant.urllib.request.urlopen
+
+    def ask(image, prompt):
+        """One picture + one question to Ollama; the answer without printing it."""
+        body = myassistant.payload(config, prompt, (myassistant.read_image(image),), model)
+        return myassistant.quiet_generate(config, body, opener, spawn, sleep, None)
+
+    temporal = Path(config.paths.get("macos", "~/macOS")).expanduser() / "docs" / "Temporal"
+    options = {"paths": args.paths, "apply": args.apply, "list_only": args.list, "limit": args.limit, "max_chars": args.max_chars, "language": args.language,
+               "model": model, "report": args.report or str(temporal / "fix-alt.md"), "backup": args.backup or config.shrink_images_backup, "cache": args.cache}
+    return myfixalt.run(config, root, options, ask)
+
+
 def cmd_check_links(args, config: Config, runner=None, **_) -> int:
     """ml check-links [PAGE]: do all the links of a page of your website work? Runs your myPython toolkit; changes nothing. Step 20.61, docs/check-links.md."""
     toolkit, python, problem = hugo_toolkit(args, config)
@@ -2952,6 +2987,20 @@ def make_parser() -> argparse.ArgumentParser:
     shrink_p.add_argument("--backup", default="", help="where originals are copied before being replaced (default: setting shrink_images.backup)")
     shrink_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
     shrink_p.set_defaults(func=cmd_shrink_images)
+    alt_p = sub.add_parser("fix-alt", aliases=["fix_alt"], parents=[common], help="write real alt texts for pictures that have none (Ollama vision model; preview first)")
+    alt_p.add_argument("paths", nargs="*", help="only pages whose path contains one of these words (default: every page of content/)")
+    alt_p.add_argument("--apply", action="store_true", help="really rewrite the pages (each original is copied to the backup folder first); without it nothing is written")
+    alt_p.add_argument("--list", action="store_true", help="only list the pictures that need an alt text (the model is not asked)")
+    alt_p.add_argument("--limit", type=int, default=0, help="describe at most N different pictures this time (try --limit 3 first)")
+    alt_p.add_argument("--max-chars", type=int, default=myfixalt.DEFAULT_MAX_CHARS, help="longest alt text (default 125)")
+    alt_p.add_argument("--language", choices=["auto", "en", "es"], default="auto", help="language of the alt texts (default auto: the page's lang, else English)")
+    alt_p.add_argument("--model", default="", help="the Ollama vision model (default: setting ollama.vision_model, else ollama.model)")
+    alt_p.add_argument("--root", default="", help="the Hugo site folder (default: HUGO_ROOT of your toolkit)")
+    alt_p.add_argument("--report", default="", help="where the before/after list is written (default: docs/Temporal/fix-alt.md in your macOS folder)")
+    alt_p.add_argument("--backup", default="", help="where the pages are copied before they change (default: setting shrink_images.backup)")
+    alt_p.add_argument("--cache", default="", help="where the descriptions are remembered (default: ~/Library/Caches/mylauncher/alt-texts.json)")
+    alt_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
+    alt_p.set_defaults(func=cmd_fix_alt)
     obsidian_p = sub.add_parser("obsidian", parents=[common], help="open a document in Obsidian (workspace O), or add a link / a note to your Temporal documents")
     obsidian_p.add_argument("name", nargs="?", default="", help="a document name from conf/obsidian.json (todo, agenda...), or addLink, or addText; none = list them")
     obsidian_p.add_argument("words", nargs="*", help="addLink: URL [TITLE...]; addText: the text")

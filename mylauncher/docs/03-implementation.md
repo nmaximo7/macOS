@@ -713,6 +713,10 @@ code, which is how a half-copied zip (old `cli/`, new `app/`) is spotted by `ml 
 
 `extras/shrink_images.py` (Pillow, run with the toolkit's python by `cmd_shrink_images`): `plan` decides per file (best quality first, accepted only if under the limit and `psnr` >= 40 dB, else left alone), `apply_plan` backs up then replaces through a temporary file + `os.replace`. `site_content.find_heavy_images` lists files above a limit for check-website; `hide_squirrel_rules` removes the `image-file-size-warn` findings from squirrel's report.
 
+### 8.4e `myfixalt.py` (Step 20.69)
+
+`cli/myfixalt.py` (stdlib only, run by `cmd_fix_alt`): `mask_code` hides code/front matter, `scan_text` finds Markdown, `<img>` and `figure` pictures with a weak alt (`weak_reason`), `resolve_image` finds the file, `describe_all` asks Ollama (through `myassistant`) once per picture with a cache file, `new_text`/`apply_page` rewrite a page after backing it up (temporary file + rename), `report_text` writes Temporal/fix-alt.md, `find_root` asks the toolkit for HUGO_ROOT.
+
 ### 8.5 Try it
 ```bash
 ml help                       # the topics

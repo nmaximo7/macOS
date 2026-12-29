@@ -13,6 +13,7 @@ All of this is written for a novice programmer. If you only read one thing: **`u
 | move the whole folder to another Mac (what is and is not self-contained) | **`portability.md`** |
 | check ALL links, images, front matter, duplicates and the Hugo build of the whole website + the live home page (`ml check-website`, launcher `check website`) | **`check-website.md`** |
 | read the full manual of any command (`ml COMMAND -h`) | **`cli-help.md`** |
+| real alt texts for pictures without one (`ml fix-alt`, launcher `fix alt`) | **`fix-alt.md`** |
 | lighten the images above 1 MB without visible loss (`ml shrink-images`, launcher `shrink images`) | **`shrink-images.md`** |
 | open a note in Obsidian with one word, add a link or a note, where the reports and pictures live (`ml obsidian`, launcher `obsidian`) | **`obsidian.md`** |
 | check the links of a page of my website (`ml check-links`, launcher `check links`) | **`check-links.md`** |

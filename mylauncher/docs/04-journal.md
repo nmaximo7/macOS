@@ -699,3 +699,10 @@ You pointed out that the updated zip had the same name as the previous one. **St
 **Cause:** the launcher hands every command a runner that CAPTURES what the child prints (right for `pbcopy` or `open`). These three commands printed their report into that capture, so it was thrown away.
 **Fixed:** new `live_runner` in `cli/mylauncher.py`: the three commands start the helper script so that it writes straight to the terminal; a runner injected by a test is kept. Test: `tests/test_liveoutput.py`.
 **Not verified:** on your Mac; run `ml shrink-images` again and paste what it prints.
+
+## Step 20.69 — 2026-12-27 — `ml fix-alt`: real alt texts with your Ollama vision model
+
+**You asked for:** squirrelscan found pictures with no alt text (code/hugo3, selfhelp/oral-hygiene, selfhelp/personal-hygiene) and 20 alt texts equal to the file name; "missing alt text with Ollama".
+**Done:** `cli/myfixalt.py`, `ml fix-alt [WORD...] [--apply] [--list] [--limit N] [--max-chars] [--language] [--model] [--root] [--report] [--backup] [--cache]`, launcher word `fix alt` (3 rows), manual, catalog, docs/fix-alt.md, tests/test_fixalt.py.
+**Decisions:** (1) preview first, `--apply` only after you read before/after; (2) descriptions are cached so `--apply` does not ask the model again; (3) pages are backed up to `shrink_images.backup` before rewriting; (4) code blocks and front matter are skipped; (5) the model is `ollama.vision_model`, else `ollama.model` (it must understand pictures).
+**Not verified:** never run with your real Ollama model or your real pages; the quality of the sentences depends on your model.
