@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -45,6 +46,10 @@ FILE_NAME_ALT = re.compile(r"\.(png|jpe?g|gif|webp|svg|avif|bmp)$", re.IGNORECAS
 GENERIC_ALT = re.compile(r"(image|img|picture|pic|photo|screenshot|captura|imagen|foto)[\s_-]*\d*", re.IGNORECASE)
 REMOTE = re.compile(r"^([a-z][a-z0-9+.-]*:|//)", re.IGNORECASE)
 DEFAULT_CACHE = "~/Library/Caches/mylauncher/alt-texts.json"
+ONLY = {"missing": {"missing"}, "name": {"same as the file name", "looks like a file name"}, "generic": {"generic word"}}
+DANGLING = {"a", "an", "the", "of", "with", "and", "or", "in", "on", "at", "to", "for", "by", "from", "depicting", "showing", "while", "that", "as",
+            "de", "del", "el", "la", "los", "las", "un", "una", "con", "y", "en", "para", "por", "que", "mostrando"}
+PROMPT_VERSION = 2  # raise it when build_prompt changes: the kept answers of the old question are then not reused
 DEFAULT_MAX_CHARS = 125  # screen readers cut long alt texts; 125 characters is the usual advice
 
 
@@ -97,19 +102,21 @@ def front_value(text: str, *names: str) -> str:
 
 
 def weak_reason(alt: str, src: str) -> str:
-    """Why an alt text is not good enough ('' when it is fine): empty, the file name, a file name with extension, or a generic word."""
+    """Why an alt text is not good enough ('' when it is fine).
+
+    Only what is clearly NOT a description is flagged: empty; exactly the file name (with or without extension, any capitals); something that ends with
+    an image extension; a word with underscores and no spaces (`The_Hymn_1`); a generic word (`Image`, `photo 2`). A name written in normal words
+    ("Cauchy Integral Formula" for CauchyIntegralFormula.jpg) is accepted: it is a human text, not a file name.
+    """
     alt = alt.strip()
     if not alt:
         return "missing"
-    name = Path(urllib.parse.unquote(src.split("#")[0].split("?")[0])).stem
-
-    def plain(value: str) -> str:
-        """Letters and digits only, lower case: 'Los-5_B2C4' and 'los5b2c4' are the same word."""
-        return re.sub(r"[^a-z0-9]", "", value.lower())
-
-    if plain(alt) == plain(name):
+    filename = Path(urllib.parse.unquote(src.split("#")[0].split("?")[0])).name
+    if REMOTE.match(src.strip()):
+        filename = ""  # an address like https://treblo.com/ has no file name to compare with
+    if filename and alt.lower() in (filename.lower(), Path(filename).stem.lower()):
         return "same as the file name"
-    if FILE_NAME_ALT.search(alt):
+    if FILE_NAME_ALT.search(alt) or (" " not in alt and "_" in alt):
         return "looks like a file name"
     if GENERIC_ALT.fullmatch(alt):
         return "generic word"
@@ -124,10 +131,11 @@ def _attribute(tag: str, pattern) -> tuple:
     return (match.group(2) if match.group(2) is not None else match.group(3)), match.span()
 
 
-def scan_text(text: str) -> list:
+def scan_text(text: str, short_words: int = 0) -> list:
     """The pictures of one page that need an alt text: [{'start','end','kind','src','alt','reason','line'}...] in page order.
 
     `start`/`end` delimit the whole picture (`![..](..)` or `<img ..>` or the figure shortcode) in the REAL text.
+    With `short_words` = N, an alt text of N words or fewer is ALSO a problem ('short alt text'), however good it looks.
     """
     masked = mask_code(text)
     found = []
@@ -135,6 +143,8 @@ def scan_text(text: str) -> list:
     def add(match, kind, src, alt):
         """Remember one picture when its alt text is weak."""
         reason = weak_reason(alt, src)
+        if not reason and short_words and len(alt.split()) <= short_words:
+            reason = "short alt text"
         if reason and src.strip():
             found.append({"start": match.start(), "end": match.end(), "kind": kind, "src": src, "alt": alt, "reason": reason,
                           "line": text.count("\n", 0, match.start()) + 1})
@@ -176,13 +186,17 @@ def resolve_image(root: Path, page: Path, src: str):
     return None, "picture file not found"
 
 
-def scan(root: Path, filters=()) -> list:
+def scan(root: Path, filters=(), only=(), short_words: int = 3) -> list:
     """All the pages with weak alt texts: [{'page': Path, 'rel': 'content/x.md', 'text': str, 'items': [...]}], sorted by name.
 
-    Each item has the keys of `scan_text` plus 'image' (Path or None) and 'note'. `filters` keeps the pages whose path contains one of the words.
+    Each item has the keys of `scan_text` plus 'image' (Path or None) and 'note'. `filters` keeps the pages whose path contains one of the words;
+    `only` keeps the kinds of problem named (missing / name / generic). Pictures on other sites are not listed: nothing can be done about them.
     """
+    everything = "short" in only  # `short`: every alt text of `short_words` words or fewer (this includes all the other problems)
+    reasons = set() if everything else (set().union(*(ONLY[name] for name in only if name in ONLY)) if only else set())
     pages = []
     content = root / "content"
+    twins = spanish_folders(root)
     for dirpath, dirnames, filenames in os.walk(content):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
         for name in sorted(filenames):
@@ -196,29 +210,41 @@ def scan(root: Path, filters=()) -> list:
                 text = path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            items = scan_text(text)
+            items = [i for i in scan_text(text, short_words if everything else 0) if not reasons or i["reason"] in reasons]
             for item in items:
                 item["image"], item["note"] = resolve_image(root, path, item["src"])
+            items = [i for i in items if not REMOTE.match(i["src"].strip())]
             if items:
-                pages.append({"page": path, "rel": rel, "text": text, "items": items})
+                pages.append({"page": path, "rel": rel, "text": text, "items": items, "spanish": rel.split("/")[1] in twins if rel.count("/") > 1 else False})
     return pages
 
 
-def language_of(rel: str, text: str, choice: str = "auto") -> str:
+def spanish_folders(root: Path) -> set:
+    """The top folders of content/ that are the Spanish twin of an English one: `selfhelpes` next to `selfhelp`, `humores` next to `humor`."""
+    content = root / "content"
+    try:
+        names = {d.name for d in content.iterdir() if d.is_dir()}
+    except OSError:
+        return set()
+    return {name for name in names if name.endswith("es") and name[:-2] in names}
+
+
+def language_of(rel: str, text: str, choice: str = "auto", spanish_folder: bool = False) -> str:
     """'English' or 'Spanish': the --language choice, else the page's lang:/language: front matter, else a file name like page.es.md, else English."""
     if choice in ("en", "es"):
         return "Spanish" if choice == "es" else "English"
     declared = front_value(text, "lang", "language", "locale").lower()
-    if declared.startswith("es") or rel.lower().endswith(".es.md") or rel.lower().startswith("content/es/"):
+    if declared.startswith("es") or rel.lower().endswith(".es.md") or rel.lower().startswith("content/es/") or spanish_folder:
         return "Spanish"
     return "English"
 
 
 def build_prompt(title: str, language: str, max_chars: int) -> str:
-    """The question for the vision model (one sentence, short, in the page's language, nothing else in the answer)."""
+    """The question for the vision model (one short sentence, at most 15 words, in the page's language, nothing else in the answer)."""
     context = f' The picture is on a web page titled "{title}".' if title else ""
-    return (f"Write the alt text for this image.{context} One short sentence of at most {max_chars} characters that tells a person who cannot see it "
-            f"what is in the picture. Do not start with 'Image of', 'Picture of' or 'Photo of'. No quotes, no markdown, no line breaks. "
+    return (f"Write the alt text for this image.{context} One short sentence of at most 15 words (and under {max_chars} characters) that tells a person "
+            f"who cannot see it what the picture shows: the subject and the setting. For a screenshot of a website or an app, say what it is; do not copy "
+            f"its text. Do not start with 'Image of', 'Picture of' or 'Photo of'. No quotes, no markdown, no line breaks. "
             f"Write it in {language}. Reply with the alt text only.")
 
 
@@ -233,6 +259,12 @@ def clean_answer(answer: str, max_chars: int = DEFAULT_MAX_CHARS) -> str:
     text = re.sub(r"[\[\]<>{}`*_#\\]", "", text)
     text = re.sub(r"^(an? )?(image|picture|photo|photograph) of ", "", text, flags=re.IGNORECASE)
     text = " ".join(text.split()).strip(" '")
+    if len(text) > max_chars:
+        text = text[:max_chars].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    words = text.split()
+    while len(words) > 3 and words[-1].lower().strip(",;:.-") in DANGLING:  # never end on "... with a" / "... depicting"
+        words.pop()
+    text = " ".join(words).rstrip(" ,;:-")
     if len(text) > max_chars:
         text = text[:max_chars].rsplit(" ", 1)[0].rstrip(" ,;:-")
     return text[:1].upper() + text[1:] if text else ""
@@ -260,22 +292,23 @@ def save_cache(path: Path, cache: dict) -> None:
 def cache_key(image: Path, model: str, language: str, max_chars: int) -> str:
     """image path | size | modification second | model | language | length: a changed picture or setting is a new question."""
     stat = image.stat()
-    return f"{image}|{stat.st_size}|{int(stat.st_mtime)}|{model}|{language}|{max_chars}"
+    return f"{image}|{stat.st_size}|{int(stat.st_mtime)}|{model}|{language}|{max_chars}|p{PROMPT_VERSION}"
 
 
-def describe_all(pages: list, ask, cache: dict, model: str, language_choice: str, max_chars: int, limit: int, out=print) -> dict:
+def describe_all(pages: list, ask, cache: dict, model: str, language_choice: str, max_chars: int, limit: int, out=print, save=None) -> dict:
     """Give every item that has a picture file an `new` alt text (or an `error`). Returns the counters.
 
     Args:
         ask: ask(image_path, prompt) -> raw answer; raises myassistant.AssistantError on trouble.
         limit: describe at most this many DIFFERENT pictures (0 = all); the others are left for a later run.
+        save: called every 10 new descriptions, so a long run that is stopped loses almost nothing.
     Three failures in a row stop the run (Ollama is probably not usable: no point in trying 200 times).
     """
     todo = []
     for page in pages:
         for item in page["items"]:
             if item["image"] is not None:
-                language = language_of(page["rel"], page["text"], language_choice)
+                language = language_of(page["rel"], page["text"], language_choice, page.get("spanish", False))
                 todo.append((page, item, cache_key(item["image"], model, language, max_chars), language))
     distinct = []
     for _, item, key, _ in todo:
@@ -295,6 +328,7 @@ def describe_all(pages: list, ask, cache: dict, model: str, language_choice: str
             continue
         done += 1
         out(f"  [{done}/{len(allowed)}] describing {item['image'].name} ...")
+        started = time.monotonic()
         try:
             text = clean_answer(ask(item["image"], build_prompt(front_value(page["text"], "title"), language, max_chars)), max_chars)
             if not text:
@@ -308,8 +342,11 @@ def describe_all(pages: list, ask, cache: dict, model: str, language_choice: str
                 out("  three failures in a row: stopping (is Ollama running, and is the model a vision model?)")
             continue
         failures = 0
+        out(f"      done in {time.monotonic() - started:.0f} s")
         cache[key] = item["new"] = text
         counters["asked"] += 1
+        if save and counters["asked"] % 10 == 0:
+            save()
     # the same picture twice in one run is asked once: the second occurrence finds the first answer in the cache
     for page, item, key, _ in todo:
         if not item.get("new") and not item.get("error") and key in cache:
@@ -424,7 +461,7 @@ def run(config, root: Path, options: dict, ask, out=print, now=None) -> int:
     if not (root / "content").is_dir():
         out(f"ml fix-alt: {root}/content does not exist (is the synchronised disk mounted?).")
         return 2
-    pages = scan(root, options.get("paths") or ())
+    pages = scan(root, options.get("paths") or (), options.get("only") or (), options.get("short_words", 3))
     total = sum(len(page["items"]) for page in pages)
     out(f"{total} picture(s) without a good alt text in {len(pages)} page(s) of {root}.")
     if not total:
@@ -442,12 +479,22 @@ def run(config, root: Path, options: dict, ask, out=print, now=None) -> int:
     cache = load_cache(cache_path)
     mode = "APPLY: pages are rewritten (originals saved first)" if options.get("apply") else "PREVIEW: nothing is written (add --apply to do it)"
     out(f"Model: {model}.  {mode}\n")
-    counters = describe_all(pages, lambda image, prompt: ask(image, prompt), cache, model, options.get("language", "auto"), options["max_chars"], options.get("limit", 0), out)
+    try:
+        counters = describe_all(pages, lambda image, prompt: ask(image, prompt), cache, model, options.get("language", "auto"), options["max_chars"],
+                                options.get("limit", 0), out, save=lambda: save_cache(cache_path, cache))
+    except KeyboardInterrupt:
+        save_cache(cache_path, cache)
+        out(f"\nStopped by you. {len(cache)} description(s) are kept: run the same command again and it continues from there.")
+        return 1
     save_cache(cache_path, cache)
-    changed = 0
+    changed, hidden = 0, 0
     for page in pages:
+        shown_items = [item for item in page["items"] if item.get("new") or item.get("error") or item["image"] is None]
+        hidden += len(page["items"]) - len(shown_items)
+        if not shown_items:
+            continue
         out(f"\n{page['rel']}")
-        for item in page["items"]:
+        for item in shown_items:
             out(f"  line {item['line']}  {item['src']}  ({item['reason']})")
             out(f"     before: {shown(item['alt'])}")
             if item.get("new"):
@@ -455,10 +502,10 @@ def run(config, root: Path, options: dict, ask, out=print, now=None) -> int:
                 changed += 1
             elif item.get("error"):
                 out(f"     not described: {item['error']}")
-            elif item["image"] is None:
-                out(f"     not described: {item['note']}")
             else:
-                out("     not described yet (run again without --limit)")
+                out(f"     not described: {item['note']}")
+    if hidden:
+        out(f"\n({hidden} more picture(s) are waiting for a later run: they are not shown here; the whole list is in the report.)")
     written, problems = 0, 0
     if options.get("apply"):
         out("")

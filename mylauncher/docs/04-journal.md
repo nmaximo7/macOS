@@ -706,3 +706,24 @@ You pointed out that the updated zip had the same name as the previous one. **St
 **Done:** `cli/myfixalt.py`, `ml fix-alt [WORD...] [--apply] [--list] [--limit N] [--max-chars] [--language] [--model] [--root] [--report] [--backup] [--cache]`, launcher word `fix alt` (3 rows), manual, catalog, docs/fix-alt.md, tests/test_fixalt.py.
 **Decisions:** (1) preview first, `--apply` only after you read before/after; (2) descriptions are cached so `--apply` does not ask the model again; (3) pages are backed up to `shrink_images.backup` before rewriting; (4) code blocks and front matter are skipped; (5) the model is `ollama.vision_model`, else `ollama.model` (it must understand pictures).
 **Not verified:** never run with your real Ollama model or your real pages; the quality of the sentences depends on your model.
+
+## Step 20.70 — 2026-12-28 — fix-alt: shorter sentences, `--only`, other sites left out
+
+**Found when:** your first `ml fix-alt --limit 3`: 1208 pictures in 519 pages (most are `![Image](…)`), and sentences cut in the middle ("…depicting a glowing celestial"), because the model wrote long ones and the cut was at 125 characters. Pictures on other sites (treblo.com) were listed and counted.
+**Fixed:** the prompt asks for at most 15 words and says not to copy a screenshot's text; endings like "with a" are removed; `--only missing,name,generic` chooses the problems (launcher rows use `missing,name`); pictures on other sites are not listed; each description shows its time.
+
+## Step 20.71 — 2026-12-29 — fix-alt: fewer false alarms, quieter output, Spanish twin folders, prompt version in the cache
+
+**Found when:** your `ml fix-alt --only missing,name --limit 3` (314 pictures): the list printed every waiting picture; "Cauchy Integral Formula" or "Google Calculator" were flagged because they match the file name once spaces are removed; two descriptions came from the old, longer prompt (kept in the cache); `content/selfhelpes/…` pages would get English texts.
+**Fixed:** an alt text is flagged only if it is empty, EXACTLY the file name (any capitals), ends with an image extension, is a word with underscores, or is generic (`Image`); only described pictures are printed (the rest is counted, the report has everything); the cache key carries a prompt version; a top folder `Xes` next to `X` counts as Spanish.
+
+## Step 20.72 — 2026-12-29 — fix-alt: `--only short` replaces every alt text of 3 words or fewer
+
+**You asked for:** the descriptions are perfect and the old alt texts are empty or rubbish, so change ALL of them except those with more than three words.
+**Done:** `--only short` (and `--short-words N`): any alt of N words or fewer is replaced, plus every other weak kind; longer alt texts are kept. The launcher rows (`fix alt`) use it. The tests prove an alt of 4+ words is never listed.
+**Not verified:** on your site (how many pictures it finds: run `ml fix-alt --only short --list`).
+
+## Step 20.73 — 2026-12-29 — fix-alt: a stopped run keeps its descriptions
+
+**Found when:** preparing the full run (2634 pictures): the cache was written only at the end, so Ctrl+C (or a crash) would have lost every description, although the docs said the run continues from the cache.
+**Fixed:** the cache is saved every 10 new descriptions and on Ctrl+C ("Stopped by you ... run the same command again"). Test: `test_a_stopped_run_keeps_what_it_already_described`.

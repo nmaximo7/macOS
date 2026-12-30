@@ -9,7 +9,7 @@ squirrelscan complained about pictures with no alt text (`![](pic.jpg)`) and abo
 | What | Command | Launcher |
 |---|---|---|
 | only list the pictures that need an alt text (no model) | `ml fix-alt --list` | — |
-| describe 3 pictures, show before / after (writes nothing) | `ml fix-alt --limit 3` | `fix alt`, row 1 |
+| describe 3 pictures, show before / after (writes nothing) | `ml fix-alt --only short --limit 3` | `fix alt`, row 1 |
 | describe all, show before / after (writes nothing) | `ml fix-alt` | `fix alt`, row 2 |
 | do it | `ml fix-alt --apply` | `fix alt`, row 3 |
 | only some pages | `ml fix-alt selfhelp/oral-hygiene --apply` | — |
@@ -19,11 +19,13 @@ Full manual: `ml fix-alt -h`.
 ## 2. What counts as "needs an alt text"
 
 * missing or empty alt;
-* the alt is the file name (`los5b2c4` for `Los5B2C4.jpg`, with or without extension);
+* the alt is EXACTLY the file name (`los5b2c4` for `Los5B2C4.jpg`, with or without extension, any capitals), ends with `.jpg`... or is a word with underscores (`The_Hymn_1`). A name in normal words ("Cauchy Integral Formula") is accepted;
 * a generic word (`image`, `photo 2`, `captura`...).
 
 Where it looks: Markdown pictures `![alt](src)`, HTML `<img src=… alt=…>` and the Hugo shortcode `figure`, in `content/**/*.md`. **Skipped:** code blocks,
 `inline code`, the front matter, pictures on other sites, files that cannot be found.
+
+`--only short` replaces EVERY alt text of 3 words or fewer (`--short-words N` changes the 3); longer alt texts stay. `--only missing,name,generic` chooses the problems: `missing` (no alt), `name` (alt = file name), `generic` (alt = "Image", "Photo 2"). The launcher rows use `short`. Pictures on other sites are not listed (nothing can be done). The model is asked for at most 15 words; endings like "with a" are removed.
 
 ## 3. Doing it safely (one step at a time)
 
@@ -37,7 +39,9 @@ Where it looks: Markdown pictures `![alt](src)`, HTML `<img src=… alt=…>` an
 
 ## 4. How the sentences are made
 
-The prompt asks for one sentence of at most 125 characters, no "Image of", in the language of the page (`lang:` in the front matter, a name like `page.es.md`, or `--language`; else English) and tells the model the page title. The answer is cleaned (first line, no quotes or brackets, cut at a word end). The same picture used in several pages is described once.
+Spanish: `lang:`, `page.es.md`, or a folder `selfhelpes` next to `selfhelp`. The prompt asks for one sentence of at most 125 characters, no "Image of", in the language of the page (`lang:` in the front matter, a name like `page.es.md`, or `--language`; else English) and tells the model the page title. The answer is cleaned (first line, no quotes or brackets, cut at a word end). The same picture used in several pages is described once.
+
+A long run can be stopped with Ctrl+C at any time: the descriptions are saved every 10 pictures and when you stop, and the next run continues from there. To keep the Mac awake during a long run: `caffeinate -i ml fix-alt --only short`.
 
 ## 5. Honest limits
 

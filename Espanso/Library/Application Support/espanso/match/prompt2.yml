@@ -71,7 +71,9 @@ matches:
         $$
         x + y = z
         $$
-        Do not add dollar signs around ordinary prose, currency amounts, or code. Preserve existing math delimiters and avoid adding duplicate delimiters. Return only the converted text.
+        Do not add dollar signs around ordinary prose, currency amounts, or code.
+        Replace all instances of $\mathbb Z_n$ with $\mathbb{Z}_n$ and $\mathbb{Q}_n$ with $\mathbb{Q}_n$.
+        Preserve existing math delimiters and avoid adding duplicate delimiters. Return only the converted text.
         TEXT:
         {{ paste Copilot output here }}
     - trigger: ";pmathify2"

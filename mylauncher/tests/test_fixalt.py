@@ -36,7 +36,10 @@ class Scanning(unittest.TestCase):
     def test_weak_reasons(self):
         """Checks: missing, file name (with/without extension, other separators), generic word, and a good alt."""
         self.assertEqual(F.weak_reason("", "a.jpg"), "missing")
-        self.assertEqual(F.weak_reason("Los-5_B2C4", "/x/Los5B2C4.jpg"), "same as the file name")
+        self.assertEqual(F.weak_reason("los5b2c4", "/x/Los5B2C4.jpg"), "same as the file name")
+        self.assertEqual(F.weak_reason("The_Hymn_1", "/x/other.jpg"), "looks like a file name")
+        self.assertEqual(F.weak_reason("Cauchy Integral Formula", "/x/CauchyIntegralFormula.jpg"), "")
+        self.assertEqual(F.weak_reason("Treblo", "https://treblo.com/"), "")
         self.assertEqual(F.weak_reason("something.png", "/x/y.jpg"), "looks like a file name")
         self.assertEqual(F.weak_reason("Photo 12", "/x/y.jpg"), "generic word")
         self.assertEqual(F.weak_reason("A fox in the snow", "/x/fox.jpg"), "")
@@ -66,6 +69,7 @@ class Scanning(unittest.TestCase):
         self.assertEqual(F.language_of("content/a.md", "---\nlang: es\n---\n", "auto"), "Spanish")
         self.assertEqual(F.language_of("content/a.es.md", PAGE, "auto"), "Spanish")
         self.assertEqual(F.language_of("content/a.md", PAGE, "auto"), "English")
+        self.assertEqual(F.language_of("content/selfhelpes/a.md", PAGE, "auto", True), "Spanish")
 
 
 class Answers(unittest.TestCase):
@@ -76,6 +80,10 @@ class Answers(unittest.TestCase):
         self.assertEqual(F.clean_answer('<think>hm</think>\nAlt text: "An image of a [grey] fox"\nmore'), "A grey fox")
         self.assertEqual(F.clean_answer("word " * 60, 20), "Word word word word")
         self.assertEqual(F.clean_answer("   "), "")
+
+    def test_clean_answer_never_ends_on_a_dangling_word(self):
+        """Checks: a cut like '... depicting a glowing celestial with a' loses its dangling words."""
+        self.assertEqual(F.clean_answer("A man standing in a field of corn with the", 200), "A man standing in a field of corn")
 
     def test_apply_alt_for_each_kind(self):
         """Checks: markdown alt replaced (title kept); html alt replaced or added; figure alt added."""
@@ -151,6 +159,23 @@ class Site(unittest.TestCase):
         self.assertIn("Description of a", (self.tmp / "report.md").read_text(encoding="utf-8"))
         self.assertTrue((self.tmp / "cache.json").is_file())
 
+    def test_spanish_twin_folders(self):
+        """Checks: `selfhelpes` next to `selfhelp` is Spanish; a folder without an English twin is not."""
+        (self.root / "content" / "selfhelpes").mkdir()
+        (self.root / "content" / "yes").mkdir()
+        self.assertEqual(F.spanish_folders(self.root), {"selfhelpes"})
+
+    def test_a_limited_run_shows_only_what_it_described(self):
+        """Checks: with --limit 1 the pictures still waiting are counted, not printed."""
+        code, text = self.run_it(limit=1)
+        self.assertIn("waiting for a later run", text)
+        self.assertEqual(text.count("before:"), 1 + text.count("not described:"))
+
+    def test_the_cache_ignores_answers_of_an_older_prompt(self):
+        """Checks: the cache key carries the prompt version."""
+        image = self.root / "static" / "img" / "a.jpg"
+        self.assertTrue(F.cache_key(image, "m", "English", 125).endswith(f"|p{F.PROMPT_VERSION}"))
+
     def test_limit_and_the_cache(self):
         """Checks: --limit 2 asks twice; the next run asks only for the rest; apply after a full preview asks nothing."""
         self.run_it(limit=2)
@@ -193,6 +218,38 @@ class Site(unittest.TestCase):
         self.assertEqual(len(self.calls), 3)
         self.assertIn("stopping", "\n".join(lines))
 
+    def test_only_chooses_the_kinds_of_problem(self):
+        """Checks: --only missing keeps the pictures with no alt (3 here: a, d, f); remote pictures are never listed."""
+        code, text = self.run_it(list_only=True, only=["missing"])
+        self.assertIn("3 picture(s)", text)
+        self.assertNotIn("example.org", text)
+
+    def test_only_short_replaces_every_alt_of_three_words_or_fewer(self):
+        """Checks: --only short also lists the good-looking short alts; an alt of 4+ words is kept."""
+        (self.root / "content" / "two.md").write_text("![Cauchy Integral Formula](/img/a.jpg)\n![A long enough sentence here](/img/b.jpg)\n", encoding="utf-8")
+        code, text = self.run_it(list_only=True, only=["short"])
+        self.assertIn("content/two.md:1", text)
+        self.assertNotIn("content/two.md:2", text)
+        self.assertIn("short alt text", text)
+
+    def test_a_stopped_run_keeps_what_it_already_described(self):
+        """Checks: Ctrl+C on the 3rd picture saves the first two; the next run asks only for the rest."""
+        count = []
+
+        def interrupted(image, prompt):
+            """A model that answers twice, then the user presses Ctrl+C."""
+            count.append(image)
+            if len(count) == 3:
+                raise KeyboardInterrupt
+            return "A picture"
+
+        lines = []
+        self.assertEqual(F.run(None, self.root, self.options(), interrupted, out=lines.append), 1)
+        self.assertEqual(len(F.load_cache(self.tmp / "cache.json")), 2)
+        self.assertIn("continues from there", "\n".join(lines))
+        self.run_it()
+        self.assertEqual(len(self.calls), 3)
+
     def test_filter_words_select_pages(self):
         """Checks: a word that matches no page path finds nothing."""
         code, text = self.run_it(paths=["nothing-here"])
@@ -217,7 +274,7 @@ class Command(Site):
 
     def args(self, **kw):
         """The parsed arguments of `ml fix-alt`."""
-        base = dict(paths=[], apply=False, list=True, limit=0, max_chars=125, language="auto", model="", root=str(self.root), report=str(self.tmp / "r.md"),
+        base = dict(paths=[], apply=False, list=True, limit=0, only="", short_words=3, max_chars=125, language="auto", model="", root=str(self.root), report=str(self.tmp / "r.md"),
                     backup=str(self.tmp / "b"), cache=str(self.tmp / "c.json"), toolkit="")
         base.update(kw)
         return types.SimpleNamespace(**base)

@@ -473,11 +473,11 @@ def tool_items(config: Config, word: str, rest: str) -> list:
                 Item(id="ai:shrink_images_apply", title="Shrink images: DO it (originals are backed up first)", kind="ai", action="execute_terminal", target=_ml_command("shrink-images", "--apply"),
                      complete="shrink images apply", subtitle=f"replaces the files; originals go to {config.shrink_images_backup}", icon="🗜️", badge="Images")]
     if word == "fix_alt":  # Step 20.69: real alt texts for pictures that have none (look at 3 first, then all, then do it)
-        return [Item(id="ai:fix_alt_try", title="Fix alt texts: try 3 pictures (changes nothing)", kind="ai", action="execute_terminal", target=_ml_command("fix-alt", "--limit", "3"),
+        return [Item(id="ai:fix_alt_try", title="Fix alt texts: try 3 pictures (changes nothing)", kind="ai", action="execute_terminal", target=_ml_command("fix-alt", "--only", "short", "--limit", "3"),
                      complete="fix alt try", subtitle="your Ollama vision model describes 3 pictures; you see before / after", icon="🖼️", badge="Images"),
-                Item(id="ai:fix_alt_all", title="Fix alt texts: describe all (changes nothing)", kind="ai", action="execute_terminal", target=_ml_command("fix-alt"),
-                     complete="fix alt", subtitle="every picture without a good alt text: before / after list, also in Temporal/fix-alt.md", icon="🖼️", badge="Images"),
-                Item(id="ai:fix_alt_apply", title="Fix alt texts: DO it (pages are backed up first)", kind="ai", action="execute_terminal", target=_ml_command("fix-alt", "--apply"),
+                Item(id="ai:fix_alt_all", title="Fix alt texts: describe all (changes nothing)", kind="ai", action="execute_terminal", target=_ml_command("fix-alt", "--only", "short"),
+                     complete="fix alt", subtitle="every picture whose alt text has 3 words or fewer: before / after list, also in Temporal/fix-alt.md", icon="🖼️", badge="Images"),
+                Item(id="ai:fix_alt_apply", title="Fix alt texts: DO it (pages are backed up first)", kind="ai", action="execute_terminal", target=_ml_command("fix-alt", "--only", "short", "--apply"),
                      complete="fix alt apply", subtitle=f"rewrites the pages; originals go to {config.shrink_images_backup}", icon="🖼️", badge="Images")]
     if word == "check_website":  # Step 20.62: every link and image of the site, then a report in Temporal/check-website.md
         section = rest.strip()
@@ -1890,7 +1890,7 @@ def cmd_fix_alt(args, config: Config, spawn=default_spawn, sleep=time.sleep, ope
 
     temporal = Path(config.paths.get("macos", "~/macOS")).expanduser() / "docs" / "Temporal"
     options = {"paths": args.paths, "apply": args.apply, "list_only": args.list, "limit": args.limit, "max_chars": args.max_chars, "language": args.language,
-               "model": model, "report": args.report or str(temporal / "fix-alt.md"), "backup": args.backup or config.shrink_images_backup, "cache": args.cache}
+               "model": model, "short_words": args.short_words, "only": [w for w in args.only.split(",") if w.strip()], "report": args.report or str(temporal / "fix-alt.md"), "backup": args.backup or config.shrink_images_backup, "cache": args.cache}
     return myfixalt.run(config, root, options, ask)
 
 
@@ -2992,6 +2992,8 @@ def make_parser() -> argparse.ArgumentParser:
     alt_p.add_argument("--apply", action="store_true", help="really rewrite the pages (each original is copied to the backup folder first); without it nothing is written")
     alt_p.add_argument("--list", action="store_true", help="only list the pictures that need an alt text (the model is not asked)")
     alt_p.add_argument("--limit", type=int, default=0, help="describe at most N different pictures this time (try --limit 3 first)")
+    alt_p.add_argument("--only", default="", help="only these problems, comma separated: missing, name (alt = file name), generic (alt = Image, Photo...), short (ANY alt text of 3 words or fewer: the whole site); default: missing, name, generic")
+    alt_p.add_argument("--short-words", type=int, default=3, help="with --only short: alt texts of this many words or fewer are replaced (default 3)")
     alt_p.add_argument("--max-chars", type=int, default=myfixalt.DEFAULT_MAX_CHARS, help="longest alt text (default 125)")
     alt_p.add_argument("--language", choices=["auto", "en", "es"], default="auto", help="language of the alt texts (default auto: the page's lang, else English)")
     alt_p.add_argument("--model", default="", help="the Ollama vision model (default: setting ollama.vision_model, else ollama.model)")
