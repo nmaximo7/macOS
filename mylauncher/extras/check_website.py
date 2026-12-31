@@ -278,7 +278,7 @@ def extras_summary_rows(run: dict) -> list:
         rows.append(f"| Image weight (files above {weight['limit'] / 1_000_000:g} MB) | " + (f"! {len(weight['heavy'])} of {weight['total']}" if weight["heavy"] else f"✓ none of {weight['total']}") + " |")
     if run.get("squirrel"):
         sq = run["squirrel"]
-        rows.append(f"| squirrelscan audit | {'✓' if sq['ok'] else '!'} {cell(sq['note'])}" + (f": `{sq['file']}`" if sq["ok"] else "") + (f" ({sq['hidden']} line(s) about image-file-size-warn left out on purpose)" if sq.get("hidden") else "") + " |")
+        rows.append(f"| squirrelscan audit | {'✓' if sq['ok'] else '!'} {cell(sq['note'])}" + (f": `{sq['file']}`" if sq["ok"] else "") + (f" ({sq['hidden']} line(s) about rules you ignore left out on purpose; `--squirrel-show-all` keeps them)" if sq.get("hidden") else "") + " |")
     return rows
 
 
@@ -633,9 +633,9 @@ def run_extras(run: dict, screen: Screen, pages: list, options: dict, online_url
         screen.say("\nsquirrelscan audit of the Hugo server (it can take several minutes) ...", "1")
         target = Path(options.get("report") or DEFAULT_REPORT).expanduser()
         run["squirrel"] = SC.run_squirrel(run["server"], target.with_name(target.stem + "-squirrel.md"), int(options.get("squirrel_pages") or 100),
-                                          runner=options.get("runner") or subprocess.run, which=options.get("which") or shutil.which)
+                                          ignore=() if options.get("squirrel_all") else SC.IGNORED_SQUIRREL_RULES, runner=options.get("runner") or subprocess.run, which=options.get("which") or shutil.which)
         sq = run["squirrel"]
-        screen.say(f"  {'✓' if sq['ok'] else '!'} {sq['note']}" + (f" → {sq['file']}" if sq["ok"] else "") + (f"  ({sq['hidden']} line(s) about image-file-size-warn left out)" if sq.get("hidden") else ""), "32" if sq["ok"] else "33")
+        screen.say(f"  {'✓' if sq['ok'] else '!'} {sq['note']}" + (f" → {sq['file']}" if sq["ok"] else "") + (f"  ({sq['hidden']} line(s) about rules you ignore left out)" if sq.get("hidden") else ""), "32" if sq["ok"] else "33")
 
 
 def extras_blocking(run: dict) -> bool:
@@ -699,6 +699,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--hugo", default="", help="the hugo program (default: hugo found in the PATH)")
     parser.add_argument("--squirrel", action="store_true", help="also run the squirrelscan audit of the Hugo server (saved next to the report)")
     parser.add_argument("--squirrel-pages", type=int, default=100, metavar="N", help="pages squirrel may crawl (default 100)")
+    parser.add_argument("--squirrel-show-all", action="store_true", help="keep every squirrel finding (by default the rules in site_content.IGNORED_SQUIRREL_RULES are left out)")
     parser.add_argument("--server", default="", help="override HUGO_SERVER")
     parser.add_argument("--root", default="", help="override HUGO_ROOT")
     return parser
@@ -738,7 +739,7 @@ def main(argv=None, screen=None, fetcher=fetch, runner=None, which=None) -> int:
         screen.say(f"check_website: no page found under {content}" + (f" for the section {args.section!r}" if args.section else "") + ".", "31")
         return 2
     report = Path(args.report).expanduser()
-    options = {"frontmatter": not args.no_frontmatter, "build": not args.no_build, "hugo": args.hugo, "squirrel": args.squirrel, "squirrel_pages": args.squirrel_pages, "image_limit_mb": args.image_limit_mb,
+    options = {"frontmatter": not args.no_frontmatter, "build": not args.no_build, "hugo": args.hugo, "squirrel": args.squirrel, "squirrel_pages": args.squirrel_pages, "squirrel_all": args.squirrel_show_all, "image_limit_mb": args.image_limit_mb,
                "report": str(report), "runner": runner, "which": which, "all_pages": find_pages(content, "", False)[0]}
     run = check_site(root, server, pages, drafts, total, check_links, check_images, online_url="" if args.no_online else args.online_url, show_ok=args.show_ok, screen=screen, fetcher=fetcher,
                      scope=scope, options=options)

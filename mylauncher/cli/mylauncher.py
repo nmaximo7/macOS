@@ -88,6 +88,7 @@ import mysearxsearch
 import mytor
 import mycontainers
 import myfixalt
+import myfixfm
 import myobsidian
 import myopenrouter
 import mypackage
@@ -401,7 +402,7 @@ def snippet_problem(config: Config) -> Item | None:
 
 # The "tool words": typing `timer 5m` or `explain entropy` shows ONE row that starts a tool.
 # ("deep-study" with a dash is accepted too: detect_mode normalises both spellings.)
-TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "check_links", "check_website", "prayer", "myollama", "obsidian", "shrink_images", "fix_alt")
+TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "check_links", "check_website", "prayer", "myollama", "obsidian", "shrink_images", "fix_alt", "fix_front")
 
 
 _ml_command = ml_command
@@ -472,6 +473,13 @@ def tool_items(config: Config, word: str, rest: str) -> list:
                      complete="shrink images", subtitle="every image above 1 MB in your site: which ones can be lightened with no visible loss", icon="🗜️", badge="Images"),
                 Item(id="ai:shrink_images_apply", title="Shrink images: DO it (originals are backed up first)", kind="ai", action="execute_terminal", target=_ml_command("shrink-images", "--apply"),
                      complete="shrink images apply", subtitle=f"replaces the files; originals go to {config.shrink_images_backup}", icon="🗜️", badge="Images")]
+    if word == "fix_front":  # Step 20.75: keywords, language and weight of every page (try 3 / preview all / do it)
+        return [Item(id="ai:fix_front_try", title="Fix front matter: try 3 pages (changes nothing)", kind="ai", action="execute_terminal", target=_ml_command("fix-front-matter", "--limit", "3"),
+                     complete="fix front try", subtitle="your Ollama model writes keywords and finds the language of 3 pages; you see before / after", icon="📝", badge="Pages"),
+                Item(id="ai:fix_front_all", title="Fix front matter: ask about all pages (changes nothing)", kind="ai", action="execute_terminal", target=_ml_command("fix-front-matter"),
+                     complete="fix front", subtitle="keywords + language of EVERY page, weight when missing; list also in Temporal/fix-front-matter.md", icon="📝", badge="Pages"),
+                Item(id="ai:fix_front_apply", title="Fix front matter: DO it (pages are backed up first)", kind="ai", action="execute_terminal", target=_ml_command("fix-front-matter", "--apply"),
+                     complete="fix front apply", subtitle=f"rewrites the front matter; originals go to {config.shrink_images_backup}", icon="📝", badge="Pages")]
     if word == "fix_alt":  # Step 20.69: real alt texts for pictures that have none (look at 3 first, then all, then do it)
         return [Item(id="ai:fix_alt_try", title="Fix alt texts: try 3 pictures (changes nothing)", kind="ai", action="execute_terminal", target=_ml_command("fix-alt", "--only", "short", "--limit", "3"),
                      complete="fix alt try", subtitle="your Ollama vision model describes 3 pictures; you see before / after", icon="🖼️", badge="Images"),
@@ -562,6 +570,7 @@ def normalize_query(query: str) -> str:
     query = re.sub(r"^(\s*)check[ -]website(?=\s|$)", r"\1check_website", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)shrink[ -]images(?=\s|$)", r"\1shrink_images", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)fix[ -]alt(?=\s|$)", r"\1fix_alt", query, flags=re.IGNORECASE)
+    query = re.sub(r"^(\s*)fix[ -]front(?:[ -]matter)?(?=\s|$)", r"\1fix_front", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)secret[ -]set(?=\s|$)", r"\1secret_set", query, flags=re.IGNORECASE)
     return re.sub(r"^(\s*)emoji[ -](add|remove)(?=\s|$)", lambda m: f"{m.group(1)}emoji_{m.group(2).lower()}", query, flags=re.IGNORECASE)  # same length: 'secret-set' = 'secret_set'
 
@@ -1800,6 +1809,8 @@ def cmd_check_website(args, config: Config, runner=None, **_) -> int:
         options += ["--image-limit-mb", f"{args.image_limit_mb:g}"]
     if getattr(args, "squirrel_pages", 0):
         options += ["--squirrel-pages", str(args.squirrel_pages)]
+    if getattr(args, "squirrel_show_all", False):
+        options += ["--squirrel-show-all"]
     command = check_website_command(toolkit, script, options)
     run = live_runner(runner)  # not captured: progress shows live in the terminal
     result = run(command, str(toolkit))
@@ -1868,15 +1879,44 @@ def cmd_shrink_images(args, config: Config, runner=None, **_) -> int:
     return int(getattr(result, "returncode", result) or 0)
 
 
+def site_root(args, config: Config, root_finder=None) -> tuple:
+    """(Hugo site folder, problem) for fix-alt and fix-front-matter: --root, else HUGO_ROOT read from your toolkit (`root_finder` is injected by the tests)."""
+    if args.root:
+        return Path(args.root).expanduser(), ""
+    toolkit, python, problem = hugo_toolkit(args, config, need="myconfig.py")
+    if problem:
+        return None, problem
+    return (root_finder or myfixalt.find_root)(toolkit, python)
+
+
+def cmd_fix_front_matter(args, config: Config, spawn=default_spawn, sleep=time.sleep, opener=None, root_finder=None, **_) -> int:
+    """ml fix-front-matter [PAGE...] [--apply]: keywords and language of every page (Ollama), weight when missing (random 1-1000). Step 20.75, docs/fix-front-matter.md."""
+    root, problem = site_root(args, config, root_finder)
+    if problem:
+        print(f"ml fix-front-matter: {problem}", file=sys.stderr)
+        return 2
+    only = tuple(word.strip() for word in args.only.split(",") if word.strip())
+    unknown = [word for word in only if word not in myfixfm.FIELDS]
+    if unknown or not only:
+        print(f"ml fix-front-matter: --only takes {', '.join(myfixfm.FIELDS)} (got: {args.only or 'nothing'}).", file=sys.stderr)
+        return 2
+    model = args.model or config.ollama_model
+    opener = opener or myassistant.urllib.request.urlopen
+
+    def ask(prompt):
+        """One question to Ollama (the text model); the answer without printing it."""
+        return myassistant.quiet_generate(config, myassistant.payload(config, prompt, (), model), opener, spawn, sleep, None)
+
+    temporal = Path(config.paths.get("macos", "~/macOS")).expanduser() / "docs" / "Temporal"
+    options = {"paths": args.paths, "apply": args.apply, "list_only": args.list, "limit": args.limit, "only": only, "max_keywords": args.max_keywords,
+               "weight_top": args.weight_max, "model": model, "report": args.report or str(temporal / "fix-front-matter.md"),
+               "backup": args.backup or config.shrink_images_backup, "cache": args.cache or myfixfm.DEFAULT_CACHE}
+    return myfixfm.run(config, root, options, ask)
+
+
 def cmd_fix_alt(args, config: Config, spawn=default_spawn, sleep=time.sleep, opener=None, root_finder=None, **_) -> int:
     """ml fix-alt [PAGE...] [--apply]: real alt texts (written by your Ollama vision model) for pictures that have none. Step 20.69, docs/fix-alt.md."""
-    if args.root:
-        root, problem = Path(args.root).expanduser(), ""
-    else:
-        toolkit, python, problem = hugo_toolkit(args, config, need="myconfig.py")
-        root = None
-        if not problem:
-            root, problem = (root_finder or myfixalt.find_root)(toolkit, python)
+    root, problem = site_root(args, config, root_finder)
     if problem:
         print(f"ml fix-alt: {problem}", file=sys.stderr)
         return 2
@@ -2977,6 +3017,7 @@ def make_parser() -> argparse.ArgumentParser:
     website_p.add_argument("--hugo", default="", help="the hugo program (default: the one in the PATH)")
     website_p.add_argument("--squirrel", action="store_true", help="also run the squirrelscan audit of the Hugo server (saved next to the report)")
     website_p.add_argument("--squirrel-pages", type=int, default=0, metavar="N", help="pages squirrel may crawl (default 100)")
+    website_p.add_argument("--squirrel-show-all", action="store_true", help="keep every squirrel finding (by default the ones you do not act on are left out)")
     website_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
     website_p.set_defaults(func=cmd_check_website)
     shrink_p = sub.add_parser("shrink-images", aliases=["shrink_images"], parents=[common], help="lighten the images of your site above 1 MB without visible loss (shows first, --apply does it)")
@@ -3003,6 +3044,21 @@ def make_parser() -> argparse.ArgumentParser:
     alt_p.add_argument("--cache", default="", help="where the descriptions are remembered (default: ~/Library/Caches/mylauncher/alt-texts.json)")
     alt_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
     alt_p.set_defaults(func=cmd_fix_alt)
+    fm_p = sub.add_parser("fix-front-matter", aliases=["fix_front_matter"], parents=[common], help="keywords + language of every page (Ollama), weight when missing; preview first")
+    fm_p.add_argument("paths", nargs="*", help="only pages whose path contains one of these words (default: every page of content/)")
+    fm_p.add_argument("--apply", action="store_true", help="really rewrite the front matter (each original is copied to the backup folder first); without it nothing is written")
+    fm_p.add_argument("--list", action="store_true", help="only list the pages that miss keywords, language or weight (the model is not asked)")
+    fm_p.add_argument("--limit", type=int, default=0, help="ask the model about at most N pages this time (try --limit 3 first)")
+    fm_p.add_argument("--only", default="keywords,language,weight", help="which fields, comma separated (default: keywords,language,weight)")
+    fm_p.add_argument("--max-keywords", type=int, default=20, help="most keywords per page (default 20)")
+    fm_p.add_argument("--weight-max", type=int, default=1000, help="a missing weight becomes a random number from 1 to this (default 1000)")
+    fm_p.add_argument("--model", default="", help="the Ollama model (default: setting ollama.model)")
+    fm_p.add_argument("--root", default="", help="the Hugo site folder (default: HUGO_ROOT of your toolkit)")
+    fm_p.add_argument("--report", default="", help="where the before/after list is written (default: docs/Temporal/fix-front-matter.md in your macOS folder)")
+    fm_p.add_argument("--backup", default="", help="where pages are copied before they change (default: setting shrink_images.backup)")
+    fm_p.add_argument("--cache", default="", help="where the answers are remembered (default: ~/Library/Caches/mylauncher/front-matter.json)")
+    fm_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
+    fm_p.set_defaults(func=cmd_fix_front_matter)
     obsidian_p = sub.add_parser("obsidian", parents=[common], help="open a document in Obsidian (workspace O), or add a link / a note to your Temporal documents")
     obsidian_p.add_argument("name", nargs="?", default="", help="a document name from conf/obsidian.json (todo, agenda...), or addLink, or addText; none = list them")
     obsidian_p.add_argument("words", nargs="*", help="addLink: URL [TITLE...]; addText: the text")

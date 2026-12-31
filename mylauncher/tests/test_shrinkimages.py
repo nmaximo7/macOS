@@ -141,6 +141,20 @@ class Weight(unittest.TestCase):
         self.assertTrue(new.endswith("---\n### Next\n"))
         self.assertEqual(removed, text.count("\n") - new.count("\n"))
 
+    def test_the_longer_ignore_list_hides_tutorial_rules_but_keeps_real_ones(self):
+        """Checks: Step 20.74 rules (rows and <details> blocks) go; a real rule (alt-text-missing) and a rule with a similar name stay; the score is untouched."""
+        text = ("**Overall** | **87/100 (B)**\n| placeholder-content | ! warn | x |\n| word-count | ! warn | thin |\n| word-count-extra | ! warn | keep |\n| alt-text-missing | ! warn | 3 |\n\n"
+                "<details><summary><strong>placeholder-content:</strong> 30 page(s)</summary>\n\n- [/a/](http://x/a/)\n\n</details>\n\n"
+                "<details><summary><strong>alt-text-missing:</strong> 3 page(s)</summary>\n\n- [/b/](http://x/b/)\n\n</details>\n")
+        new, removed = SC.hide_squirrel_rules(text)
+        self.assertIn("87/100", new)
+        self.assertIn("alt-text-missing | ! warn", new)
+        self.assertIn("word-count-extra", new)
+        self.assertNotIn("placeholder-content", new)
+        self.assertNotIn("| word-count |", new)
+        self.assertEqual(new.count("<details>"), new.count("</details>"))
+        self.assertGreater(removed, 5)
+
     def test_run_squirrel_cleans_its_report(self):
         """Checks: after a (fake) squirrel run the report file has no image-file-size-warn line and the result says how many were left out."""
         out = Path(tempfile.mkdtemp()) / "r-squirrel.md"

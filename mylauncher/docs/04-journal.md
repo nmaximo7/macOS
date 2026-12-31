@@ -727,3 +727,23 @@ You pointed out that the updated zip had the same name as the previous one. **St
 
 **Found when:** preparing the full run (2634 pictures): the cache was written only at the end, so Ctrl+C (or a crash) would have lost every description, although the docs said the run continues from the cache.
 **Fixed:** the cache is saved every 10 new descriptions and on Ctrl+C ("Stopped by you ... run the same command again"). Test: `test_a_stopped_run_keeps_what_it_already_described`.
+
+## Step 20.74 — 2026-12-30 — squirrel filter extended: tutorial false positives stop cluttering the report
+
+**You asked for:** "extend the squirrel filter so the tutorial false positives stop cluttering the report".
+**Done:** `IGNORED_SQUIRREL_RULES` now has 19 rules (placeholder-content, unrendered-markup, keyword-stuffing, terminology-consistency, url-length, slug-convention, image-optimization-needed, markdown-response, answer-blocks, figure-sources, word-count, dom-total-nodes, internal-links-too-many, token-weight-*, enterkeyhint, csp-missing, x-frame-options-missing + the old image-file-size-warn); table rows are now matched exactly (`| rule |`), so a rule with a similar name is never removed; `--squirrel-show-all` keeps everything. On your 600-page report of 26 Dec: 7185 -> 5038 lines, details blocks balanced, no ignored rule left.
+**Kept visible on purpose:** aria-roles, info-disclosure (they can hide real problems), typography and spelling-mix (a fixer is planned), label-content-name-mismatch, form-labels, color-contrast.
+**Not verified:** on a fresh report from squirrel; the format is the one seen in your two reports.
+
+## Step 20.75 — 2026-12-31 — `ml fix-front-matter`: keywords, language and weight with your Ollama model
+
+**You asked for:** squirrel / check-website reported 177 front matter errors (keywords, language, weight missing); "send Ollama EVERY page" for keywords and language (your old keywords are bad), weight a random number up to 1000, fix all missing fields.
+**Done:** `cli/myfixfm.py`, `ml fix-front-matter [WORD...] [--apply] [--list] [--limit] [--only] [--max-keywords] [--weight-max] [--model] [--root] [--report] [--backup] [--cache]`, launcher word `fix front` (3 rows), manual, catalog, docs/fix-front-matter.md, tests/test_fixfm.py. `site_root` and `safe_write` are now shared with fix-alt.
+**Decisions:** (1) preview first; `--apply` only after you read before/after; (2) language is asked for EVERY page and replaces a wrong one (`th` becomes en or es); (3) weight only when missing or empty, derived from the page path so preview = apply; (4) the cache is keyed by the page text, saved every 10 answers and on Ctrl+C; (5) other fields are never touched.
+**Not done:** `featured_image` and `description` (nothing honest to put there). **Not verified:** on your pages and model.
+
+## Step 20.76 — 2026-12-31 — menu pages (`_index.md`) get keywords from the titles of their section
+
+**What you saw:** in the 3-page test `content/_index.md` failed ("the answer has no keywords"): a menu page has no text, so the model had nothing to describe. About 25 `_index.md` pages were in the same situation.
+**Done:** `add_section_titles` in `cli/myfixfm.py`: a page with less than 300 characters of text gets, in the question to the model, the titles of the pages in its folder and of the `_index.md`/`index.md` of the folders just below (at most 40). The home page therefore sees the section titles, not 1400 pages. Long pages are asked exactly as before, so answers already in the cache stay valid.
+**Not verified:** on your real site; the keywords for menu pages are only as good as your titles.

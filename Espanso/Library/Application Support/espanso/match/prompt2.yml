@@ -65,18 +65,25 @@ matches:
         [Paste lyrics here]
     - trigger: ";pmathify"
       replace: |
-        Convert the text below into Markdown suitable for a Hugo post.
-        Preserve all wording, punctuation, headings, lists, code, and spacing unless a change is needed to delimit a mathematical expression. Do not summarize, rewrite, or remove content.
-        Wrap each inline mathematical expression in single dollar signs, like $x + y$. Wrap each standalone/display equation in double dollar signs on their own lines, like:
+        Format mathematical expressions for Hugo Markdown using these rules:
+        1. A standalone \boxed{...} expression must become inline math on one line, enclosed in single dollar signs. Flatten line breaks and extra whitespace inside the box:
+        \boxed{
+        U(m)\cong U(n_1)\times U(n_2)
+        }
+        becomes:
+        $\boxed{U(m)\cong U(n_1)\times U(n_2)}$
+        2. Convert math surrounded by \( ... \) to inline math using $ ... $. Keep the expression on one line when practical.
+        3. A \begin{aligned}...\end{aligned} environment is display math. Preserve its line breaks and alignment markers, and enclose the whole environment in double dollar signs:
         $$
-        x + y = z
+        \begin{aligned}
+        ...
+        \end{aligned}
         $$
-        Do not add dollar signs around ordinary prose, currency amounts, or code.
-        Replace all instances of $\mathbb Z_n$ with $\mathbb{Z}_n$ and $\mathbb{Q}_n$ with $\mathbb{Q}_n$.
-        Preserve existing math delimiters and avoid adding duplicate delimiters. Return only the converted text.
-        TEXT:
+        4. Do not convert an aligned environment into inline math. Do not flatten its lines. Do not add duplicate dollar-sign delimiters when math is already correctly delimited.
+        5. Preserve all non-mathematical wording, punctuation, headings, lists, code, and spacing. Do not summarize, rewrite, or remove content.
+        6. Normalize \mathbb Z_n to \mathbb{Z}_n and \mathbb Q_n to \mathbb{Q}_n inside mathematical expressions.
+        Return only the converted text.TEXT:
         {{ paste Copilot output here }}
-    - trigger: ";pmathify2"
     - trigger: ";previewprayer"
       replace: |
         Could you offer thoughtful, constructive feedback on this prayer and suggest an improved version while preserving its meaning, faith, and personal tone?

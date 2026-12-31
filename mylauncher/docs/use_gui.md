@@ -62,6 +62,7 @@ Every word, what it does, a first example and where it is explained. `help <word
 | `explain`, `deep_study`, `describe_image` | local AI (Ollama) | `explain recursion` | 4.12 |
 | `explain_openrouter`, `deep_study_openrouter`, `describe_image_openrouter` | the same, answered by OpenRouter | `explain_openrouter recursion` | 4.12 |
 | `check website` | check ALL links, images, front matter, duplicates and the Hugo build of the whole site and the live home page; report in Temporal/check-website.md (`check website SECTION` = one folder) | `check website calculus` | check-website.md |
+| `fix front` | keywords + language of every page (Ollama), a random weight when missing: row 1 tries 3, row 2 asks about all, row 3 does it (pages backed up first) | `fix front` | fix-front-matter.md |
 | `fix alt` | real alt texts for pictures that have none (Ollama vision model): row 1 tries 3, row 2 describes all, row 3 does it (pages backed up first) | `fix alt` | fix-alt.md |
 | `shrink images` | lighten the site's images above 1 MB without visible loss: row 1 only looks, row 2 does it (originals backed up first) | `shrink images` | shrink-images.md |
 | `obsidian` | open a document in Obsidian on workspace O (`obsidian todo`), or add a line (`obsidian addLink URL title`, `obsidian addText note`) | `obsidian todo` | obsidian.md |

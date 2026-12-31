@@ -388,14 +388,14 @@ def backup_target(backup: Path, root: Path, path: Path) -> Path:
     return target
 
 
-def apply_page(page: dict, root: Path, backup: Path) -> str:
-    """Write one page. Returns '' when done, else the sentence explaining why it was NOT written (the page stays as it was)."""
-    path = page["page"]
-    updated = new_text(page["text"], page["items"])
-    if updated == page["text"]:
-        return "nothing to change"
+def safe_write(path: Path, expected: str, updated: str, root: Path, backup: Path) -> str:
+    """Replace the text of `path` by `updated`, safely. Returns '' when done, else the sentence saying why NOT (the page then stays as it was).
+
+    Steps: the page must still be exactly `expected` (nobody edited it since it was read); the original is copied to the backup folder and the copy
+    is checked; the new text goes to a temporary file in the same folder, which then replaces the page in one move. Also used by myfixfm.py.
+    """
     try:
-        if path.read_text(encoding="utf-8") != page["text"]:
+        if path.read_text(encoding="utf-8") != expected:
             return "the page changed since it was scanned (is Hugo or you editing it?): run again"
         target = backup_target(backup, root, path)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -410,6 +410,14 @@ def apply_page(page: dict, root: Path, backup: Path) -> str:
     except (OSError, UnicodeDecodeError) as exc:
         return f"could not write: {exc}"
     return ""
+
+
+def apply_page(page: dict, root: Path, backup: Path) -> str:
+    """Write one page with its new alt texts. Returns '' when done, else the sentence explaining why it was NOT written."""
+    updated = new_text(page["text"], page["items"])
+    if updated == page["text"]:
+        return "nothing to change"
+    return safe_write(page["page"], page["text"], updated, root, backup)
 
 
 def shown(value: str) -> str:

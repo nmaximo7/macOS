@@ -42,10 +42,11 @@ register(
         "--hugo": "The hugo program to use, when it is not in your PATH (for example /opt/homebrew/bin/hugo).",
         "--squirrel": "Also run squirrelscan on your Hugo server and save its Markdown report as Temporal/check-website-squirrel.md. It can take several minutes and never changes READY / NOT READY (and the lines about image-file-size-warn, N images exceed 200 KB, are left out of its report on purpose): it is information (SEO, security headers, image weights).",
         "--squirrel-pages": "How many pages squirrel may crawl (default 100). Raise it for a bigger audit.",
+        "--squirrel-show-all": "Keep every squirrel finding. By default the rules listed in extras/site_content.py (IGNORED_SQUIRREL_RULES: tutorial examples, local-server headers, advice you do not follow) are left out of the squirrel report.",
         "--toolkit": TOOLKIT_ARG,
     },
     gui={"--section": "type `check website calculus`.", "--limit": "none (use it in a terminal for a quick trial).", "--show-ok": "none.", "--include-drafts": "none.", "--no-online": "none.", "--online-url": "none.",
-         "--report": "none (setting check_website.report; open it with `obsidian website`).", "--no-frontmatter": "none.", "--no-build": "none.", "--image-limit-mb": "none.", "--hugo": "none.", "--squirrel": "none.", "--squirrel-pages": "none.", "--toolkit": "setting paths.mypython."},
+         "--report": "none (setting check_website.report; open it with `obsidian website`).", "--no-frontmatter": "none.", "--no-build": "none.", "--image-limit-mb": "none.", "--hugo": "none.", "--squirrel": "none.", "--squirrel-pages": "none.", "--squirrel-show-all": "none.", "--toolkit": "setting paths.mypython."},
     gui_note="Type `check website` for the whole site, or `check website calculus` for one folder. A terminal opens, shows the progress and writes docs/Temporal/check-website.md (open it with `obsidian website`).",
     examples=[
         ("ml check-website --limit 10 --no-build", "a quick read-only trial on the first 10 pages: no waiting for Hugo."),
@@ -169,4 +170,51 @@ register(
     touches="Reads the pages of content/ and the picture files. Asks Ollama (starts `ollama serve` if it is not running). Writes the cache and the report. With --apply: copies each page to the backup folder, then rewrites it.",
     needs="Ollama with a model that understands pictures (set ollama.vision_model); your myPython toolkit only to find HUGO_ROOT; the synchronised disk mounted.",
     see="docs/fix-alt.md.",
+)
+
+
+register(
+    "fix-front-matter",
+    summary="keywords and language of every page (Ollama), a random weight when missing",
+    what="""
+    The front matter is the block between the two `---` lines at the top of a page. `ml check-website` asks for keywords, language (en or es) and weight.
+    For EVERY page of content/ this command asks your Ollama model to read the page and answer two things: the language the text is written in (en or es)
+    and 12 to 20 keywords in that language. Your old keywords and language are replaced by the model's answer. A missing or empty weight becomes a random
+    whole number from 1 to 1000; the number comes from the page's path, so preview and real run agree and a rerun never changes it.
+    Title, author, date, categories, featured_image, description, comments and unknown fields are left exactly as they are.
+
+    Without --apply NOTHING is written. The answers are kept in a cache file, so the run with --apply does not ask the model again, and a stopped run
+    (Ctrl+C) continues where it stopped. With --apply each page is first copied to the backup folder, then rewritten safely (temporary file + rename).
+    Only YAML front matter (`---`) is handled; pages with `+++` or without front matter are listed as skipped.
+    """,
+    args={
+        "paths": "Only pages whose path contains one of these words. Default: every page of content/.",
+        "--apply": "Really rewrite the front matter. Without it nothing is written.",
+        "--list": "Only list the pages that miss keywords, language or weight; the model is not asked.",
+        "--limit": "Ask the model about at most N pages this time. Start with --limit 3.",
+        "--only": "Which fields, comma separated: keywords, language, weight (default all three).",
+        "--max-keywords": "Most keywords per page (default 20).",
+        "--weight-max": "A missing weight becomes a random number from 1 to this (default 1000).",
+        "--model": "The Ollama model (default: setting ollama.model).",
+        "--root": "The Hugo site folder. Default: HUGO_ROOT of your toolkit.",
+        "--report": "Where the before / after list is written (default: docs/Temporal/fix-front-matter.md in your macOS folder).",
+        "--backup": "Where pages are copied before they change (default: setting shrink_images.backup).",
+        "--cache": "Where the answers are remembered (default: ~/Library/Caches/mylauncher/front-matter.json).",
+        "--toolkit": TOOLKIT_ARG,
+    },
+    gui={"paths": "none.", "--apply": "type `fix front`: row 1 tries 3 pages, row 2 asks about all, row 3 does it.", "--list": "none.", "--limit": "row 1 uses 3.",
+         "--only": "none.", "--max-keywords": "none.", "--weight-max": "none.", "--model": "setting ollama.model.", "--root": "none.", "--report": "none.",
+         "--backup": "setting shrink_images.backup.", "--cache": "none.", "--toolkit": "setting paths.mypython."},
+    gui_note="Type `fix front`: row 1 = try 3 pages (changes nothing), row 2 = all (changes nothing), row 3 = do it (pages backed up first).",
+    examples=[
+        ("ml fix-front-matter --list", "only list what is missing."),
+        ("ml fix-front-matter --limit 3", "ask about 3 pages and show before / after (writes nothing)."),
+        ("ml fix-front-matter", "ask about every page (writes nothing; takes a long time)."),
+        ("ml fix-front-matter software/windows --apply", "rewrite only the pages whose path contains that text."),
+        ("ml fix-front-matter --only weight --apply", "only fill the missing weights (no model needed)."),
+    ],
+    exits="0 done (or nothing to do); 1 some pages failed or were not written; 2 cannot start (toolkit or site folder not found, bad --only).",
+    touches="Reads every page of content/. Asks Ollama (starts `ollama serve` if it is not running). Writes the cache and the report. With --apply: copies each changed page to the backup folder, then rewrites its front matter.",
+    needs="Ollama with a text model (ollama.model); your myPython toolkit only to find HUGO_ROOT; the synchronised disk mounted.",
+    see="docs/fix-front-matter.md.",
 )

@@ -383,7 +383,30 @@ SQUIRREL_EXIT = {0: "audit finished", 1: "squirrel reported an error", 2: "a --f
                  4: "the start address redirected to another site", 5: "the start address could not be reached"}
 
 
-IGNORED_SQUIRREL_RULES = ("image-file-size-warn",)  # Step 20.66: "N image(s) exceed 200 KB" is not acted on (for now); image-file-size (1 MB) is kept
+# Findings you decided not to act on. Each is left out of the squirrel report (`ml check-website --squirrel-show-all` keeps everything).
+# Why each one: they were read in your real report (600 pages) and are either about the tutorials' own sample code, about the local Hugo
+# server (not your real site), or advice you do not follow on purpose. The score at the top of the report is squirrel's own and does not change.
+IGNORED_SQUIRREL_RULES = (
+    "image-file-size-warn",       # Step 20.66: "N image(s) exceed 200 KB" (the 1 MB rule, image-file-size, is kept)
+    "placeholder-content",        # tutorial code shows "your-server-ip", "lorem" ...
+    "unrendered-markup",          # tutorials show Markdown / {{ templates }} as examples
+    "keyword-stuffing",           # a tutorial repeats its own subject on purpose
+    "terminology-consistency",    # "e-mail / email" style advice
+    "url-length",                 # long slugs of the prayer pages (dates) and tutorials
+    "slug-convention",            # the same
+    "image-optimization-needed",  # CDN / WebP advice
+    "markdown-response",          # asks for a Markdown version of every page for AI agents
+    "answer-blocks",              # AI-answer formatting advice
+    "figure-sources",             # the same
+    "word-count",                 # "thin content" on index and short pages
+    "dom-total-nodes",            # long tutorials with maths have many nodes
+    "internal-links-too-many",    # the theme menu
+    "token-weight-ratio",         # AI-agent cost advice
+    "token-weight-budget",        # the same
+    "enterkeyhint",               # mobile keyboard hint on search boxes
+    "csp-missing",                # security headers of the local Hugo server, not of the real site
+    "x-frame-options-missing",    # the same
+)
 
 
 def hide_squirrel_rules(text: str, rules=IGNORED_SQUIRREL_RULES) -> tuple:
@@ -419,10 +442,12 @@ def hide_squirrel_rules(text: str, rules=IGNORED_SQUIRREL_RULES) -> tuple:
         if skip_level:
             removed += 1
             continue
-        if any(rule in line for rule in rules):
+        if heading and any(rule in line for rule in rules):
             removed += 1
-            if heading:
-                skip_level = len(heading.group(1))
+            skip_level = len(heading.group(1))
+            continue
+        if any(re.match(rf"^\|\s*{re.escape(rule)}\s*\|", line) for rule in rules):  # a table row of that rule, and only that rule
+            removed += 1
             continue
         out.append(line)
     return "\n".join(out) + ("\n" if text.endswith("\n") else ""), removed

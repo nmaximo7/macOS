@@ -2,6 +2,10 @@
 
 Written for a novice. Version: mylauncher 0.19.66 (Step 20.63). Code: `extras/check_website.py`, `extras/site_content.py` and `cmd_check_website` in `cli/mylauncher.py`.
 
+## Squirrel findings that are left out (Step 20.74)
+
+The squirrel report (`check-website-squirrel.md`) no longer lists the rules you do not act on: `image-file-size-warn`, `placeholder-content`, `unrendered-markup`, `keyword-stuffing`, `terminology-consistency`, `url-length`, `slug-convention`, `image-optimization-needed`, `markdown-response`, `answer-blocks`, `figure-sources`, `word-count`, `dom-total-nodes`, `internal-links-too-many`, `token-weight-ratio`, `token-weight-budget`, `enterkeyhint`, `csp-missing`, `x-frame-options-missing` (the list is `IGNORED_SQUIRREL_RULES` in `extras/site_content.py`; on your report of 600 pages it removed 2147 of 7185 lines). Squirrel's score at the top is its own and does not change. `ml check-website --squirrel --squirrel-show-all` keeps everything. To ignore one more rule, add its name to that list; to stop ignoring one, delete it.
+
 ## What it does
 **What:** checks every page of your Hugo site on your local server (the `HUGO_SERVER` of your toolkit `.env`, e.g. 192.168.1.46:1313): all links and all images, using your own `content_links.py` and `content_images.py`. Then it makes ONE request to https://justtothepoint.com (is the live home page up?).
 **Why:** so you know it is safe to upload. Everything is local, so there are no pauses between pages.

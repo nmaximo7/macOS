@@ -717,6 +717,10 @@ code, which is how a half-copied zip (old `cli/`, new `app/`) is spotted by `ml 
 
 `cli/myfixalt.py` (stdlib only, run by `cmd_fix_alt`): `mask_code` hides code/front matter, `scan_text` finds Markdown, `<img>` and `figure` pictures with a weak alt (`weak_reason`), `resolve_image` finds the file, `describe_all` asks Ollama (through `myassistant`) once per picture with a cache file, `new_text`/`apply_page` rewrite a page after backing it up (temporary file + rename), `report_text` writes Temporal/fix-alt.md, `find_root` asks the toolkit for HUGO_ROOT.
 
+### 8.4f `myfixfm.py` (Step 20.75)
+
+`cli/myfixfm.py` (stdlib only, run by `cmd_fix_front_matter`): `split_page`/`parse_blocks`/`set_field`/`render` edit only the front matter lines, `weight_for` makes the same random weight from the page path, `digest`/`build_prompt`/`parse_answer` ask the model for language + keywords as JSON, `process` keeps a cache and stops after 3 failures in a row, `run` previews or (`--apply`) writes through `myfixalt.safe_write`. `add_section_titles` (Step 20.76) adds the titles of the section to pages with almost no text. The Hugo site folder is found by `site_root` in `mylauncher.py`.
+
 ### 8.5 Try it
 ```bash
 ml help                       # the topics
