@@ -218,3 +218,48 @@ register(
     needs="Ollama with a text model (ollama.model); your myPython toolkit only to find HUGO_ROOT; the synchronised disk mounted.",
     see="docs/fix-front-matter.md.",
 )
+
+
+register(
+    "fix-description",
+    summary="write the description of pages that have none or a repeated one (Ollama)",
+    what="""
+    The `description` line of a page is the grey text under the blue link in Google results (Hugo also puts it in the page's meta tag). A good one is unique,
+    says what the reader will find, and has 120 to 160 characters. This command asks your Ollama model to write one, in the language of the page, for the
+    pages that have none (`missing`) and for the pages whose description is the same as another page's (`duplicate`: the first page in path order keeps it).
+    With --only you can add `short` (under 70 characters) and `long` (over 160). A page that already has a good, unique description is never touched.
+    A page that only lists other pages (an `_index.md`) is described from the titles of its section. Two pages never get the same new description.
+
+    Without --apply NOTHING is written. The answers are kept in a cache file, so the run with --apply does not ask the model again, and a stopped run
+    (Ctrl+C) continues where it stopped. With --apply each page is first copied to the backup folder, then only its `description` line is rewritten.
+    Only YAML front matter (`---`) is handled.
+    """,
+    args={
+        "paths": "Only pages whose path contains one of these words. Default: every page of content/.",
+        "--apply": "Really rewrite the description line. Without it nothing is written.",
+        "--list": "Only list the pages that need a description; the model is not asked.",
+        "--limit": "Ask the model about at most N pages this time. Start with --limit 3.",
+        "--only": "Which pages, comma separated: missing, duplicate, short, long (default missing,duplicate).",
+        "--model": "The Ollama model (default: setting ollama.model).",
+        "--root": "The Hugo site folder. Default: HUGO_ROOT of your toolkit.",
+        "--report": "Where the before / after list is written (default: docs/Temporal/fix-description.md in your macOS folder).",
+        "--backup": "Where pages are copied before they change (default: setting shrink_images.backup).",
+        "--cache": "Where the answers are remembered (default: ~/Library/Caches/mylauncher/descriptions.json).",
+        "--toolkit": TOOLKIT_ARG,
+    },
+    gui={"paths": "none.", "--apply": "type `fix description`: row 1 tries 3 pages, row 2 writes all (changes nothing), row 3 does it.", "--list": "none.", "--limit": "row 1 uses 3.",
+         "--only": "none.", "--model": "setting ollama.model.", "--root": "none.", "--report": "none.", "--backup": "setting shrink_images.backup.", "--cache": "none.",
+         "--toolkit": "setting paths.mypython."},
+    gui_note="Type `fix description`: row 1 = try 3 pages (changes nothing), row 2 = all (changes nothing), row 3 = do it (pages backed up first).",
+    examples=[
+        ("ml fix-description --list", "only list the pages that need a description."),
+        ("ml fix-description --limit 3", "write 3 descriptions and show before / after (writes nothing)."),
+        ("ml fix-description", "write all of them (writes nothing)."),
+        ("ml fix-description --only missing,duplicate,short,long --list", "also list weak descriptions."),
+        ("ml fix-description calculus --apply", "rewrite only the pages whose path contains that text."),
+    ],
+    exits="0 done (or nothing to do); 1 some pages failed or were not written; 2 cannot start (toolkit or site folder not found, bad --only).",
+    touches="Reads every page of content/. Asks Ollama (starts `ollama serve` if it is not running). Writes the cache and the report. With --apply: copies each changed page to the backup folder, then rewrites its description line.",
+    needs="Ollama with a text model (ollama.model); your myPython toolkit only to find HUGO_ROOT; the synchronised disk mounted.",
+    see="docs/fix-description.md.",
+)

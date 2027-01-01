@@ -88,6 +88,7 @@ import mysearxsearch
 import mytor
 import mycontainers
 import myfixalt
+import myfixdesc
 import myfixfm
 import myobsidian
 import myopenrouter
@@ -402,7 +403,7 @@ def snippet_problem(config: Config) -> Item | None:
 
 # The "tool words": typing `timer 5m` or `explain entropy` shows ONE row that starts a tool.
 # ("deep-study" with a dash is accepted too: detect_mode normalises both spellings.)
-TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "check_links", "check_website", "prayer", "myollama", "obsidian", "shrink_images", "fix_alt", "fix_front")
+TOOL_WORDS = ("quotes", "about", "timer", "explain", "deep_study", "deep-study", "describe_image", "describe-image", "explain_openrouter", "explain-openrouter", "deep_study_openrouter", "deep-study-openrouter", "describe_image_openrouter", "describe-image-openrouter", "copy_image_topic", "copy-image-topic", "news", "create_image", "check_links", "check_website", "prayer", "myollama", "obsidian", "shrink_images", "fix_alt", "fix_front", "fix_description")
 
 
 _ml_command = ml_command
@@ -480,6 +481,13 @@ def tool_items(config: Config, word: str, rest: str) -> list:
                      complete="fix front", subtitle="keywords + language of EVERY page, weight when missing; list also in Temporal/fix-front-matter.md", icon="📝", badge="Pages"),
                 Item(id="ai:fix_front_apply", title="Fix front matter: DO it (pages are backed up first)", kind="ai", action="execute_terminal", target=_ml_command("fix-front-matter", "--apply"),
                      complete="fix front apply", subtitle=f"rewrites the front matter; originals go to {config.shrink_images_backup}", icon="📝", badge="Pages")]
+    if word == "fix_description":  # Step 20.77: write the missing or repeated descriptions (try 3 / preview all / do it)
+        return [Item(id="ai:fix_desc_try", title="Fix descriptions: try 3 pages (changes nothing)", kind="ai", action="execute_terminal", target=_ml_command("fix-description", "--limit", "3"),
+                     complete="fix description try", subtitle="your Ollama model writes the description of 3 pages; you see before / after", icon="📝", badge="Pages"),
+                Item(id="ai:fix_desc_all", title="Fix descriptions: write all (changes nothing)", kind="ai", action="execute_terminal", target=_ml_command("fix-description"),
+                     complete="fix description", subtitle="pages with no description or a repeated one; list also in Temporal/fix-description.md", icon="📝", badge="Pages"),
+                Item(id="ai:fix_desc_apply", title="Fix descriptions: DO it (pages are backed up first)", kind="ai", action="execute_terminal", target=_ml_command("fix-description", "--apply"),
+                     complete="fix description apply", subtitle=f"rewrites the description line; originals go to {config.shrink_images_backup}", icon="📝", badge="Pages")]
     if word == "fix_alt":  # Step 20.69: real alt texts for pictures that have none (look at 3 first, then all, then do it)
         return [Item(id="ai:fix_alt_try", title="Fix alt texts: try 3 pictures (changes nothing)", kind="ai", action="execute_terminal", target=_ml_command("fix-alt", "--only", "short", "--limit", "3"),
                      complete="fix alt try", subtitle="your Ollama vision model describes 3 pictures; you see before / after", icon="🖼️", badge="Images"),
@@ -571,6 +579,7 @@ def normalize_query(query: str) -> str:
     query = re.sub(r"^(\s*)shrink[ -]images(?=\s|$)", r"\1shrink_images", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)fix[ -]alt(?=\s|$)", r"\1fix_alt", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)fix[ -]front(?:[ -]matter)?(?=\s|$)", r"\1fix_front", query, flags=re.IGNORECASE)
+    query = re.sub(r"^(\s*)fix[ -]desc(?:ription)?(?=\s|$)", r"\1fix_description", query, flags=re.IGNORECASE)
     query = re.sub(r"^(\s*)secret[ -]set(?=\s|$)", r"\1secret_set", query, flags=re.IGNORECASE)
     return re.sub(r"^(\s*)emoji[ -](add|remove)(?=\s|$)", lambda m: f"{m.group(1)}emoji_{m.group(2).lower()}", query, flags=re.IGNORECASE)  # same length: 'secret-set' = 'secret_set'
 
@@ -1889,6 +1898,30 @@ def site_root(args, config: Config, root_finder=None) -> tuple:
     return (root_finder or myfixalt.find_root)(toolkit, python)
 
 
+def cmd_fix_description(args, config: Config, spawn=default_spawn, sleep=time.sleep, opener=None, root_finder=None, **_) -> int:
+    """ml fix-description [PAGE...] [--apply]: a description for pages that have none or a repeated one (Ollama). Step 20.77, docs/fix-description.md."""
+    root, problem = site_root(args, config, root_finder)
+    if problem:
+        print(f"ml fix-description: {problem}", file=sys.stderr)
+        return 2
+    only = tuple(word.strip() for word in args.only.split(",") if word.strip())
+    unknown = [word for word in only if word not in myfixdesc.KINDS]
+    if unknown or not only:
+        print(f"ml fix-description: --only takes {', '.join(myfixdesc.KINDS)} (got: {args.only or 'nothing'}).", file=sys.stderr)
+        return 2
+    model = args.model or config.ollama_model
+    opener = opener or myassistant.urllib.request.urlopen
+
+    def ask(prompt):
+        """One question to Ollama (the text model); the answer without printing it."""
+        return myassistant.quiet_generate(config, myassistant.payload(config, prompt, (), model), opener, spawn, sleep, None)
+
+    temporal = Path(config.paths.get("macos", "~/macOS")).expanduser() / "docs" / "Temporal"
+    options = {"paths": args.paths, "apply": args.apply, "list_only": args.list, "limit": args.limit, "only": only, "model": model,
+               "report": args.report or str(temporal / "fix-description.md"), "backup": args.backup or config.shrink_images_backup, "cache": args.cache or myfixdesc.DEFAULT_CACHE}
+    return myfixdesc.run(config, root, options, ask)
+
+
 def cmd_fix_front_matter(args, config: Config, spawn=default_spawn, sleep=time.sleep, opener=None, root_finder=None, **_) -> int:
     """ml fix-front-matter [PAGE...] [--apply]: keywords and language of every page (Ollama), weight when missing (random 1-1000). Step 20.75, docs/fix-front-matter.md."""
     root, problem = site_root(args, config, root_finder)
@@ -3059,6 +3092,19 @@ def make_parser() -> argparse.ArgumentParser:
     fm_p.add_argument("--cache", default="", help="where the answers are remembered (default: ~/Library/Caches/mylauncher/front-matter.json)")
     fm_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
     fm_p.set_defaults(func=cmd_fix_front_matter)
+    fd_p = sub.add_parser("fix-description", aliases=["fix_description"], parents=[common], help="write the description of pages that have none or a repeated one (Ollama); preview first")
+    fd_p.add_argument("paths", nargs="*", help="only pages whose path contains one of these words (default: every page of content/)")
+    fd_p.add_argument("--apply", action="store_true", help="really rewrite the description line (each original is copied to the backup folder first); without it nothing is written")
+    fd_p.add_argument("--list", action="store_true", help="only list the pages that need a description (the model is not asked)")
+    fd_p.add_argument("--limit", type=int, default=0, help="ask the model about at most N pages this time (try --limit 3 first)")
+    fd_p.add_argument("--only", default="missing,duplicate", help="which pages, comma separated: missing, duplicate, short (under 70 characters), long (over 160). Default: missing,duplicate")
+    fd_p.add_argument("--model", default="", help="the Ollama model (default: setting ollama.model)")
+    fd_p.add_argument("--root", default="", help="the Hugo site folder (default: HUGO_ROOT of your toolkit)")
+    fd_p.add_argument("--report", default="", help="where the before/after list is written (default: docs/Temporal/fix-description.md in your macOS folder)")
+    fd_p.add_argument("--backup", default="", help="where pages are copied before they change (default: setting shrink_images.backup)")
+    fd_p.add_argument("--cache", default="", help="where the answers are remembered (default: ~/Library/Caches/mylauncher/descriptions.json)")
+    fd_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
+    fd_p.set_defaults(func=cmd_fix_description)
     obsidian_p = sub.add_parser("obsidian", parents=[common], help="open a document in Obsidian (workspace O), or add a link / a note to your Temporal documents")
     obsidian_p.add_argument("name", nargs="?", default="", help="a document name from conf/obsidian.json (todo, agenda...), or addLink, or addText; none = list them")
     obsidian_p.add_argument("words", nargs="*", help="addLink: URL [TITLE...]; addText: the text")

@@ -747,3 +747,10 @@ You pointed out that the updated zip had the same name as the previous one. **St
 **What you saw:** in the 3-page test `content/_index.md` failed ("the answer has no keywords"): a menu page has no text, so the model had nothing to describe. About 25 `_index.md` pages were in the same situation.
 **Done:** `add_section_titles` in `cli/myfixfm.py`: a page with less than 300 characters of text gets, in the question to the model, the titles of the pages in its folder and of the `_index.md`/`index.md` of the folders just below (at most 40). The home page therefore sees the section titles, not 1400 pages. Long pages are asked exactly as before, so answers already in the cache stay valid.
 **Not verified:** on your real site; the keywords for menu pages are only as good as your titles.
+
+## Step 20.77 — 2026-12-31 — `ml fix-description`: a description for pages that have none or a repeated one
+
+**You asked for:** "Yes, start with ml fix-description" (the first idea of the website guide).
+**Done:** `cli/myfixdesc.py`, `ml fix-description [WORD...] [--apply] [--list] [--limit] [--only missing,duplicate,short,long] [--model] [--root] [--report] [--backup] [--cache] [--toolkit]`, launcher word `fix description` (3 rows), manual, catalog, help group, docs/fix-description.md, tests/test_fixdesc.py (28 tests).
+**Decisions:** (1) default pages are `missing` and `duplicate` only; `short` and `long` must be asked for, so a good description is never overwritten; (2) in a group of equal descriptions the first page in path order keeps its text; (3) 120–155 characters in the page's language, cut at a sentence or word if over 160; (4) two pages never get the same new text (so exact twin pages end up in the report instead of becoming new duplicates); (5) only the `description` line changes, backups and cache as in the other fixers.
+**Not verified:** on your real site and model; the quality of the descriptions.

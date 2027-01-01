@@ -721,6 +721,10 @@ code, which is how a half-copied zip (old `cli/`, new `app/`) is spotted by `ml 
 
 `cli/myfixfm.py` (stdlib only, run by `cmd_fix_front_matter`): `split_page`/`parse_blocks`/`set_field`/`render` edit only the front matter lines, `weight_for` makes the same random weight from the page path, `digest`/`build_prompt`/`parse_answer` ask the model for language + keywords as JSON, `process` keeps a cache and stops after 3 failures in a row, `run` previews or (`--apply`) writes through `myfixalt.safe_write`. `add_section_titles` (Step 20.76) adds the titles of the section to pages with almost no text. The Hugo site folder is found by `site_root` in `mylauncher.py`.
 
+### 8.4g `myfixdesc.py` (Step 20.77)
+
+`cli/myfixdesc.py` (stdlib only, run by `cmd_fix_description`): reuses `myfixfm.scan`/`set_field`/`render`/`quote` and `myfixalt.safe_write`. `find_reasons` marks each page `missing`/`duplicate`/`short`/`long` (the first page of a duplicate group keeps its text), `build_prompt`/`parse_answer`/`clean_description` ask for and tidy ONE description (cut at a sentence or word, at most 160 characters), `process` keeps a cache, refuses a new text equal to any other page's, and stops after 3 failures in a row; `run` previews or (`--apply`) writes only the `description` line.
+
 ### 8.5 Try it
 ```bash
 ml help                       # the topics

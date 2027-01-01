@@ -14,6 +14,7 @@ All of this is written for a novice programmer. If you only read one thing: **`u
 | check ALL links, images, front matter, duplicates and the Hugo build of the whole website + the live home page (`ml check-website`, launcher `check website`) | **`check-website.md`** |
 | read the full manual of any command (`ml COMMAND -h`) | **`cli-help.md`** |
 | keywords, language and weight of every page (`ml fix-front-matter`, launcher `fix front`) | **`fix-front-matter.md`** |
+| a description for pages that have none or a repeated one (`ml fix-description`, launcher `fix description`) | **`fix-description.md`** |
 | real alt texts for pictures without one (`ml fix-alt`, launcher `fix alt`) | **`fix-alt.md`** |
 | lighten the images above 1 MB without visible loss (`ml shrink-images`, launcher `shrink images`) | **`shrink-images.md`** |
 | open a note in Obsidian with one word, add a link or a note, where the reports and pictures live (`ml obsidian`, launcher `obsidian`) | **`obsidian.md`** |
