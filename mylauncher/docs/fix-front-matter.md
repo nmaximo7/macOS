@@ -11,7 +11,7 @@ The **front matter** is the block between the two `---` lines at the top of a pa
 | `language` | for EVERY page the model answers `en` or `es` (the language of the text; code and formulas do not count). If its answer is unusable, a word count decides |
 | `weight` | only when missing or empty: a random whole number from 1 to 1000. It is derived from the page path, so the preview and the real run give the same number and a rerun never changes it |
 
-Everything else (title, author, date, categories, featured_image, description, comments, unknown fields) stays exactly as it is. A missing `keywords` or `language` line is inserted in the usual order (keywords, language, title, author...). Keywords are written as your pages do: `keywords: a, b, c` on one line (quoted only when YAML needs it). Not covered: `featured_image` (no honest way to guess a picture) and `description`.
+Everything else (title, author, date, categories, featured_image, description, comments, unknown fields) stays exactly as it is. A missing `keywords` or `language` line is inserted in the usual order (keywords, language, title, author...). Keywords are written as your pages do: `keywords: a, b, c` on one line (quoted only when YAML needs it). `description` is written by `ml fix-description`. `featured_image` is filled only on request (section 2b).
 
 ## 2. The commands
 
@@ -25,6 +25,13 @@ Everything else (title, author, date, categories, featured_image, description, c
 | some pages only | `ml fix-front-matter software/windows --apply` | — |
 
 Full manual: `ml fix-front-matter -h`.
+
+## 2b. The default `featured_image` (Step 20.78)
+
+`ml fix-front-matter --only featured_image` gives every page that has **no** `featured_image` (or an empty one) the same default picture, `/maths/images/multiverseai.jpg`
+(change it with `--default-image /folder/picture.jpg`). No model is asked, so it is instant. The picture must exist under `static/` (or `assets/`), otherwise the command stops
+with exit code 2 before touching anything. A page that already has a `featured_image` is never changed. Preview first, then `--apply`; originals are backed up as always.
+It is not part of the default fields, so a normal `ml fix-front-matter` never touches `featured_image`.
 
 ## 3. Doing it safely (one step at a time)
 

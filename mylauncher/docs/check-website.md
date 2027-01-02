@@ -4,6 +4,8 @@ Written for a novice. Version: mylauncher 0.19.66 (Step 20.63). Code: `extras/ch
 
 ## Squirrel findings that are left out (Step 20.74)
 
+**False alarms in the link list (Step 20.78).** Your toolkit judges every `[text](target)` it finds, so a LaTeX formula such as `[a](b)` or `[x](y^2)` is read as a link to a page called `b`, and tutorial addresses (`localhost`, `192.168.x.x`, `.lan`/`.local` hosts, a host without a dot like `Raspberry`, `your-server-ip`, `$IPADDRESS`, `{id}-{slug}`) cannot exist for your readers. They are no longer counted as broken: the report lists them apart in "False alarms left out" (why, address, pages) and the summary says how many. Real problems stay: a missing page such as `/algebra/dihedral/`, a missing `#anchor`, a dead external site. `--show-false-alarms` counts them again.
+
 The squirrel report (`check-website-squirrel.md`) no longer lists the rules you do not act on: `image-file-size-warn`, `placeholder-content`, `unrendered-markup`, `keyword-stuffing`, `terminology-consistency`, `url-length`, `slug-convention`, `image-optimization-needed`, `markdown-response`, `answer-blocks`, `figure-sources`, `word-count`, `dom-total-nodes`, `internal-links-too-many`, `token-weight-ratio`, `token-weight-budget`, `enterkeyhint`, `csp-missing`, `x-frame-options-missing` (the list is `IGNORED_SQUIRREL_RULES` in `extras/site_content.py`; on your report of 600 pages it removed 2147 of 7185 lines). Squirrel's score at the top is its own and does not change. `ml check-website --squirrel --squirrel-show-all` keeps everything. To ignore one more rule, add its name to that list; to stop ignoring one, delete it.
 
 ## What it does

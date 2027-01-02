@@ -190,6 +190,22 @@ class Site(unittest.TestCase):
         code, text = self.run_it(apply=True)
         self.assertIn("0 page(s) change", text)
 
+    def test_featured_image_gives_the_default_picture_only_to_pages_without_one(self):
+        """Checks: --only featured_image asks no model, fills only a missing/empty featured_image, keeps others, and is refused when the picture file does not exist."""
+        self.page.write_text(PAGE.replace("weight:", "featured_image: /x/mine.jpg\nweight:"), encoding="utf-8")
+        code, text = self.run_it(only=("featured_image",), apply=True)
+        self.assertEqual(code, 2)
+        self.assertIn("is not in", text)
+        picture = self.root / "static" / "maths" / "images" / "multiverseai.jpg"
+        picture.parent.mkdir(parents=True)
+        picture.write_bytes(b"x")
+        code, text = self.run_it(only=("featured_image",), apply=True)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.calls, [])
+        self.assertIn("featured_image: /x/mine.jpg", self.page.read_text(encoding="utf-8"))
+        self.assertIn("featured_image: /maths/images/multiverseai.jpg", self.es.read_text(encoding="utf-8"))
+        self.assertNotIn("keywords", self.es.read_text(encoding="utf-8"))
+
     def test_only_weight_needs_no_model(self):
         """Checks: --only weight fills the weights and never calls the model."""
         self.run_it(apply=True, only=("weight",))

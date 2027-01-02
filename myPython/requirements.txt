@@ -92,7 +92,7 @@ playwright==1.66.1
     # via -r requirements.in
 protobuf==7.37.1
     # via yfinance
-pycparser==3.12
+pycparser==3.13
     # via cffi
 pydantic==2.14.4
     # via ollama

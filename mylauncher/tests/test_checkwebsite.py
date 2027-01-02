@@ -61,6 +61,10 @@ def {func}(page, show_ok=True, include_theme=True):
     if "THEME{up}" in text:
         print("    nav  ✗ 404  /footer-{kind}/  [footer]  HTTP 404 Not Found")
         broken += 1
+    if "ALARM{up}" in text:
+        print("      4  ✗ 404  R−1  [(i−1)−(i−1)z]  HTTP 404 Not Found (is the target a draft, or not synced yet?)")
+        print("      6  ✗ ERR  http://localhost:3000  connection refused (nothing listens there)")
+        broken += 2
     if "UNSURE{up}" in text:
         print("      5  ! 403  https://blocked.example/{kind}  [x]  HTTP 403 Forbidden - the site may block automatic checks")
     if "NOALT" in text and "{kind}" == "image":
@@ -189,6 +193,34 @@ class Pure(unittest.TestCase):
         groups = C.group_problems(pages, "links", "✗")
         self.assertEqual(len(groups), 1)
         self.assertEqual([C.where_text(r, w) for r, w in groups[0][1]], ["a.md (theme: nav)", "b.md:3"])
+
+
+class FalseAlarms(unittest.TestCase):
+    """false_alarm_reason: what is NOT a broken link."""
+
+    def reason(self, status, rest, sym="✗"):
+        """The reason for one toolkit line."""
+        return C.false_alarm_reason({"sym": sym, "status": status, "rest": rest})
+
+    def test_math_and_placeholders_are_recognised(self):
+        """Checks: formulas read as links and tutorial addresses are false alarms."""
+        for rest in ("R−1  [(i−1)z]  HTTP 404 Not Found", "35  [x]  HTTP 404 Not Found", "a  [h]  HTTP 404 Not Found", "x^2  [2, 5]  HTTP 404 Not Found",
+                     "z_{i+1}−z_i  [f]  HTTP 404 Not Found", "\\begin{smallmatrix}c_1\\\\ c_2\\end{smallmatrix}  [v]  HTTP 404 Not Found"):
+            self.assertEqual(self.reason("404", rest), "math formula", rest)
+        for rest in ("http://192.168.1.43/admin  [Errno 64] Host is down", "https://10.0.0.5:8006  x", "http://172.20.1.1/  x", "http://localhost:9091-  nonnumeric port",
+                     "http://Raspberry  unknown host (DNS)", "https://$IPADDRESS:8443/  x", "https://mywebsite.com{query}  x", "https://www.azquotes.com/author/{id}-{slug}  HTTP 404",
+                     "https://your-domain/your-file.ext  x", "http://your-server-ip:9000  x", "http://mypihole.lan/  x", "http://127.0.0.1:52640/chat/main  x"):
+            self.assertEqual(self.reason("ERR", rest), "tutorial placeholder", rest)
+
+    def test_real_problems_stay(self):
+        """Checks: a missing page, a missing anchor, a dead external site and a relative link with an underscore are still problems."""
+        self.assertEqual(self.reason("404", "/algebra/dihedral/  [Dihedral group]  HTTP 404 Not Found"), "")
+        self.assertEqual(self.reason("200", "/social/#War%20and%20Terrorism/  [T]  the page exists but has no anchor"), "")
+        self.assertEqual(self.reason("404", "https://github.com/JPaulMora/Pyrit.git  HTTP 404 Not Found"), "")
+        self.assertEqual(self.reason("ERR", "https://infografix.app/  [Infografix]  connection reset by the server"), "")
+        self.assertEqual(self.reason("404", "my_page  [x]  HTTP 404 Not Found"), "")
+        self.assertEqual(self.reason("404", "http://172.15.1.1/x  HTTP 404 Not Found"), "")  # 172.15 is not a private range
+        self.assertEqual(self.reason("!", "http://localhost:3000  x", sym="!"), "")
 
 
 class FrontMatter(unittest.TestCase):
@@ -585,6 +617,27 @@ class Run(Base):
         self.assertNotIn("/fine/", out)
         _, out, _ = self.run_main("--show-ok")
         self.assertIn("/fine/", out)
+
+
+    def test_false_alarms_are_listed_apart_and_not_counted(self):
+        """Checks: a formula read as a link and a localhost link do not block the upload; they are listed in their own section; --show-false-alarms counts them again."""
+        self.page("a.md", "ALARMLINK BROKENLINK")
+        self.page("b.md", "ALARMLINK")
+        code, out, report = self.run_main()
+        self.assertIn("## Broken links (1 different)", report)  # only /missing-link/
+        self.assertIn("## False alarms left out (4 links, 2 different)", report)
+        self.assertIn("| math formula | R−1 | 2: a.md, b.md |", report)
+        self.assertIn("| tutorial placeholder | http://localhost:3000 | 2: a.md, b.md |", report)
+        self.assertIn("4 false alarms left out", out)
+        self.assertEqual(code, 1)  # /missing-link/ is real
+        os.remove(self.root / "content" / "a.md")
+        code, out, report = self.run_main()
+        self.assertEqual(code, 0, out)  # only b.md (false alarms) is left: READY
+        self.assertIn("READY to upload", report)
+        code, out, report = self.run_main("--show-false-alarms")
+        self.assertEqual(code, 1)
+        self.assertIn("## Broken links (2 different)", report)
+        self.assertNotIn("## False alarms left out", report)
 
 
 class Command(unittest.TestCase):

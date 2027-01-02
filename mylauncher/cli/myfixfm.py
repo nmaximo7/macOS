@@ -9,7 +9,8 @@ WHAT IT DOES TO EACH PAGE (`content/**/*.md`):
   language   ALWAYS asked: the model says `en` or `es` (the language the TEXT is written in; code and formulas do not count).
   weight     only when it is missing or empty: a random whole number from 1 to 1000. The number is derived from the page's path, so the preview and
              the real run give the SAME number, and running twice never changes it.
-Everything else in the front matter (title, author, date, categories, featured_image, description, unknown fields, comments) is left exactly as it is.
+  featured_image  ONLY with `--only featured_image`: a missing or empty one becomes the default picture (`--default-image`, default /maths/images/multiverseai.jpg).
+Everything else in the front matter (title, author, date, categories, description, unknown fields, comments) is left exactly as it is.
 
 NOTHING is written without --apply. With --apply each page is copied to the backup folder first, then rewritten through a temporary file.
 The answers are kept in a cache file (keyed by the page's text), so the run with --apply does not ask the model again, a stopped run continues
@@ -38,6 +39,8 @@ import myfixalt
 PROMPT_VERSION = 1  # raise it when the question changes: answers to the old question are then not reused
 CANONICAL = ["keywords", "language", "title", "author", "date", "categories", "featured_image", "weight", "description", "firstarticle"]
 FIELDS = ("keywords", "language", "weight")
+OPTIONAL = ("featured_image",)  # only when asked with --only featured_image: a missing one gets the default picture (Step 20.78)
+DEFAULT_IMAGE = "/maths/images/multiverseai.jpg"
 DEFAULT_CACHE = "~/Library/Caches/mylauncher/front-matter.json"
 KEY_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*:(.*)$")
 EXCERPT_HEAD, EXCERPT_TAIL, MAX_HEADINGS = 4500, 800, 40
@@ -255,7 +258,7 @@ def scan(root: Path, filters=(), only=FIELDS, top: int = 1000) -> tuple:
             blocks = parse_blocks(front)
             title = block_value(blocks, "title")
             body = "\n".join(rest[1:])
-            before = {key: block_value(blocks, key) for key in FIELDS}
+            before = {key: block_value(blocks, key) for key in FIELDS + OPTIONAL}
             pages.append({"page": path, "rel": rel, "text": text, "blocks": blocks, "rest": rest, "title": title, "body": body,
                           "material": digest(title, body), "before": before, "weight_new": weight_for(rel, top) if not before["weight"] else ""})
     add_section_titles(pages)
@@ -283,7 +286,7 @@ def add_section_titles(pages: list) -> None:
             page["material"] += "\n\nPAGES IN THIS SECTION (the page above is only a menu for them):\n" + "\n".join(f"- {t}" for t in titles[:MAX_SECTION_TITLES])
 
 
-def process(pages: list, ask, cache: dict, model: str, only: tuple, max_keywords: int, limit: int, out=print, save=None, now=time.monotonic) -> dict:
+def process(pages: list, ask, cache: dict, model: str, only: tuple, max_keywords: int, limit: int, out=print, save=None, now=time.monotonic, default_image: str = "") -> dict:
     """Give every page its `new` values ({'keywords','language','weight'} where they change) and an `error` when the model failed.
 
     ask(prompt) -> raw answer. Only pages whose keywords/language are wanted (`only`) are asked; a cached answer is reused.
@@ -329,6 +332,8 @@ def process(pages: list, ask, cache: dict, model: str, only: tuple, max_keywords
                 page["new"]["language"] = answer["language"]
         if "weight" in only and page["weight_new"]:
             page["new"]["weight"] = str(page["weight_new"])
+        if "featured_image" in only and default_image and not page["before"]["featured_image"]:
+            page["new"]["featured_image"] = default_image
     return counters
 
 
@@ -342,6 +347,8 @@ def new_text(page: dict) -> str:
         set_field(blocks, "language", f"language: {new['language']}")
     if "weight" in new:
         set_field(blocks, "weight", f"weight: {new['weight']}")
+    if "featured_image" in new:
+        set_field(blocks, "featured_image", f"featured_image: {scalar(new['featured_image'])}")
     return render(blocks, page["rest"])
 
 
@@ -357,7 +364,7 @@ def report_text(pages: list, skipped: list, model: str, mode: str, counters: dic
         if not page["new"] and not page["error"]:
             continue
         lines += [f"## {page['rel']}", ""]
-        for key in FIELDS:
+        for key in FIELDS + OPTIONAL:
             if key in page["new"]:
                 lines += [f"- **{key}**", f"  - before: {shown(page['before'][key])}", f"  - after: {page['new'][key]}"]
         if page["error"]:
@@ -379,6 +386,10 @@ def run(config, root: Path, options: dict, ask, out=print, now=None) -> int:
         out(f"ml fix-front-matter: {root}/content does not exist (is the synchronised disk mounted?).")
         return 2
     only = tuple(options.get("only") or FIELDS)
+    default_image = options.get("default_image") or DEFAULT_IMAGE
+    if "featured_image" in only and not options.get("list_only") and not any((root / folder / default_image.lstrip("/")).is_file() for folder in ("static", "assets")):
+        out(f"ml fix-front-matter: the picture {default_image} is not in {root}/static (or assets). Give another one with --default-image /folder/picture.jpg.")
+        return 2
     pages, skipped = scan(root, options.get("paths") or (), only, options.get("weight_top", 1000))
     out(f"{len(pages)} page(s) with YAML front matter in {root}" + (f"; {len(skipped)} skipped (no YAML front matter)." if skipped else "."))
     if options.get("list_only"):
@@ -395,7 +406,7 @@ def run(config, root: Path, options: dict, ask, out=print, now=None) -> int:
     out(f"Model: {model}.  Fields: {', '.join(only)}.  {mode}\n")
     save = lambda: myfixalt.save_cache(cache_path, cache)  # noqa: E731
     try:
-        counters = process(pages, ask, cache, model, only, options["max_keywords"], options.get("limit", 0), out, save)
+        counters = process(pages, ask, cache, model, only, options["max_keywords"], options.get("limit", 0), out, save, default_image=default_image)
     except KeyboardInterrupt:
         save()
         out(f"\nStopped by you. {len(cache)} answer(s) are kept: run the same command again and it continues from there.")
@@ -405,7 +416,7 @@ def run(config, root: Path, options: dict, ask, out=print, now=None) -> int:
     shown_pages = changing if len(changing) <= 5 else changing[:3]
     for page in shown_pages:
         out(f"\n{page['rel']}")
-        for key in FIELDS:
+        for key in FIELDS + OPTIONAL:
             if key in page["new"]:
                 out(f"   {key}: {shown(page['before'][key])}\n      -> {page['new'][key]}")
     if len(changing) > len(shown_pages):

@@ -1820,6 +1820,8 @@ def cmd_check_website(args, config: Config, runner=None, **_) -> int:
         options += ["--squirrel-pages", str(args.squirrel_pages)]
     if getattr(args, "squirrel_show_all", False):
         options += ["--squirrel-show-all"]
+    if getattr(args, "show_false_alarms", False):
+        options += ["--show-false-alarms"]
     command = check_website_command(toolkit, script, options)
     run = live_runner(runner)  # not captured: progress shows live in the terminal
     result = run(command, str(toolkit))
@@ -1929,9 +1931,9 @@ def cmd_fix_front_matter(args, config: Config, spawn=default_spawn, sleep=time.s
         print(f"ml fix-front-matter: {problem}", file=sys.stderr)
         return 2
     only = tuple(word.strip() for word in args.only.split(",") if word.strip())
-    unknown = [word for word in only if word not in myfixfm.FIELDS]
+    unknown = [word for word in only if word not in myfixfm.FIELDS + myfixfm.OPTIONAL]
     if unknown or not only:
-        print(f"ml fix-front-matter: --only takes {', '.join(myfixfm.FIELDS)} (got: {args.only or 'nothing'}).", file=sys.stderr)
+        print(f"ml fix-front-matter: --only takes {', '.join(myfixfm.FIELDS + myfixfm.OPTIONAL)} (got: {args.only or 'nothing'}).", file=sys.stderr)
         return 2
     model = args.model or config.ollama_model
     opener = opener or myassistant.urllib.request.urlopen
@@ -1942,7 +1944,7 @@ def cmd_fix_front_matter(args, config: Config, spawn=default_spawn, sleep=time.s
 
     temporal = Path(config.paths.get("macos", "~/macOS")).expanduser() / "docs" / "Temporal"
     options = {"paths": args.paths, "apply": args.apply, "list_only": args.list, "limit": args.limit, "only": only, "max_keywords": args.max_keywords,
-               "weight_top": args.weight_max, "model": model, "report": args.report or str(temporal / "fix-front-matter.md"),
+               "weight_top": args.weight_max, "default_image": getattr(args, "default_image", "") or myfixfm.DEFAULT_IMAGE, "model": model, "report": args.report or str(temporal / "fix-front-matter.md"),
                "backup": args.backup or config.shrink_images_backup, "cache": args.cache or myfixfm.DEFAULT_CACHE}
     return myfixfm.run(config, root, options, ask)
 
@@ -3051,6 +3053,7 @@ def make_parser() -> argparse.ArgumentParser:
     website_p.add_argument("--squirrel", action="store_true", help="also run the squirrelscan audit of the Hugo server (saved next to the report)")
     website_p.add_argument("--squirrel-pages", type=int, default=0, metavar="N", help="pages squirrel may crawl (default 100)")
     website_p.add_argument("--squirrel-show-all", action="store_true", help="keep every squirrel finding (by default the ones you do not act on are left out)")
+    website_p.add_argument("--show-false-alarms", action="store_true", help="count the broken links that are really math formulas or tutorial placeholders (by default they are listed apart and not counted)")
     website_p.add_argument("--toolkit", default="", help="the folder of your myPython toolkit (default: paths.mypython, else paths.macos/myPython)")
     website_p.set_defaults(func=cmd_check_website)
     shrink_p = sub.add_parser("shrink-images", aliases=["shrink_images"], parents=[common], help="lighten the images of your site above 1 MB without visible loss (shows first, --apply does it)")
@@ -3082,7 +3085,8 @@ def make_parser() -> argparse.ArgumentParser:
     fm_p.add_argument("--apply", action="store_true", help="really rewrite the front matter (each original is copied to the backup folder first); without it nothing is written")
     fm_p.add_argument("--list", action="store_true", help="only list the pages that miss keywords, language or weight (the model is not asked)")
     fm_p.add_argument("--limit", type=int, default=0, help="ask the model about at most N pages this time (try --limit 3 first)")
-    fm_p.add_argument("--only", default="keywords,language,weight", help="which fields, comma separated (default: keywords,language,weight)")
+    fm_p.add_argument("--only", default="keywords,language,weight", help="which fields, comma separated: keywords, language, weight (default) and featured_image (only when named: the missing ones get --default-image)")
+    fm_p.add_argument("--default-image", default=myfixfm.DEFAULT_IMAGE, help=f"with --only featured_image: the picture (a path under static/) given to the pages that have none (default {myfixfm.DEFAULT_IMAGE})")
     fm_p.add_argument("--max-keywords", type=int, default=20, help="most keywords per page (default 20)")
     fm_p.add_argument("--weight-max", type=int, default=1000, help="a missing weight becomes a random number from 1 to this (default 1000)")
     fm_p.add_argument("--model", default="", help="the Ollama model (default: setting ollama.model)")

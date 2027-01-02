@@ -172,6 +172,39 @@ def summarize_items(items: list) -> dict:
     return out
 
 
+MATH_CHARS = re.compile(r"[\\^{}$\u2212]")
+PRIVATE_HOST = re.compile(r"^(localhost|127\.|0\.0\.0\.0$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)", re.IGNORECASE)
+LOCAL_SUFFIXES = (".lan", ".local", ".internal", ".home", ".home.arpa", ".localdomain")
+
+
+def link_target(rest: str) -> str:
+    """The address of a link line of the toolkit report ('/algebra/x/  [label]  HTTP 404 ...' gives '/algebra/x/')."""
+    return re.split(r"\s{2,}", rest.strip(), maxsplit=1)[0]
+
+
+def false_alarm_reason(item: dict) -> str:
+    """Why a broken link is really not a link, or '' when it deserves a look.
+
+    'math formula'         a page of your site (404) whose target is not an address: `[a](b)` or `[x](y^2)` inside a LaTeX formula is read as a link.
+    'tutorial placeholder' an address that only exists in the tutorial text: localhost, a private IP (192.168.x.x), .lan/.local hosts, a host without a dot
+                           (Raspberry, IP), your-server-ip, $IPADDRESS, {id}-{slug}...
+    """
+    if item.get("sym") != "✗":
+        return ""
+    target = link_target(item["rest"])
+    if re.match(r"https?://", target, re.IGNORECASE):
+        host = re.match(r"https?://([^/?#]*)", target, re.IGNORECASE).group(1).split("@")[-1]
+        name = re.split(r":(?=\d|$)", host)[0].lower()
+        if ("{" in target or "}" in target or "$" in host or PRIVATE_HOST.match(name) or name.endswith(LOCAL_SUFFIXES) or "." not in name
+                or name.startswith(("your-", "your_", "my-server", "mywebsite"))):
+            return "tutorial placeholder"
+        return ""
+    if item.get("status") == "404" and not target.startswith(("/", "#", ".", "{{")):
+        if MATH_CHARS.search(target) or "_{" in target or re.fullmatch(r"[A-Za-z]|\d+", target):
+            return "math formula"
+    return ""
+
+
 def fetch(url: str, timeout: float = 15.0, limit: int = 300_000) -> dict:
     """GET `url` (redirects followed). Returns {status, final_url, content_type, body, seconds, error}; never raises."""
     started = time.monotonic()
@@ -368,7 +401,7 @@ def render_report(run: dict) -> str:
         lines.append(f"| Live site `{online['url']}` | ✗ {cell('; '.join(online['problems']))} |")
     totals = run["totals"]
     lines += [
-        f"| Links | {totals['links_ok']} work · **{totals['links_broken']} broken** · {totals['links_unsure']} cannot be verified |",
+        f"| Links | {totals['links_ok']} work · **{totals['links_broken']} broken** · {totals['links_unsure']} cannot be verified" + (f" · {totals['links_ignored']} false alarms left out" if totals.get("links_ignored") else "") + " |",
         f"| Images | {totals['images_ok']} work · **{totals['images_broken']} broken** · {totals['images_unsure']} cannot be verified · {totals['images_notes']} with a remark |",
         f"| Checks that could not run | {len(crashed)} |",
     ]
@@ -397,6 +430,17 @@ def render_report(run: dict) -> str:
     else:
         lines.append("None.")
     lines.append("")
+    ignored = {}
+    for page in pages:
+        for item in (page.get("links") or {"summary": {}})["summary"].get("ignored", []):
+            ignored.setdefault((item["reason"], link_target(item["rest"])), []).append(page["rel"])
+    if ignored:
+        lines += [f"## False alarms left out ({sum(len(v) for v in ignored.values())} links, {len(ignored)} different)", "",
+                  "These look broken to the checker but are not links for your readers: a LaTeX formula such as `[a](b)` read as a link, or an address that exists only in a tutorial (localhost, 192.168.x.x, `your-server-ip`). They do not count as broken. `--show-false-alarms` counts them again.", "",
+                  "| Why | The address | Pages |", "|---|---|---|"]
+        for (reason, target), rels in sorted(ignored.items(), key=lambda pair: (pair[0][0], -len(pair[1]), pair[0][1])):
+            lines.append(f"| {reason} | {cell(target)} | {len(rels)}: {cell(', '.join(sorted(set(rels))[:3]))} |")
+        lines.append("")
     if notes:
         lines += [f"## Images that work but deserve a look ({len(notes)})", "", "| Remark | Pages |", "|---|---|"]
         for text, rels in sorted(notes.items(), key=lambda pair: -len(pair[1])):
@@ -456,12 +500,27 @@ def capture(function, page: Path) -> tuple:
         return -1, buffer.getvalue(), f"{type(exc).__name__}: {exc}"
 
 
-def check_one(page: Path, rel: str, check_links, check_images) -> dict:
-    """Both checks on ONE page. Returns the result dict used by the report."""
+def check_one(page: Path, rel: str, check_links, check_images, hide_false_alarms: bool = True) -> dict:
+    """Both checks on ONE page. Returns the result dict used by the report.
+
+    With `hide_false_alarms` (the default) the broken links that are really math formulas or tutorial placeholders are moved to summary['ignored'].
+    """
     result = {"rel": rel, "error": "", "bad_links": 0, "bad_images": 0}
     for kind, function in (("links", check_links), ("images", check_images)):
         count, text, error = capture(function, page)
         summary = summarize_items(parse_report(text))
+        summary["ignored"] = []
+        if hide_false_alarms and kind == "links":
+            keep = []
+            for item in summary["broken"]:
+                reason = false_alarm_reason(item)
+                if reason:
+                    summary["ignored"].append(dict(item, reason=reason))
+                else:
+                    keep.append(item)
+            summary["broken"] = keep
+            if count > 0:
+                count = max(count - len(summary["ignored"]), 0)
         if error:
             result["error"] = (result["error"] + "; " if result["error"] else "") + f"{kind}: {error}"
         elif count < 0:
@@ -476,7 +535,7 @@ def check_one(page: Path, rel: str, check_links, check_images) -> dict:
 
 def totals_of(pages: list) -> dict:
     """The grand totals over all page results."""
-    totals = {k: 0 for k in ("links_ok", "links_broken", "links_unsure", "images_ok", "images_broken", "images_unsure", "images_notes")}
+    totals = {k: 0 for k in ("links_ok", "links_broken", "links_unsure", "links_ignored", "images_ok", "images_broken", "images_unsure", "images_notes")}
     for page in pages:
         for kind in ("links", "images"):
             part = page.get(kind)
@@ -485,6 +544,8 @@ def totals_of(pages: list) -> dict:
             totals[kind + "_ok"] += part["summary"]["ok"]
             totals[kind + "_broken"] += len(part["summary"]["broken"])
             totals[kind + "_unsure"] += len(part["summary"]["unsure"])
+            if kind == "links":
+                totals["links_ignored"] += len(part["summary"].get("ignored", []))
         if page.get("images"):
             totals["images_notes"] += len(page["images"]["summary"]["notes"])
     return totals
@@ -565,7 +626,7 @@ def check_site(settings_root: Path, server: str, pages: list, drafts: list, tota
         screen.say(f"\n{len(pages)} page(s) to check" + (f"  ({len(drafts)} draft(s) skipped)" if drafts else ""), "1")
         try:
             for number, page in enumerate(pages, 1):
-                result = check_one(page, rel(page, settings_root), check_links, check_images)
+                result = check_one(page, rel(page, settings_root), check_links, check_images, not options.get("show_false_alarms"))
                 run["pages"].append(result)
                 show_page(screen, number, len(pages), result, show_ok)
         except KeyboardInterrupt:
@@ -660,7 +721,7 @@ def print_summary(screen: Screen, run: dict, report: Path) -> None:
     t = run["totals"]
     screen.say("\n" + "=" * 60)
     screen.say(f"pages checked : {len(run['pages'])} of {run['total_pages']}" + (f"   (drafts skipped: {len(run['drafts'])})" if run["drafts"] else ""))
-    screen.say(f"links         : {t['links_ok']} work · {t['links_broken']} broken · {t['links_unsure']} cannot be verified")
+    screen.say(f"links         : {t['links_ok']} work · {t['links_broken']} broken · {t['links_unsure']} cannot be verified" + (f" · {t['links_ignored']} false alarms left out" if t.get("links_ignored") else ""))
     screen.say(f"images        : {t['images_ok']} work · {t['images_broken']} broken · {t['images_unsure']} cannot be verified · {t['images_notes']} remarks")
     if run["online"] is not None:
         screen.say(f"live site     : {'up' if run['online']['ok'] else 'PROBLEM: ' + '; '.join(run['online']['problems'])}")
@@ -700,6 +761,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--squirrel", action="store_true", help="also run the squirrelscan audit of the Hugo server (saved next to the report)")
     parser.add_argument("--squirrel-pages", type=int, default=100, metavar="N", help="pages squirrel may crawl (default 100)")
     parser.add_argument("--squirrel-show-all", action="store_true", help="keep every squirrel finding (by default the rules in site_content.IGNORED_SQUIRREL_RULES are left out)")
+    parser.add_argument("--show-false-alarms", action="store_true", help="count the broken links that are really math formulas or tutorial placeholders (by default they are listed apart and not counted)")
     parser.add_argument("--server", default="", help="override HUGO_SERVER")
     parser.add_argument("--root", default="", help="override HUGO_ROOT")
     return parser
@@ -739,7 +801,7 @@ def main(argv=None, screen=None, fetcher=fetch, runner=None, which=None) -> int:
         screen.say(f"check_website: no page found under {content}" + (f" for the section {args.section!r}" if args.section else "") + ".", "31")
         return 2
     report = Path(args.report).expanduser()
-    options = {"frontmatter": not args.no_frontmatter, "build": not args.no_build, "hugo": args.hugo, "squirrel": args.squirrel, "squirrel_pages": args.squirrel_pages, "squirrel_all": args.squirrel_show_all, "image_limit_mb": args.image_limit_mb,
+    options = {"frontmatter": not args.no_frontmatter, "build": not args.no_build, "hugo": args.hugo, "squirrel": args.squirrel, "squirrel_pages": args.squirrel_pages, "squirrel_all": args.squirrel_show_all, "show_false_alarms": args.show_false_alarms, "image_limit_mb": args.image_limit_mb,
                "report": str(report), "runner": runner, "which": which, "all_pages": find_pages(content, "", False)[0]}
     run = check_site(root, server, pages, drafts, total, check_links, check_images, online_url="" if args.no_online else args.online_url, show_ok=args.show_ok, screen=screen, fetcher=fetcher,
                      scope=scope, options=options)
